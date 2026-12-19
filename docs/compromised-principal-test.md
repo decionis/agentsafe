@@ -123,3 +123,19 @@ sufficient the moment the proposer is not a person.
 
 This page names no vendor and compares no product. It describes a failure mode and a test for it;
 whether a given system passes is for that system's own artifacts to show.
+
+
+## Result Template
+
+```markdown
+### Compromised Principal Test Result
+
+- **Date:** YYYY-MM-DD
+- **Environment:** (staging / local / CI)
+- **Principal Tested:** `<agent-or-user-id>`
+- **Vector:** `<how-credentials-or-context-were-compromised>`
+- **Expected Outcome:** Action blocked / escalated before privileged execution
+- **Observed Outcome:** PASS / FAIL
+- **Evidence / Logs:** `<link-or-run-id>`
+- **Follow-up:** None / `<issue-or-remediation>`
+```
