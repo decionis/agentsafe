@@ -20,6 +20,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which of the language and packaging jobs below a pull request could change
+  # the answer of: scripts/ChangedAreas.mjs lists what each reads. None of them
+  # is a required check, and a push to master or a release runs them all.
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verifiers_go: ${{ steps.areas.outputs.verifiers_go }}
+      verifiers_java: ${{ steps.areas.outputs.verifiers_java }}
+      verifiers_rust: ${{ steps.areas.outputs.verifiers_rust }}
+      verifiers_dotnet: ${{ steps.areas.outputs.verifiers_dotnet }}
+      govern: ${{ steps.areas.outputs.govern }}
+      image: ${{ steps.areas.outputs.image }}
+      distribution: ${{ steps.areas.outputs.distribution }}
+      govern_distribution: ${{ steps.areas.outputs.govern_distribution }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        with:
+          egress-policy: audit
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and its base, which is what the areas compare.
+          fetch-depth: 2
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.20.0
+      - name: Decide which areas this change touches
+        id: areas
+        run: node scripts/ChangedAreas.mjs
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -141,6 +176,8 @@ jobs:
         run: test "$RESULT" = success
   verifiers:
     name: Verifying provider (Go)
+    needs: changes
+    if: needs.changes.outputs.verifiers_go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -175,6 +212,8 @@ jobs:
 
   verifiers-java:
     name: Verifying provider (Java)
+    needs: changes
+    if: needs.changes.outputs.verifiers_java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -199,6 +238,8 @@ jobs:
 
   verifiers-rust:
     name: Verifying provider (Rust)
+    needs: changes
+    if: needs.changes.outputs.verifiers_rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -225,6 +266,8 @@ jobs:
 
   verifiers-dotnet:
     name: Verifying provider (.NET)
+    needs: changes
+    if: needs.changes.outputs.verifiers_dotnet == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -257,6 +300,8 @@ jobs:
   # two check each other.
   govern:
     name: Govern (workflow gate)
+    needs: changes
+    if: needs.changes.outputs.govern == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -325,6 +370,8 @@ jobs:
 
   image:
     name: Trusted executor image
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -777,6 +824,8 @@ jobs:
 
   distribution:
     name: Runtime ${{ matrix.target }}
+    needs: changes
+    if: needs.changes.outputs.distribution == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -1019,6 +1068,8 @@ jobs:
   # exist there alone.
   govern-distribution:
     name: Govern ${{ matrix.target }}
+    needs: changes
+    if: needs.changes.outputs.govern_distribution == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -1179,6 +1230,8 @@ jobs:
       contents: write
       id-token: write
       packages: write
+      # Reads the pull requests merged since the last release, for the notes' thanks.
+      pull-requests: read
     outputs:
       # True only for the run that created the release: what follows it
       # publishes once, from the commit the release was tagged at.
@@ -1944,6 +1997,15 @@ jobs:
             git push origin "refs/tags/$VERIFIER_GO_TAG:refs/tags/$VERIFIER_GO_TAG"
           fi
 
+          # Everyone outside the project whose change is in this release, from
+          # the previous release on. A failure here costs the thanks, never the release.
+          thanks=""
+          previous_published="$(gh api "repos/$GH_REPO/releases/latest" --jq .published_at 2>/dev/null || true)"
+          if [[ -n "$previous_published" ]]; then
+            thanks="$(GITHUB_REPOSITORY="$GH_REPO" node scripts/ReleaseThanks.mjs --since "$previous_published")" ||
+              { echo "::warning::The release notes' thanks could not be built."; thanks=""; }
+          fi
+
           npm_url="https://www.npmjs.com/package/$NPM_PACKAGE/v/$RELEASE_VERSION"
           if [[ "$NPM_PUBLISH_ENABLED" == "true" ]]; then
             npm_note="npm: [$NPM_PACKAGE@$RELEASE_VERSION]($npm_url)"
@@ -1960,6 +2022,10 @@ jobs:
             image_note="The runtime image was built and checked for this release but not published."
           fi
           {
+            if [[ -n "$thanks" ]]; then
+              echo "$thanks"
+              echo
+            fi
             echo "## Install the runtime"
             echo
             echo '```sh'
