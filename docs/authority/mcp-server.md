@@ -349,6 +349,19 @@ it, and a maintainer can run it by hand with a tag (for example `v0.7.1`) to lis
 is already out. A version the registry already lists is left alone. The hosted form is listed where a listing can name a per-tenant address.
 It is also listed on [mcpservers.org](https://mcpservers.org/servers/decionis/agent-safe-pipeline).
 
+### Verifying a directory listing
+
+Check the registry name **and npm package** before installing a server. The
+[AgentSafe registry record](https://registry.modelcontextprotocol.io/v0.1/servers/com.decionis%2Fagentsafe/versions/latest)
+names `com.decionis/agentsafe` and `@decionis/agentsafe`. The
+[Decionis MCP record](https://registry.modelcontextprotocol.io/v0.1/servers/com.decionis%2Fmcp/versions/latest)
+names `com.decionis/mcp` and `@decionis/mcp`. Both records can point to this repository.
+
+Fatstack [reported an unclaimed entry](https://github.com/decionis/agent-safe-pipeline/issues/78)
+for the second record. On 2026-12-20 the reported page returned HTTP 402
+(`DEPLOYMENT_DISABLED`). It could not be verified as an active install or payment channel.
+Use the registry records above to select the package you intend to run.
+
 `agentsafe mcp` has no tools of its own, so a directory that starts a server to read its tools
 (Glama does) runs it in front of the synthetic billing server in
 [`examples/mcp-tool-gate`](../../examples/mcp-tool-gate), in shadow with the local demo authority:
