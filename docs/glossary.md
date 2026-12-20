@@ -10,15 +10,17 @@ with the authority's decision; any `agentsafe-*` header the upstream sent is dro
 [Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
 
 **`agentsafe-dossier-id`.** Response header added by the gateway to a relayed answer in enforcement
-identifying the decision dossier for that request.
+identifying the Decision Dossier for that request.
 ([HTTP interception](./gateway/http-interception.md#what-is-forwarded),
 [Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
 
 **`agentsafe-execution`.** Response header added by the gateway stating what happened to the
-request (`PASSTHROUGH`, `FORWARDED`, `FAILED`, `NOT_FORWARDED`, `HELD` or `INDETERMINATE`). An
-answer without `agentsafe-execution` did not come through the gateway.
-([HTTP interception](./gateway/http-interception.md#what-each-outcome-means),
-[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+request (`PASSTHROUGH`, `FORWARDED`, `FORWARDED_UNGOVERNED`, `FAILED`, `NOT_FORWARDED`, `HELD`,
+`INDETERMINATE` or `WITHHELD`). An answer without `agentsafe-execution` did not come through the
+gateway. ([HTTP interception](./gateway/http-interception.md#what-each-outcome-means),
+[Responses the gateway makes itself](./gateway/http-interception.md#responses-the-gateway-makes-itself),
+[Failure policy](./gateway/failure-policy.md#fail-open),
+[Subject-bound sessions](./gateway/subject-sessions.md#reads))
 
 **`agentsafe-intent-hash`.** Response header added by the gateway to a relayed answer carrying the
 hash of the captured execution intent.
@@ -90,12 +92,16 @@ fail open forwards it ungoverned and records that it did. A route that releases 
 closed. ([Failure policy](./gateway/failure-policy.md))
 
 **`FORWARDED`, `NOT_FORWARDED`, `PASSTHROUGH`.** Values of `agentsafe-execution` alongside `FAILED`,
-`HELD` and `INDETERMINATE`. `FORWARDED` means a claimed grant was forwarded in enforcement and the
-upstream answered `2xx` or `3xx`; `NOT_FORWARDED` means the request did not reach the upstream;
-`PASSTHROUGH` means the request was relayed without enforcement, either as an unevaluated safe
-method (`GET`, `HEAD`, `OPTIONS`) or in shadow mode.
+`FORWARDED_UNGOVERNED`, `HELD`, `INDETERMINATE` and `WITHHELD`. `FORWARDED` means a claimed grant
+was forwarded in enforcement and the upstream answered `2xx` or `3xx`; `NOT_FORWARDED` means the
+request did not reach the upstream; `PASSTHROUGH` means the request was relayed without being
+evaluated (a `GET`, `HEAD` or `OPTIONS`, for example) or in shadow mode; `FORWARDED_UNGOVERNED`
+means fail open forwarded the request with no verdict; `WITHHELD` means a read reached the upstream
+and its answer was refused.
 ([HTTP interception](./gateway/http-interception.md#what-each-outcome-means),
-[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees),
+[Failure policy](./gateway/failure-policy.md#fail-open),
+[Subject-bound sessions](./gateway/subject-sessions.md#reads))
 
 **Govern.** The workflow gate: one Decionis verdict in front of a CI step (a deploy, a migration,
 a release), with the command run only on a claimed grant. ([Govern](./govern.md))
