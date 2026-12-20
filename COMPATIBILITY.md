@@ -111,3 +111,20 @@ patch release fixes, and neither breaks what is listed below.
 - **Security comes first.** When a trust-boundary defect cannot be fixed without breaking a covered
   surface, the fix ships anyway, in the smallest responsible release, with a security advisory and
   migration guidance ([MAINTENANCE.md](./MAINTENANCE.md)).
+
+## Checking a release candidate
+
+Run `pnpm api:compat` from a frozen workspace install, or supply an already packed pipeline tarball
+as the sole argument. Pull requests and release dry runs run the gate. The packed consumer matrix
+covers Node 22.14 and Node 24 with TypeScript 5.9.3 and the compiler pinned by the lockfile.
+
+The registry's integrity-verified published tarball supplies the export map and declarations.
+Compare with the newest stable version at or below the candidate and, for its release series, the
+newest published prerelease. A stable candidate also checks its last prerelease. Check every
+published subpath for runtime export removal and declaration compatibility, including parameter and
+return changes, and compile a clean ESM consumer. The metadata check resolves the import and type
+targets and the pinned bundler checks the declared side-effect-free import.
+
+A patch or minor cannot waive an incompatible change. An intentional break requires a new major,
+a reviewed `Breaking changes in X.0.0` section in this document, and migration steps for affected
+consumers. Publishing that major establishes the baseline for its subsequent releases.

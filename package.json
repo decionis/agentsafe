@@ -61,6 +61,7 @@
     "fuzz": "pnpm --filter @decionis/agent-safe-pipeline test:fuzz",
     "license:inventory": "node scripts/GenerateLicenseInventory.mjs",
     "license:check": "node scripts/CheckLicenses.mjs",
+    "api:compat": "node scripts/CheckPackageCompatibility.mjs",
     "metadata:check": "node scripts/CheckReleaseMetadata.mjs",
     "lint": "eslint . && pnpm lint:markdown",
     "lint:markdown": "node scripts/LintMarkdown.mjs",
@@ -101,8 +102,10 @@
     "markdownlint": "^0.42.0",
     "postject": "1.0.0-alpha.6",
     "prettier": "^3.9.10",
+    "semver": "7.8.6",
     "simple-git-hooks": "^2.14.0",
     "typescript": "^6.0.3",
+    "typescript-min": "npm:typescript@5.9.3",
     "yaml": "^2.9.0"
   }
 }
