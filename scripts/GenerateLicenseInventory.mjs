@@ -3,13 +3,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const isWindows = process.platform === "win32";
+const pnpm = isWindows ? "pnpm.cmd" : "pnpm";
 const outputDirectory = resolve(process.argv[2] ?? "artifacts/dependency-licenses");
 const lockfile = await readFile("pnpm-lock.yaml");
 const lockfileSha256 = createHash("sha256").update(lockfile).digest("hex");
 
 const collect = (arguments_) => {
-  const result = spawnSync(pnpm, arguments_, { encoding: "utf8" });
+  const result = isWindows
+    ? spawnSync([pnpm, ...arguments_].join(" "), { encoding: "utf8", shell: true })
+    : spawnSync(pnpm, arguments_, { encoding: "utf8" });
   if (result.status !== 0) {
     process.stderr.write(result.stderr);
     process.exit(result.status ?? 1);

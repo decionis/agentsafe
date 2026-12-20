@@ -9,9 +9,17 @@ if (staged.status !== 0) process.exit(staged.status ?? 1);
 const files = staged.stdout.split("\0").filter((path) => path.length > 0 && existsSync(path));
 if (files.length === 0) process.exit(0);
 
-const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const isWindows = process.platform === "win32";
+const pnpm = isWindows ? "pnpm.cmd" : "pnpm";
+const quoteForWindowsShell = (argument) =>
+  /[\s"&|<>^()]/.test(argument) ? `"${argument.replaceAll('"', '\\"')}"` : argument;
 const run = (arguments_) => {
-  const result = spawnSync(pnpm, arguments_, { stdio: "inherit" });
+  const result = isWindows
+    ? spawnSync([pnpm, ...arguments_.map(quoteForWindowsShell)].join(" "), {
+        stdio: "inherit",
+        shell: true,
+      })
+    : spawnSync(pnpm, arguments_, { stdio: "inherit" });
   if (result.status !== 0) process.exit(result.status ?? 1);
 };
 
