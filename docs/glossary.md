@@ -4,6 +4,30 @@ The words a newcomer meets in the README, the quickstart, ONBOARDING and the CLI
 plain terms. Each entry links the page that defines it; when the two disagree, the linked page is
 right and this one is the bug.
 
+**`agentsafe-decision`.** Response header added by the gateway to a relayed answer in enforcement
+with the authority's decision; any `agentsafe-*` header the upstream sent is dropped.
+([HTTP interception](./gateway/http-interception.md#what-is-forwarded),
+[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+
+**`agentsafe-dossier-id`.** Response header added by the gateway to a relayed answer in enforcement
+identifying the decision dossier for that request.
+([HTTP interception](./gateway/http-interception.md#what-is-forwarded),
+[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+
+**`agentsafe-execution`.** Response header added by the gateway stating what happened to the
+request (`PASSTHROUGH`, `FORWARDED`, `FAILED`, `NOT_FORWARDED`, `HELD` or `INDETERMINATE`). An
+answer without `agentsafe-execution` did not come through the gateway.
+([HTTP interception](./gateway/http-interception.md#what-each-outcome-means),
+[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+
+**`agentsafe-intent-hash`.** Response header added by the gateway to a relayed answer carrying the
+hash of the captured execution intent.
+([HTTP interception](./gateway/http-interception.md#what-is-forwarded))
+
+**`agentsafe-mode`.** Response header added by the gateway to a relayed answer when an evaluated
+request runs in shadow mode (`agentsafe-mode: SHADOW`).
+([Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
+
 **`ALLOW`, `ESCALATE`, `BLOCK`.** The three verdicts. `ALLOW` means Decionis issued an execution
 grant; `ESCALATE` means a person must decide, and the action waits; `BLOCK` means nothing runs.
 ([Concepts](./concepts.md))
@@ -64,6 +88,14 @@ grant issued for one action cannot be presented for another.
 consequential request when Decionis cannot be asked. Fail closed, the default, forwards nothing;
 fail open forwards it ungoverned and records that it did. A route that releases money always fails
 closed. ([Failure policy](./gateway/failure-policy.md))
+
+**`FORWARDED`, `NOT_FORWARDED`, `PASSTHROUGH`.** Values of `agentsafe-execution` alongside `FAILED`,
+`HELD` and `INDETERMINATE`. `FORWARDED` means a claimed grant was forwarded in enforcement and the
+upstream answered `2xx` or `3xx`; `NOT_FORWARDED` means the request did not reach the upstream;
+`PASSTHROUGH` means the request was relayed without enforcement, either as an unevaluated safe
+method (`GET`, `HEAD`, `OPTIONS`) or in shadow mode.
+([HTTP interception](./gateway/http-interception.md#what-each-outcome-means),
+[Hosted](./install/hosted.md#what-a-tenant-of-the-fleet-sees))
 
 **Govern.** The workflow gate: one Decionis verdict in front of a CI step (a deploy, a migration,
 a release), with the command run only on a claimed grant. ([Govern](./govern.md))
