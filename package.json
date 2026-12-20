@@ -47,6 +47,7 @@
     "node": ">=22.14.0"
   },
   "scripts": {
+    "api:compat": "node scripts/CheckPackageCompatibility.mjs",
     "build": "pnpm -r build",
     "announcements:check": "node scripts/Announcements.mjs check",
     "dependabot:check": "node scripts/CheckDependabotCoverage.mjs",
@@ -61,7 +62,6 @@
     "fuzz": "pnpm --filter @decionis/agent-safe-pipeline test:fuzz",
     "license:inventory": "node scripts/GenerateLicenseInventory.mjs",
     "license:check": "node scripts/CheckLicenses.mjs",
-    "api:compat": "node scripts/CheckPackageCompatibility.mjs",
     "metadata:check": "node scripts/CheckReleaseMetadata.mjs",
     "lint": "eslint . && pnpm lint:markdown",
     "lint:markdown": "node scripts/LintMarkdown.mjs",
