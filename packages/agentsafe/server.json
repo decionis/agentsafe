@@ -28,15 +28,14 @@
         {
           "type": "named",
           "name": "--mode",
-          "description": "SHADOW forwards every call and records the verdict; ENFORCEMENT forwards only what Decionis allows",
+          "description": "SHADOW forwards every call and records what would have been decided; ENFORCEMENT forwards only what your policy allows and needs a Decionis key. Start in SHADOW.",
           "isRequired": true,
-          "default": "SHADOW",
           "choices": ["SHADOW", "ENFORCEMENT"]
         },
         {
           "type": "named",
           "name": "--profile",
-          "description": "The MCP Tool Profile (agent-safe.profile.mcp/1) of the tools Decionis governs",
+          "description": "The MCP Tool Profile (agent-safe.profile.mcp/1) of the tools Decionis governs, as an absolute path; agentsafe mcp --discover writes its skeleton. To try AgentSafe with no profile first, run npx -y @decionis/agentsafe mcp --demo",
           "isRequired": true,
           "format": "filepath"
         },
@@ -49,18 +48,35 @@
         {
           "type": "named",
           "name": "--upstream",
-          "description": "The MCP server to govern, by its streamable-HTTP endpoint; or end the arguments with -- and the command that starts it"
+          "description": "The streamable-HTTP endpoint of the MCP server to govern",
+          "isRequired": true,
+          "placeholder": "https://billing-mcp.internal.example/mcp"
+        },
+        {
+          "type": "named",
+          "name": "--upstream-credential",
+          "description": "The header AgentSafe sets on every request to the server, and the file holding its value; the agent never holds it",
+          "placeholder": "authorization=/path/to/file"
         }
       ],
       "environmentVariables": [
         {
+          "name": "DECIONIS_API_KEY_FILE",
+          "description": "An absolute path to a file holding the Decionis workspace key, preferred over DECIONIS_API_KEY so the key stays out of the client's config. Without a key, a local demo authority decides with a synthetic policy, in SHADOW only"
+        },
+        {
           "name": "DECIONIS_API_KEY",
-          "description": "The Decionis workspace key; without one, a local demo authority decides with a synthetic policy",
+          "description": "The Decionis workspace key, when it cannot be read from DECIONIS_API_KEY_FILE",
           "isSecret": true
         },
         {
           "name": "DECIONIS_TENANT_ID",
           "description": "The Decionis organization the key belongs to"
+        },
+        {
+          "name": "AGENTSAFE_PRESENCE_MANAGED",
+          "description": "true, in ENFORCEMENT with a Decionis key: a call held for a person runs once they approve it in Decionis and the agent makes the same call again",
+          "choices": ["true", "false"]
         }
       ]
     }

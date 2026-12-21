@@ -1305,6 +1305,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/adapters/mcp/McpEscalation.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/adapters/mcp/McpGuard.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -1533,6 +1539,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/McpDemo.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/Records.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -1553,6 +1565,12 @@
     {
       "path": "packages/agentsafe/test/cli/TcpClientCli.test.ts",
       "family": "Hosted TCP relay test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/cli/TerminalLayout.test.ts",
+      "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
@@ -3004,6 +3022,12 @@
     },
     {
       "path": "tests/integration/npm-pack/consumer.mjs",
+      "family": "Integration harness",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "tests/integration/npm-pack/production.mjs",
       "family": "Integration harness",
       "source": "synthetic",
       "containsCustomerData": false

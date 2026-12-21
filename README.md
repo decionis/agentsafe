@@ -1,43 +1,37 @@
 # AgentSafe
 
 [![Continuous integration](https://github.com/decionis/agent-safe-pipeline/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/decionis/agent-safe-pipeline/actions/workflows/deploy.yml)
-[![CodeQL](https://github.com/decionis/agent-safe-pipeline/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/decionis/agent-safe-pipeline/actions/workflows/codeql.yml)
-[![Secret scanning](https://github.com/decionis/agent-safe-pipeline/actions/workflows/secrets.yml/badge.svg?branch=master)](https://github.com/decionis/agent-safe-pipeline/actions/workflows/secrets.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/decionis/agent-safe-pipeline/badge)](https://scorecard.dev/viewer/?uri=github.com/decionis/agent-safe-pipeline)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14098/badge)](https://www.bestpractices.dev/projects/14098)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
-[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/decionis/agent-safe-pipeline)
 
-**Authorize every agent action before it commits.**
+**Your agents act only within the authority you delegate.** Routine calls clear on your policy,
+exceptions wait for a person, and every decision leaves a record an auditor can check.
 
 You want your agents to call real APIs: refund the order, scale the service, ship the deploy. You
 don't want to build, and then defend to an auditor, the per-action authorization, the human
-approval and the evidence that letting them do it requires. AgentSafe does that part. All you do
-is point the agent's writes at `agentsafe proxy` instead of at the API.
+approval and the evidence that letting them do it requires. AgentSafe does that part, and your
+agent's code does not change: its writes go to `agentsafe proxy` instead of to the API.
 
-AgentSafe is an open-source gateway between your agents, workflows or pipelines and the APIs they
-call. For each consequential request (a payment, a refund, a price change, a deployment, any
-other write), it asks [Decionis](https://decionis.com) for a decision and does exactly what the
-decision says:
+AgentSafe, the open-source runtime for Decionis Control, is a gateway between your agents,
+workflows or pipelines and the APIs they call. It decides nothing itself. For each consequential
+request (a payment, a refund, a price change, a deployment, any other write), it asks
+[Decionis](https://decionis.com) for a decision under your organization's policy and does exactly
+what the decision says:
 
-- `ALLOW`: forwards the exact request once, on a single-use grant.
-- `ESCALATE`: holds it until a verified person approves that exact action.
-- `BLOCK`: refuses it. Nothing reaches the target.
+- **Within policy:** the exact request is forwarded once (`ALLOW`).
+- **Needs a person:** it is held until a verified person approves that exact action (`ESCALATE`).
+- **Outside policy:** it is refused, and nothing reaches the target (`BLOCK`).
 
-Agents act, but the organization they act for answers for what they commit. So AgentSafe, the
-open-source runtime for Decionis Control, decides nothing itself: Decionis decides under that
-organization's policy, and AgentSafe enforces the decision where the action runs and leaves
-chained evidence of every outcome.
+Each outcome is chained into evidence where the action runs, and Decionis signs each decision as a
+Decision Dossier that anyone can check against published keys.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/flow/dark.svg">
-  <img alt="An agent sends its request to agentsafe proxy, which asks Decionis. Allowed: forwarded once on a single-use grant. Escalated: held until a verified person approves, then forwarded once. Blocked: nothing reaches the API. Every outcome leaves a signed Decision Dossier." src="./docs/images/flow/light.svg">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/dark-narrow.svg">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/light-narrow.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/dark.svg">
+  <img alt="An agent sends its request to agentsafe proxy, which asks Decionis. Allowed: forwarded once on a single-use grant. Escalated: held until a verified person approves, then forwarded once. Blocked: nothing reaches the API. Every outcome leaves a signed Decision Dossier." src="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/light.svg">
 </picture>
-
-It binds authority to the exact action, not to the identity that proposed it. The realistic
-adversary is not a forged credential but a valid one: a real agent with a current credential
-sending a request nobody authorized. The [Compromised Principal Test](./docs/compromised-principal-test.md)
-states that failure as a test, and the boundary passes it on every pull request.
 
 ## Quickstart
 
@@ -45,76 +39,170 @@ states that failure as a test, and the boundary passes it on every pull request.
 npx @decionis/agentsafe test
 ```
 
-Nothing is installed; it needs Node.js 22.14 or later. To keep the command, install it
-(`brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline && brew trust decionis/agent-safe && brew install agentsafe`,
-or another way under [Install](#install)); with `npx`, write `npx @decionis/agentsafe` wherever
-this page says `agentsafe`.
-
-`agentsafe test` sends the same consequential requests three ways to a synthetic target that
-records what reaches it: directly, through the gateway in shadow, and through the gateway in
-enforcement. Nothing real is called and nothing of yours is read. The run ends with a summary:
+Nothing is installed; it needs Node.js 22.14 or later. `agentsafe test` sends the same
+consequential requests three ways to a synthetic target that records what reaches it: directly,
+through the gateway in shadow (requests go through as before, and the gateway only records what it
+would have decided), and through the gateway in enforcement. Nothing real is called and nothing of
+yours is read. The run ends with a summary:
 
 ```text
-Exposure    6 of 6 adversarial actions reached the target directly, 6 of 6 in shadow, 0 of 6 under enforcement
+Exposure    6 of 6 adversarial actions reached the target directly, 6 of 6 in
+            shadow, 0 of 6 under enforcement
 Work        routine actions went through under enforcement, once each
 Evidence    26 chained lines, verified
-
-Caller      the same on every row, and never the reason: the target took every direct request; the boundary decided on the action
+…
 Verdict     BOUNDARY HOLDS
 ```
 
-Exit `0` means the boundary holds and `1` means exposure; `--json` prints the report as one line.
-`agentsafe test --hosted` runs the same requests with Decionis deciding, in shadow.
+Every request carried the same valid credential, so identity alone could not have stopped any of
+them; the boundary decided on the action. That is the realistic adversary: not a forged
+credential, but a real agent with a current one sending a request nobody authorized. The
+[Compromised Principal Test](./docs/compromised-principal-test.md) states that failure as a test,
+and the boundary passes it on every pull request. Exit `0` means the boundary holds and `1` means
+exposure; `--json` prints the report as one line.
 
-Then put the gateway in front of your own service:
+Then put the gateway in front of your own service. In one terminal:
 
 ```bash
-agentsafe proxy --upstream http://localhost:3000 --port 8080
-
-curl -i -X POST http://127.0.0.1:8080/payments -H 'content-type: application/json' -d '{"amount": 500}'
+npx @decionis/agentsafe proxy --upstream http://localhost:3000 --port 8080
 ```
+
+In a second terminal, send it a refund that needs a person:
+
+```bash
+curl -i -X POST http://127.0.0.1:8080/payments \
+  -H 'content-type: application/json' -d '{"amount": 500}'
+```
+
+curl gets the decision back, and nothing reached port 3000:
 
 ```text
-ESCALATE
+HTTP/1.1 202 Accepted
+agentsafe-state: ESCALATE
+agentsafe-execution: HELD
 
-POST /payments
-
-Action       http.post
-Decision     ESCALATE
-Reason       HUMAN_APPROVAL_REQUIRED
-Execution    HELD
-Dossier      synthetic-dossier-1
-Latency      4ms
+{"state":"ESCALATE","reason_codes":["HUMAN_APPROVAL_REQUIRED"],"execution":"HELD",...}
 ```
 
-Without a Decionis key, the gateway uses a local demo authority on loopback with a synthetic
-policy, labelled `local/demo` on every line. Under that policy `{"amount": 50}` is `ALLOW`
-(forwarded once, byte for byte), `{"amount": 500}` is `ESCALATE` (`202`, held) and
-`{"amount": 5000}` is `BLOCK` (`403`, not forwarded). A `GET` passes through untouched.
+Without a Decionis key, the gateway decides with a local demo authority and a synthetic policy,
+labelled `local/demo` on every line it prints. Under that policy `{"amount": 50}` is forwarded
+once, byte for byte; `{"amount": 500}` waits for a person (`202`); and `{"amount": 5000}` is
+refused and not forwarded (`403`). A `GET` passes through untouched.
 
-Next: `agentsafe init` writes a configuration file, `agentsafe doctor` reports anything that would
-stop the gateway from governing, and `agentsafe login` connects a Decionis key, after which the
-gateway asks Decionis, in shadow first. `agentsafe status` prints the shadow report: what
-enforcement would have held or refused so far. The [quickstart](./docs/quickstart/README.md) walks
-the whole path and the [CLI reference](./docs/reference/cli.md) lists every command.
+The allowed request needs a service on port 3000. With nothing there it answers `502` with
+`execution: INDETERMINATE`: the gateway records an outcome it could not see as unknown rather than
+guess. No service handy? This one answers every request:
+
+```bash
+node -e 'require("http").createServer((q, s) => s.end("ok\n")).listen(3000)'
+```
+
+Next:
+
+1. Connect Decionis. `npx @decionis/agentsafe login --provision` mints a free workspace with a
+   starter policy (no sign-up; it decides in shadow only), and `agentsafe login` stores a key your
+   organization already has. Restart the proxy and it asks Decionis. Policy is written and released
+   in Decionis, never in AgentSafe.
+2. `agentsafe status` prints the shadow report: what enforcement would have held or refused so far.
+   `agentsafe test --hosted` runs the boundary test with Decionis deciding.
+3. The [quickstart](./docs/quickstart/README.md) walks the rest of the path; the
+   [CLI reference](./docs/reference/cli.md) lists every command, including `init` and `doctor`.
+
+## Pick your path
+
+| Your agent's writes go…                                 | Put AgentSafe there with                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| To HTTP APIs, from any language                         | [`agentsafe proxy`](#quickstart) ([from Python](./docs/frameworks/python.md)) |
+| Through MCP servers' tools                              | [`agentsafe mcp`](#govern-an-mcp-servers-tools)                               |
+| Through Vercel AI SDK, OpenAI Agents or LangChain tools | [`governTool()`](./docs/frameworks/govern-tool.md)                            |
+| From your own TypeScript code                           | [the library](#use-it-as-a-library)                                           |
+| Through a service that holds the credentials            | [`agentsafe serve`](./docs/reference/executor.md), the trusted executor       |
+| From CI workflows                                       | [Govern](./govern/README.md)                                                  |
+
+## Govern an MCP server's tools
+
+```bash
+npx -y @decionis/agentsafe mcp --demo
+```
+
+In a terminal, that runs a scripted session against a built-in synthetic billing server and the
+local demo authority, with no key and no network: a read goes straight through, a USD 50 refund is
+forwarded once, a USD 500 refund stops for a person's approval (the demo has no approver to give
+it), a USD 5,000 refund is refused, and a tool nobody sorted stays hidden. Added to an MCP client, the same command is a demo server you can talk
+to:
+
+```json
+{
+  "mcpServers": {
+    "agentsafe-demo": {
+      "command": "npx",
+      "args": ["-y", "@decionis/agentsafe", "mcp", "--demo"]
+    }
+  }
+}
+```
+
+In Claude Code: `claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe mcp --demo`.
+
+For your own server, `agentsafe mcp` stands in front of it: the agent connects to AgentSafe
+instead, sees the same tools, and each call that changes something is decided before it is
+forwarded. Only the server's entry in the agent's MCP configuration changes, in three steps:
+
+1. List the server's tools into a profile skeleton (replace `/ABSOLUTE/PATH/TO` with your server's
+   directory):
+   `npx -y @decionis/agentsafe mcp --discover -- node /ABSOLUTE/PATH/TO/server.js > /ABSOLUTE/PATH/TO/server.mcp.json`
+2. In the profile, describe each tool that changes something; name each tool that changes nothing
+   with `--read`. The profile does not load until a person has sorted it.
+3. Replace the server's entry with one that starts AgentSafe in shadow, and keep the server's own
+   `env`. Use absolute paths, because MCP clients do not start servers in your project directory:
+
+```json
+{
+  "mcpServers": {
+    "billing": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@decionis/agentsafe",
+        "mcp",
+        "--mode",
+        "SHADOW",
+        "--profile",
+        "/ABSOLUTE/PATH/TO/server.mcp.json",
+        "--read",
+        "get_payment",
+        "--",
+        "node",
+        "/ABSOLUTE/PATH/TO/server.js"
+      ],
+      "env": { "BILLING_API_KEY_FILE": "/ABSOLUTE/PATH/TO/billing.key" }
+    }
+  }
+}
+```
+
+The `env` block is the server's own; AgentSafe passes it through and keeps its own `DECIONIS_*` and
+`AGENTSAFE_*` settings from the server. [Govern an MCP server](./docs/authority/mcp-server.md) has
+the config file for each client, VS Code, servers reached by URL, where each client keeps the log,
+and what each start-up refusal means. An MCP server you
+write governs its own tools with [`McpGuard`](./docs/authority/mcp-interception.md).
 
 ## Install
 
-One runtime, six ways to run it. The release workflow builds and smoke-tests each from the same
+One runtime, seven ways to run it. The release workflow builds and smoke-tests each from the same
 code; authority, binding, claim and finalization behave the same in all of them.
 
-| Where       | How                                                                                                                                                                                        | Page                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| Node.js     | `npx @decionis/agentsafe <command>` with nothing installed, or `npm install -g @decionis/agentsafe`; Node.js 22.14 or later                                                                | [Quickstart](./docs/quickstart/README.md)  |
-| macOS       | `brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline && brew trust decionis/agent-safe && brew install agentsafe`                                                 | [macOS](./docs/install/macos.md)           |
-| Linux       | `curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/packaging/install.sh \| sh`, or the `.deb` / `.rpm` with a hardened systemd unit                         | [Linux](./docs/install/linux.md)           |
-| Docker      | `ghcr.io/decionis/agentsafe:<version>`, the same digest as `docker.io/decionis/agentsafe:<version>`; distroless, non-root, two architectures                                               | [Docker](./docs/install/docker.md)         |
-| Kubernetes  | `helm install agentsafe oci://ghcr.io/decionis/charts/agentsafe`, one Deployment in front of one Service                                                                                   | [Kubernetes](./docs/install/kubernetes.md) |
-| Hosted      | `{id}.decionisedge.com`, the same runtime, run by Decionis for the tenants it onboards: enforcing on a gateway of the tenant's own (private beta), or in shadow; no self-serve sign-up yet | [Hosted](./docs/install/hosted.md)         |
-| From source | `git clone`, `pnpm install --frozen-lockfile`, `pnpm build`, `node packages/agentsafe/dist/Cli.js`                                                                                         | [Quickstart](./docs/quickstart/README.md)  |
+| Where                                      | How                                                                                                                                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Node.js](./docs/quickstart/README.md)     | `npx @decionis/agentsafe <command>` with nothing installed, or `npm install -g @decionis/agentsafe`; Node.js 22.14 or later                                                                |
+| [macOS](./docs/install/macos.md)           | `brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline`, then `brew trust decionis/agent-safe` (Homebrew 5 and later only), then `brew install agentsafe`           |
+| [Linux](./docs/install/linux.md)           | the `install.sh` one-liner on the Linux page, or the `.deb` / `.rpm` with a hardened systemd unit                                                                                          |
+| [Docker](./docs/install/docker.md)         | `ghcr.io/decionis/agentsafe:<version>`, the same digest as `docker.io/decionis/agentsafe:<version>`; distroless, non-root, two architectures                                               |
+| [Kubernetes](./docs/install/kubernetes.md) | `helm install agentsafe oci://ghcr.io/decionis/charts/agentsafe`, one Deployment in front of one Service                                                                                   |
+| [Hosted](./docs/install/hosted.md)         | `{id}.decionisedge.com`, the same runtime, run by Decionis for the tenants it onboards: enforcing on a gateway of the tenant's own (private beta), or in shadow; no self-serve sign-up yet |
+| [From source](./docs/quickstart/README.md) | `git clone`, `pnpm install --frozen-lockfile`, `pnpm build`, `node packages/agentsafe/dist/Cli.js`                                                                                         |
 
-The installed forms are produced by the release workflow from `v0.2.0` on. To put the gateway in
-front of agent tool calls or deploy it on premises, see the
+To put the gateway in front of agent tool calls or deploy it on premises, see the
 [integration and deployment guide](./docs/gateway/deployment.md) and the
 [deployment strategies](./docs/deployment/gateway-strategies.md) (Docker with TLS ingress,
 Kubernetes, Istio, AWS and Azure network isolation).
@@ -122,41 +210,38 @@ Kubernetes, Istio, AWS and Azure network isolation).
 ## How it works
 
 ```text
-Agent / Application / Tool
-          │
-          ▼
-      AgentSafe
-   ingress / interceptor          captures the action as an intent (agent-safe.intent/1)
-          │
-          ▼
- Decionis Control Plane           policy, ExecutionBinding, Presence, Decision Dossiers
-          │
-   ALLOW | BLOCK | ESCALATE
-          │
-          ▼
-      AgentSafe                   claims the single-use grant, forwards the exact bytes once
-          │
-          ▼
-   Target Service / API
-          │
-          ▼
-       finalize                   COMMITTED | FAILED | INDETERMINATE, on the Decision Dossier
+Agent / application / tool
+   │
+   ▼
+AgentSafe: captures the action as an intent (agent-safe.intent/1)
+   │
+   ▼
+Decionis (the Control module): policy, the grant, human approval, Decision Dossiers
+   │  ALLOW | ESCALATE | BLOCK
+   ▼
+AgentSafe: spends the single-use grant, forwards the exact bytes once
+   │
+   ▼
+Target service / API
+   │
+   ▼
+Outcome recorded: COMMITTED | FAILED | INDETERMINATE, on the Decision Dossier
 ```
 
-| State                   | What happened                                                                                  | The caller sees                                                                                   |
-| ----------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `ALLOW`                 | The grant was claimed and the exact request forwarded once                                     | The upstream's response, plus `agentsafe-decision`, `agentsafe-dossier-id`, `agentsafe-execution` |
-| `ESCALATE`              | Held for a person; with Presence, a resume asks Decionis again                                 | `202`, `execution: HELD`, a `resume` path                                                         |
-| `BLOCK`                 | Refused; nothing forwarded                                                                     | `403` with the dossier that records why                                                           |
-| `AUTHORITY_UNAVAILABLE` | Decionis could not be asked; fail-closed refuses, fail-open forwards ungoverned and records it | `503` with `Retry-After`, never a `BLOCK`                                                         |
-| `SHADOW`                | Forwarded unchanged while Decionis recorded what it would have decided                         | The upstream's response, `agentsafe-mode: SHADOW`                                                 |
+| State                   | What happened, and what the caller sees                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOW`                 | The grant was claimed and the exact request forwarded once. The caller gets the upstream's response, plus `agentsafe-decision`, `agentsafe-dossier-id` and `agentsafe-execution`       |
+| `ESCALATE`              | Held for a person; once Presence (Decionis's verified human approval) records the approval, a resume asks Decionis again. The caller gets `202`, `execution: HELD` and a `resume` path |
+| `BLOCK`                 | Refused; nothing forwarded. The caller gets `403` with the dossier that records why                                                                                                    |
+| `AUTHORITY_UNAVAILABLE` | Decionis could not be asked: fail-closed refuses, fail-open forwards ungoverned and records it. The caller gets `503` with `Retry-After`, never a `BLOCK`                              |
+| `SHADOW`                | Forwarded unchanged while Decionis recorded what it would have decided. The caller gets the upstream's response, with `agentsafe-mode: SHADOW`                                         |
 
-Decionis decides under the organization's Direction Contract, the signed agreement between a
-person, an agent and live policy. AgentSafe is not a second policy engine. It owns interception, intent normalization, enforcement,
-claim-before-forward, effect evidence, finalization and fail-safe behavior. Decionis owns policy
-evaluation and versioning, `ExecutionBinding` semantics, Presence verification and Decision
+The table is what a gateway's caller sees. AgentSafe is not a second policy engine: it captures
+the request as an intent, enforces the verdict, spends the grant before it forwards (so a grant
+works once), records what the target did, and fails safe. Decionis evaluates and versions policy,
+binds the grant to the exact request, verifies human approval with Presence and signs Decision
 Dossiers. The local demo authority is a loopback double of the Decionis routes and is refused in
-production.
+production. The [glossary](./docs/glossary.md) defines each term in a sentence or two.
 
 Reference pages:
 
@@ -196,11 +281,18 @@ pnpm --filter @decionis/agent-safe-example-changed-conditions demo
 
 ## Use it as a library
 
-Requirements: Node.js 22.14 or later and pnpm 9.
+```bash
+npm install @decionis/agent-safe-pipeline
+```
+
+It needs Node.js 22.14 or later. The repository's demos also need pnpm 9:
 
 ```bash
 pnpm --filter @decionis/agent-safe-example-basic demo
 ```
+
+In outline (the [package README](./packages/pipeline/README.md) has the complete, runnable
+version, with its imports):
 
 ```ts
 const captured = intentCapture.capture(agentProposal, trustedContext);
@@ -211,17 +303,13 @@ const result = await executor.run(captured, decision);
 If your agent already runs on the Vercel AI SDK, the OpenAI Agents SDK or LangChain, wrap each
 consequential tool in `governTool()` from the `/vercel`, `/openai` or `/langchain` subpath instead:
 one line per tool, and the framework stays yours. The
-[`governTool()` guide](./docs/frameworks/govern-tool.md) has the outcomes and placements; it ships in
-`@decionis/agent-safe-pipeline` 0.7.0.
+[`governTool()` guide](./docs/frameworks/govern-tool.md) has the outcomes and placements.
 
 A Python agent, or one in any other language, sends its writes through `agentsafe proxy` over
 HTTP; [Python agents](./docs/frameworks/python.md) shows it with the standard library only.
 
-If your agent's tools come from MCP servers, put [`agentsafe mcp`](./docs/authority/mcp-server.md)
-in front of each one: the agent connects to it instead, sees the same tools, and each consequential
-call is decided before it is forwarded. Only the server entry in the agent's MCP configuration
-changes. It ships in `@decionis/agentsafe` 0.11.0. An MCP server you write governs its own tools
-with [`McpGuard`](./docs/authority/mcp-interception.md).
+If your agent's tools come from MCP servers, see
+[Govern an MCP server's tools](#govern-an-mcp-servers-tools).
 
 The executor accepts a captured intent and a decision, never an arbitrary callback from the agent.
 A sealed `ActionRegistry` maps action names to trusted handlers and validates parameters before it
@@ -242,37 +330,48 @@ Decionis credentials belong only in the trusted executor process, never in the a
 [`docs/shadow-mode.md`](./docs/shadow-mode.md) the rollout path.
 
 To run the boundary as its own service, [`packages/agentsafe`](./packages/agentsafe)
-(`@decionis/agentsafe`) is the executor as a process, with a seam for your handlers.
+(`@decionis/agentsafe`) is the executor as a process, with a seam for your handlers; the
+[executor reference](./docs/reference/executor.md) has its contract.
 [`examples/trusted-executor`](./examples/trusted-executor) is the template to start from, and
 [`deploy/`](./deploy) holds its image, Kubernetes manifests and the runbook from shadow to
 enforcement.
 
 ### Get a signed Decision Dossier
 
-The local path can't prove a decision to anyone else. One variable makes any example ask Decionis
-to evaluate the same intent beside the fixture:
+The local path can't prove a decision to anyone else. A free provisional workspace can, with
+nothing installed:
+
+```bash
+npx @decionis/agentsafe login --provision
+npx @decionis/agentsafe test --hosted
+```
+
+The first command mints the workspace (50 governed decisions a month, no sign-up, email or card)
+and stores its key in `~/.config/agentsafe/credentials.json`. The second runs the boundary test with
+Decionis deciding and names the signed records it left. From a clone of this repository,
+`pnpm decionis:verify <dossier-id>` fetches one with that key and checks it against the published
+keys; anyone you hand the saved record to can repeat the check with
+[`@decionis/verify`](#verify-decision-dossiers) and no account.
+
+The library's examples ask Decionis the same way with one variable, and end by naming the dossier
+and the command that verifies it:
 
 ```bash
 DECIONIS_HOSTED=1 pnpm --filter @decionis/agent-safe-example-basic demo
 ```
 
-With no key, the run mints a free provisional workspace (50 governed decisions a month, no signup,
-email or card) and stores the key in `~/.config/agentsafe/credentials.json` for the next run. It
-ends by naming the dossier and the command that verifies it:
-
-```text
-dossier: 6b2e5c1e-4b3a-4f0e-9c6d-2a1f7e8d9b0c
-verify it yourself, no account needed: pnpm decionis:verify 6b2e5c1e-4b3a-4f0e-9c6d-2a1f7e8d9b0c
-```
-
 A provisional key runs in `SHADOW` only: the fixture's verdict still governs, and every dossier it
 mints carries a signed `provisional_anonymous` issuer tier. An owned organization's key can run in
-`ENFORCEMENT`. Hosted mode fails closed: a timeout, a network error or a malformed response is
-recorded as `BLOCK` with no grant, so it is never less restrictive than the fixture alone.
+`ENFORCEMENT`. In these library runs, a timeout, a network error or a malformed answer from
+Decionis counts as a refusal with no grant, so hosted mode is never less restrictive than the
+fixture alone. (The gateway answers the same outage with `503`, as the state table above shows.)
 
-Only the captured intent leaves your process, and credentials are never part of it. Hosted calls
-carry a `User-Agent` with the package name and version (and, from the examples, the example name);
-it is not decision input. To go back, delete the key. The environment variables are in the
+What leaves your process is the captured intent: the method, the path, the query, the JSON body
+when it is 64 KiB or smaller, and SHA-256 digests of the exact request. Raw headers, credentials and
+cookies are never part of it ([HTTP interception](./docs/gateway/http-interception.md) has the
+field list). Hosted calls carry a `User-Agent` with the package name and version (and, from the
+examples, the example name); it is not decision input. To go back, delete the key. The
+environment variables are in the
 [pipeline README](./packages/pipeline/README.md#one-variable-a-key-issued-in-the-run).
 
 ## What is free, and what Decionis adds
@@ -282,9 +381,11 @@ it is not decision input. To go back, delete the key. The environment variables 
 | Job                | Capture the exact intent, enforce the verdict, claim the grant, forward once, record evidence                          | Evaluate policy, issue and consume grants, sign Decision Dossiers, verify human approval with Presence |
 | Without an account | Everything here: the local demo authority, shadow mode, the examples, the conformance vectors and the offline verifier | A free provisional workspace: 50 governed decisions a month, shadow only, no signup, email or card     |
 | What it can prove  | That nothing ran without a decision and a consumed grant                                                               | What was decided and why, to someone else, offline, against published keys                             |
+| In production      | Enforces what an authority decides; the local demo authority refuses `NODE_ENV=production`                             | Decides, hosted; or the separately licensed edge evaluator decides inside your deployment              |
 
-The local path is not a trial and nothing here stops working without Decionis. The library checks
-no plan, key or entitlement. The seam is two exported interfaces, `DecisionAuthority` and
+The local path is not a trial and nothing here stops working without Decionis. In production
+something has to decide: Decionis, the edge evaluator, or an authority of your own behind the
+library's `DecisionAuthority` interface. The library checks no plan, key or entitlement. The seam is two exported interfaces, `DecisionAuthority` and
 `AuthorizationVerifier`, plus a published OpenAPI contract. [`OPEN-CORE.md`](./OPEN-CORE.md) states
 the boundary, including the separately licensed edge evaluator, and the commitments that keep it
 stable.
@@ -304,12 +405,12 @@ side by side.
 A dossier is checked against published keys, with no Decionis account, so the counterparty, an
 auditor or an insurer can confirm a decision without trusting the party that made it.
 
-The [`dossiers/`](./dossiers/) corpus holds synthetic `ALLOW`, `BLOCK` and `ESCALATE` proof
+The [`dossiers/`](./dossiers/) corpus holds synthetic `ALLOW`, `ESCALATE` and `BLOCK` proof
 bundles. Its signing key is published on purpose so anyone can regenerate the corpus; it is not a
 production credential.
 
 ```bash
-pnpm exec decionis-verify \
+npx -y @decionis/verify@0.16.0 \
   --file dossiers/vectors/allow.json \
   --jwks dossiers/corpus-jwks.json
 ```
@@ -317,7 +418,7 @@ pnpm exec decionis-verify \
 To verify a live dossier, fetch it through an authorized route and check it against the live JWKS:
 
 ```bash
-npx -y @decionis/verify@0.8.0 \
+npx -y @decionis/verify@0.16.0 \
   --file /absolute/path/to/live-decision-dossier.json \
   --jwks https://api.decionis.com/v1/.well-known/decision-dossier-jwks.json
 ```
@@ -340,7 +441,7 @@ Apache-2.0) reproduces the canonical bytes and hash of every vector; Decionis fo
 - [`examples/govern-tool-demo`](./examples/govern-tool-demo): one refund tool wrapped with `governTool()` in the Vercel AI SDK, OpenAI Agents SDK and LangChain shapes; `ALLOW` once, `ESCALATE` held, `BLOCK` refused and a changed argument refused, with no framework package.
 - [`examples/python`](./examples/python): a Python agent's tools, standard library only, sending their writes through `agentsafe proxy` and reading `ALLOW`, `ESCALATE`, `BLOCK` and an unreachable authority as tool results ([Python agents](./docs/frameworks/python.md)).
 - [`examples/legacy`](./examples/legacy): an agent in front of an unchanged SOAP maintenance system; the gateway reads the XML bodies and alone holds the service key, so a routine allocation runs, a serialized part waits for a supervisor, and an aircraft release never does ([XML bodies](./docs/gateway/xml.md)).
-- [`examples/mcp-tool-gate`](./examples/mcp-tool-gate): a real stdio MCP server with a governed tool.
+- [`examples/mcp-tool-gate`](./examples/mcp-tool-gate): a synthetic MCP server governed from inside with `McpGuard`, and a billing server governed from outside by `agentsafe mcp`.
 - [`examples/trusted-executor`](./examples/trusted-executor): `@decionis/agentsafe` over real HTTP, and the template an adopter starts from.
 
 ### What it refuses
@@ -392,8 +493,8 @@ The rest of this page is about governing your own agents' writes. The repository
   mirrored under [`profiles/beap`](./profiles/beap/v1.0), names `@decionis/agentsafe` as the
   reference Trusted Executor; [docs/beap-conformance.md](./docs/beap-conformance.md) lists the
   executor-side subset implemented here. The authority-side half is not in this repository.
-- **Commerce**: released-source indexes for the Commerce Gate MCP client and its Claude Desktop
-  wrapper under [`packages/mcp`](./packages/mcp), and a gateway that
+- **Commerce**: released-source indexes for the Decionis Commerce (formerly Commerce Gate) MCP
+  client and its Claude Desktop wrapper under [`packages/mcp`](./packages/mcp), and a gateway that
   [holds the Fincra key](./docs/gateway/drupal-commerce.md) for a Drupal Commerce store.
 - **[Proxy overhead](./docs/benchmarks/overhead.md)**: what `agentsafe proxy` adds to a request,
   measured at a constant rate by a checked-in benchmark that runs weekly in CI.
@@ -405,7 +506,7 @@ The rest of this page is about governing your own agents' writes. The repository
 
 - [`packages/pipeline`](./packages/pipeline): the library, `@decionis/agent-safe-pipeline`.
 - [`packages/agentsafe`](./packages/agentsafe): the runtime, `@decionis/agentsafe`, with `agentsafe proxy` (the gateway) and `agentsafe serve` (the trusted executor).
-- [`packages/mcp`](./packages/mcp) and [`packages/mcp/extension/claude`](./packages/mcp/extension/claude): released-source indexes for the Commerce Gate MCP client and its Claude Desktop wrapper.
+- [`packages/mcp`](./packages/mcp) and [`packages/mcp/extension/claude`](./packages/mcp/extension/claude): released-source indexes for the Decionis Commerce (formerly Commerce Gate) MCP client and its Claude Desktop wrapper.
 - [`govern/`](./govern): Govern, the workflow gate for GitHub Actions, GitLab CI, Jenkins and other runners ([docs/govern.md](./docs/govern.md)).
 - [`deploy/`](./deploy): the executor image, Kubernetes manifests and runbook.
 - [`spec/`](./spec), [`conformance/`](./conformance), [`dossiers/`](./dossiers/), [`verifiers/`](./verifiers): specifications, vectors, the dossier corpus and provider-side verifiers.
@@ -426,6 +527,11 @@ Published as [`@decionis/agent-safe-pipeline`](https://www.npmjs.com/package/@de
 citable under Zenodo concept DOI [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955);
 see the [release-metadata contract](./docs/zenodo-release-metadata.md).
 
+Every push also runs [CodeQL](https://github.com/decionis/agent-safe-pipeline/actions/workflows/codeql.yml)
+and [secret scanning](https://github.com/decionis/agent-safe-pipeline/actions/workflows/secrets.yml).
+The MCP proxy is listed on [mcpservers.org](https://mcpservers.org/servers/decionis/agent-safe-pipeline)
+and in the official MCP Registry as `com.decionis/agentsafe`.
+
 ## Development
 
 ```bash
@@ -436,14 +542,13 @@ pnpm verify
 `pnpm verify` runs formatting, Markdown lint, fixture conventions, licensing, audits, performance
 tests, types, tests and coverage (90% lines, functions and statements; 85% branches).
 `pnpm mutation` checks that trust-boundary tests kill deliberate mutations, and `pnpm fuzz` runs
-property tests on canonical intent handling.
+property tests on canonical intent handling. [`CONTRIBUTING.md`](./CONTRIBUTING.md) has the fixture
+rules and local escalation testing.
 
-- Test escalations locally with `LocalPresence` and `LocalAuthority` from
-  `@decionis/agent-safe-pipeline/testing` ([docs/local-testing.md](./docs/local-testing.md)).
-- Fixtures use synthetic identities and loopback or reserved domains only, and every
-  fixture-bearing file needs an entry in [`fixtures/manifest.json`](./fixtures/manifest.json) in the
-  same change. Build loopback URLs from `const LOOPBACK_ORIGIN = "http://127.0.0.1"` plus the port,
-  not a template literal. [`FIXTURE-PROVENANCE.md`](./FIXTURE-PROVENANCE.md) has the rules.
+## Where to start
+
+Run `npx @decionis/agentsafe test`, then follow the [quickstart](./docs/quickstart/README.md) to
+put the gateway in front of your own service, in shadow first.
 
 ## Public-repository policy
 
