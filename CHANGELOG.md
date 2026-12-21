@@ -5,6 +5,8 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime: `agentsafe dossier <dossier-id> [--out <file>] [--json]` fetches a signed Decision Dossier with the same key, organization and endpoint as `agentsafe test --hosted`, saves its signed payload (mode `0600`, never over an existing file) and prints the `npx -y @decionis/verify@0.16.0 --file … --jwks …` command that checks it with public keys alone, so proving a decision no longer needs a clone of this repository. `agentsafe test --hosted` now fetches its first signed record with the key `DECIONIS_API_KEY_FILE` names; it sent an empty key when the key came only from that file. Nothing to do.
+- Repository: twelve files that nothing outside the repository links to and no tool needs at the root moved out of it, so the README starts higher on the repository page. `CODE_OF_CONDUCT.md`, `SUPPORT.md` and `GOVERNANCE.md` are in `.github/`, where GitHub still finds them; the roadmap, the maintenance and dependency policies, fixture provenance, the publication sign-offs, the coding, security and discovery rules and an archived brief are under `docs/project/`. Links in the repository follow them. A bookmark to one of the old root paths needs updating.
 - Runtime: `agentsafe mcp` without a Decionis key refuses `--mode ENFORCEMENT` with `MCP_AUTHORITY_DEMO_ENFORCING` (exit `2`) before the server starts: the local demo authority's synthetic policy enforces only in front of `--demo`, never in front of a real server. `SHADOW` without a key is unchanged. If you enforced on the demo authority, set a Decionis key (`agentsafe login`) or run in `SHADOW`.
 - Runtime: `agentsafe mcp` starts a server named after `--` without any `DECIONIS_` or `AGENTSAFE_` variable in its environment, so the governed server never holds the authority's key; every other variable, `PATH` included, passes through. A server that read one of those variables must take its own setting under another name.
 - Runtime: `agentsafe mcp --evidence-file <path>` (or `AGENTSAFE_EVIDENCE_FILE`) appends every line for the operator, the evidence chain included, to a file created with mode `0600`, as well as to stderr, so the record outlives a client's rotating log. A relative path, or a file that cannot be opened for append, is refused with `MCP_EVIDENCE_FILE_INVALID`; `MCP_STARTED` names the file. `CliFiles` gains an optional `append`. `agentsafe verify chain` reads a line past a prefix a log writer added (a time or a level) and counts such lines as `prefixed`. Nothing to do.
@@ -23,7 +25,7 @@ The first stable release. From here every `1.x` release of both packages keeps t
 CLI, `agentsafe.yaml` `version: 1`, the gateway's HTTP surface, the machine-readable output, the
 versioned contracts and the verdict names. Upgrading from library 0.8.0 and runtime 0.11.2 needs
 no change: everything below adds, and nothing was removed or renamed. The `0.x` line is end of
-life ([MAINTENANCE.md](./MAINTENANCE.md)).
+life ([MAINTENANCE.md](./docs/project/maintenance.md)).
 
 ### A release announces itself, here and on github.com/decionis
 
@@ -75,7 +77,7 @@ release of the library and the runtime keeps: the exports, the CLI and its exit 
 `agentsafe.yaml` `version: 1`, the environment variables, the gateway's headers, status codes and
 `/_agentsafe/v1/` endpoints, the JSON output and metrics, every versioned contract, and the
 verdict names. A covered surface is deprecated in a minor release and removed only in the next
-major, at least six months later. [MAINTENANCE.md](./MAINTENANCE.md) gains the `1.x` support
+major, at least six months later. [MAINTENANCE.md](./docs/project/maintenance.md) gains the `1.x` support
 lines. It is in force from this release.
 
 ### Discussions and issues open with a form
