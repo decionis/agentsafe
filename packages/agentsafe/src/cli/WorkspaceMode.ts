@@ -1,7 +1,7 @@
-import { BoundedResponseBody } from "@decionis/agent-safe-pipeline";
 import { z } from "zod";
 import { ExecutorConfigLoader } from "../config/ExecutorConfig.js";
 import { DEFAULT_AUTHORITY_ENDPOINT, type GatewayMode } from "../gateway/GatewayConfig.js";
+import { readBoundedResponse } from "../gateway/Upstream.js";
 import { SecurityEvents } from "../incident/SecurityEvents.js";
 import { CompositeSecretStore } from "../secrets/CompositeSecretStore.js";
 import type { CliProcess } from "./CliProcess.js";
@@ -59,8 +59,10 @@ export async function readWorkspaceMode(io: CliProcess): Promise<WorkspaceMode> 
       await response.body?.cancel();
       throw new Error("WORKSPACE_MODE_UNAVAILABLE");
     }
-    const body = await BoundedResponseBody.read(response, 4096);
-    const result = responseSchema.parse(JSON.parse(body ?? ""));
+    const body = await readBoundedResponse(response, 4096);
+    const result = responseSchema.parse(
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)),
+    );
     const expectedTenant = env["DECIONIS_TENANT_ID"] ?? login?.tenantId;
     if (
       (expectedTenant && expectedTenant.toLowerCase() !== result.org_id.toLowerCase()) ||
