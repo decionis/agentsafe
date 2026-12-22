@@ -61,6 +61,7 @@ export * from "./execution/RegistryExecutor.js";
 export type { ReplayStore } from "./execution/ReplayStore.js";
 export * from "./execution/SafeExecutor.js";
 export * from "./http/AuthorityPaths.js";
+export { BoundedResponseBody } from "./http/BoundedResponseBody.js";
 export type { ClientSource } from "./http/ClientIdentification.js";
 export * from "./http/StoredCredentials.js";
 export * from "./intent/CanonicalIntentHasher.js";
