@@ -6,6 +6,17 @@ maintainer's. Each new commit gets one review, posted as a comment. It never
 approves and never requests changes, so it cannot stand in for the CODEOWNER
 approval `master` requires; a maintainer still reviews and decides.
 
+Every review starts with one line a maintainer can scan in the list of
+comments:
+
+- ⚠️ **Needs attention** when the review has a **Required** or an **Open** section, or a
+  repository check needs fixing;
+- ✅ **Nothing flagged.** when the code review ran and found neither.
+
+When the code review could not run, only the repository checks decide: a check
+that needs fixing still shows ⚠️, and otherwise there is no mark. The mark is a
+signal for the maintainer; the review still approves and blocks nothing.
+
 The first review of a pull request is short, clear and encouraging, the way a
 maintainer would write it:
 
@@ -13,6 +24,9 @@ maintainer would write it:
   then one sentence of thanks that names something the change does well;
 - **Required**: only what must change before it can merge, each with the file
   and line;
+- **Open**: what the review could not settle from the diff and the rules, and
+  a maintainer or CI has to confirm, such as a value computed outside the
+  reference implementation, each with what would settle it;
 - **Optional**: at most three suggestions;
 - **Repository checks**: the rules below that need attention, or "Nothing to
   fix".
@@ -22,6 +36,7 @@ bot's latest review, and the follow-up:
 
 - has no courtesy line and no thanks, and starts at **Required**: what this
   commit still has to fix, from the last review or new;
+- keeps **Open** for what is still unsettled, from the last review or new;
 - has **Optional** only for new suggestions, never one already made;
 - repeats a repository check only while it still needs fixing, and a note only
   if the last review did not give it;
