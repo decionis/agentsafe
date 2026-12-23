@@ -120,7 +120,7 @@ for (const directory of exampleDirectories) {
 }
 
 // EVALUATION-PATH.md is a hand-written inventory of files, scripts and
-// packages; discovery.rules.md §3 asks that every such inventory be gated.
+// packages; docs/project/rules/discovery.md §3 asks that every such inventory be gated.
 {
   const { evaluationPathProblems } = await import("./EvaluationPathChecks.mjs");
   const rootManifest = JSON.parse(await read("package.json"));
@@ -147,6 +147,30 @@ for (const directory of exampleDirectories) {
   if (problems.length > 0) {
     throw new Error(`EVALUATION-PATH.md drifted:\n- ${problems.join("\n- ")}`);
   }
+}
+
+// The npm-facing READMEs render on npmjs.com, which stores at most 65,536
+// characters of a README and silently cuts the rest, mid-word. Keep each one
+// well under that, and free of repository-relative links, which resolve
+// nowhere off the repository.
+{
+  const NPM_README_LIMIT = 60_000;
+  const problems = [];
+  for (const file of ["packages/pipeline/README.md", "packages/agentsafe/README.md"]) {
+    const text = await read(file);
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes > NPM_README_LIMIT) {
+      problems.push(
+        `${file} is ${bytes} bytes; npm cuts a README at 65,536 characters (keep it under ${NPM_README_LIMIT})`,
+      );
+    }
+    for (const match of text.matchAll(/\]\((\.\.?\/[^)]*)\)/g)) {
+      problems.push(
+        `${file} links ${match[1]}, which does not resolve on npm; use an absolute URL`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new Error(`npm README check failed:\n- ${problems.join("\n- ")}`);
 }
 
 if (process.argv.includes("--check-links")) {

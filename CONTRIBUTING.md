@@ -11,7 +11,7 @@ pnpm mutation
 Installation activates the repository's `simple-git-hooks` pre-commit hook. It checks staged files with Prettier, checks staged Markdown with markdownlint, and runs the lint, security-audit, and performance guardrails. Run `pnpm format:fix` before committing if it reports formatting drift; use `pnpm hooks:install` to reinstall the hook manually. The hook needs network access for the dependency audit; for an offline or work-in-progress commit on a branch, `SKIP_SIMPLE_GIT_HOOKS=1 git commit` skips it, and `pnpm verify` must still pass before the pull request is opened. An `.nvmrc` pins the supported Node.js line for `nvm use` and `fnm use`.
 
 `pnpm verify` includes the deterministic performance suite, the wire-contract harness in
-`tests/integration/contract` (also runnable alone with `pnpm test:contract`), and audits of the
+`test/integration/contract` (also runnable alone with `pnpm test:contract`), and audits of the
 complete development toolchain at moderate severity. `pnpm mutation` remains a separate, required
 assurance check for trust-boundary changes. On a pull request, CI runs it only for a package whose
 gate the change touches: the files Stryker mutates and everything they import, the tests that
@@ -26,6 +26,13 @@ Node byte for byte, and the launcher and bundle under the smoke test); after a r
 Security-boundary changes must include negative tests and document their fail-open/fail-closed behavior. Cross-repository contract changes must update the Decionis OpenAPI, SDK types, contract tests, and discovery inventory in the same release train.
 
 Do not add secrets, production policy data, customer fixtures, generated dependency directories, or claims that an endpoint/package is live without verifying it. Use synthetic identifiers and values in examples.
+
+Fixtures use synthetic identities and loopback or reserved domains only, and every
+fixture-bearing file needs an entry in [`fixtures/manifest.json`](./fixtures/manifest.json) in the
+same change. Build loopback URLs from `const LOOPBACK_ORIGIN = "http://127.0.0.1"` plus the port,
+not a template literal. [`docs/project/fixtures.md`](./docs/project/fixtures.md) has the rules. Test
+escalations locally with `LocalPresence` and `LocalAuthority` from
+`@decionis/agent-safe-pipeline/testing` ([docs/local-testing.md](./docs/local-testing.md)).
 
 Contributions to the active AgentSafe workspace are licensed under Apache-2.0. By submitting a
 contribution, you represent that you have the right to license it on those terms. The released
@@ -43,7 +50,7 @@ what you built in
 each category opens a short form. Open an issue
 for a defect, a reproducible problem or a documentation gap; a question that turns out to be a
 defect moves to an issue. Report a suspected vulnerability privately, as [SECURITY.md](./SECURITY.md)
-describes, never in a discussion or an issue. [SUPPORT.md](./SUPPORT.md) lists where everything else
+describes, never in a discussion or an issue. [support](./.github/SUPPORT.md) lists where everything else
 goes.
 
 ## Acknowledgement within 48 hours
@@ -100,9 +107,9 @@ separate sign-off-only commit.
 
 Every change also requires the protected checks and code-owner review configured for `master`.
 Review covers scope, correctness, tests, fail-closed behavior, dependency and license impact,
-documentation claims, and the trust-boundary rules. See [GOVERNANCE.md](./GOVERNANCE.md) for roles,
+documentation claims, and the trust-boundary rules. See [governance](./.github/GOVERNANCE.md) for roles,
 decisions, access continuity, and maintainer changes. Participation is governed by the
-[Code of Conduct](./CODE_OF_CONDUCT.md).
+[Code of Conduct](./.github/CODE_OF_CONDUCT.md).
 
 ## Releases
 

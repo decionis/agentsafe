@@ -887,7 +887,8 @@ export function parseListen(value: string, setting: string): { host: string; por
   return { host: host === "" ? "0.0.0.0" : host, port };
 }
 
-function parseBoolean(value: string | undefined, setting: string): boolean | undefined {
+/** A boolean setting as every variable is read: true, 1 or yes; false, 0 or no; anything else refused. */
+export function parseBoolean(value: string | undefined, setting: string): boolean | undefined {
   if (value === undefined) return undefined;
   const lower = value.trim().toLowerCase();
   if (lower === "true" || lower === "1" || lower === "yes") return true;
@@ -2651,6 +2652,7 @@ export function renderConfigFile(options: {
   readonly upstream: string;
   readonly listen: string;
   readonly mode: GatewayMode;
+  readonly workspace?: { readonly endpoint: string; readonly tenantId: string };
   readonly routes: readonly RouteConfig[];
 }): string {
   const routes =
@@ -2684,12 +2686,20 @@ export function renderConfigFile(options: {
     "",
     "gateway:",
     `  listen: "${options.listen}"`,
-    `  upstream: "${options.upstream}"`,
+    `  upstream: ${JSON.stringify(options.upstream)}`,
     "",
     "authority:",
-    "  # Without DECIONIS_API_KEY the local demo authority answers, with a",
-    "  # synthetic policy on loopback; it is refused in production.",
-    "  # endpoint: https://api.decionis.com",
+    ...(options.workspace
+      ? [
+          "  kind: decionis",
+          `  endpoint: ${JSON.stringify(options.workspace.endpoint)}`,
+          `  tenantId: ${JSON.stringify(options.workspace.tenantId)}`,
+        ]
+      : [
+          "  # Without DECIONIS_API_KEY the local demo authority answers, with a",
+          "  # synthetic policy on loopback; it is refused in production.",
+          "  # endpoint: https://api.decionis.com",
+        ]),
     `  mode: ${options.mode.toLowerCase()}`,
     "  failurePolicy: failClosed",
     "",
