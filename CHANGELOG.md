@@ -3,8 +3,34 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.2.0, runtime 1.2.0 — 2026-12-22
 
+`agentsafe init --workspace-default` creates a fresh self-run gateway config with the
+authenticated runtime key's workspace mode. The CLI reads the mode once over HTTPS and pins
+the organization ID, authority endpoint and mode in the new file. Start it with
+`agentsafe proxy --config agentsafe.workspace.yaml`. Setup requires a valid response from
+the authority and exclusive creation of the target file. [CLI reference](./docs/reference/cli.md#agentsafe-init)
+
+## Library 1.1.0, runtime 1.1.0 — 2026-12-22
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+it adds `agentsafe dossier`, `agentsafe mcp --demo`, managed approvals over MCP, a durable MCP
+evidence file and the `/testing` entry point, and fixes what the README and MCP critiques found.
+Most adopters upgrade with no change. Four changes rest on the promise's security clause; read the
+entries below if you do any of these:
+
+- import a fixture authority or `InMemoryReplayStore` from the library root in a production build;
+- run `agentsafe mcp --mode ENFORCEMENT` with no Decionis key in front of a real server;
+- run a governed MCP server that reads a `DECIONIS_` or `AGENTSAFE_` variable; or
+- have an agent read `retry: "after-approval"` on an escalated MCP call under the demo authority.
+
+- Runtime: `agentsafe dossier` refuses an id from the local demo authority (`synthetic-…`) with `DOSSIER_SYNTHETIC` (exit `2`) before it looks for a key, and says that the demo signs nothing; it answered "no Decionis key" before. `MCP_AUTHORITY_KEY_UNREADABLE` now carries `file`, `resolved`, `cwd` and `detail` beside `setting`, and tells you to use an absolute path, since an MCP client starts the server in a directory you may not know. `agentsafe mcp --discover` names the four fields a profile needs and says to keep its `--read` line for the client entry. `agentsafe mcp --help` lists `--actor`, `--tenant` and `--subject`, and `dossier --help` lists `--json`. Nothing to do.
+- MCP Registry entry (`com.decionis/agentsafe`): the description says it governs a streamable-HTTP MCP server, which is what a registry form can start; a server started after `--` is set up from the [MCP guide](./docs/authority/mcp-server.md). `AGENTSAFE_EVIDENCE_FILE` is offered, and `DECIONIS_TENANT_ID` says it is required whenever a key is given. The entry changes with the next release.
+- Documentation: [Govern an MCP server's tools](./docs/authority/mcp-server.md) is now the one full MCP setup guide; the README, the npm README and `llms-install.md` show `mcp --demo` and link to it. Client entries pin `@decionis/agentsafe@1`. The guide gains [Try a real approval](./docs/authority/mcp-server.md#try-a-real-approval): an account from `npx -y decionis account create`, an organization key, an approver who is not the person the call acts for, and `--presence-managed`.
+- Repository: `tests/integration` moved into `test/integration`, the banking PDFs from `output/pdf` to `docs/banking/pdf`, and the Zenodo release metadata from `metadata/` to `docs/metadata/`. `pnpm test:contract` is unchanged.
+- Library: the fixture authorities and the process-local replay store have their own entry point, `@decionis/agent-safe-pipeline/testing`: `FixtureDecisionAuthority`, `FixtureAuthorizationVerifier`, `createFixtureAuthorityPair` and `InMemoryReplayStore`, with their types. The default root still exports them, deprecated, through 1.x. The root resolved under the `production` export condition does not: it exposes the Decionis gate, the grant verifier and the `ReplayStore` contract, so a synthetic authority, or replay state that disappears on restart, cannot reach a production build. Webpack and Vite set that condition in production builds by themselves, so a production bundle that imports a fixture from the root now fails to build, where it used to ship a fixture authority. That is a change to a covered surface, made under the [security clause](./COMPATIBILITY.md#how-something-changes) of the 1.0 promise. If you import any of these names from the root, import them from `/testing` ([fixture imports in 1.x](./COMPATIBILITY.md#fixture-imports-in-1x)); `node --conditions=production` and TypeScript's `customConditions: ["production"]` resolve the production root today.
+- Runtime: `agentsafe dossier <dossier-id> [--out <file>] [--json]` fetches a signed Decision Dossier with the same key, organization and endpoint as `agentsafe test --hosted`, saves its signed payload (mode `0600`, never over an existing file) and prints the `npx -y @decionis/verify@0.16.0 --file … --jwks …` command that checks it with public keys alone, so proving a decision no longer needs a clone of this repository. `agentsafe test --hosted` now fetches its first signed record with the key `DECIONIS_API_KEY_FILE` names; it sent an empty key when the key came only from that file. Nothing to do.
+- Repository: twelve files that nothing outside the repository links to and no tool needs at the root moved out of it, so the README starts higher on the repository page. `CODE_OF_CONDUCT.md`, `SUPPORT.md` and `GOVERNANCE.md` are in `.github/`, where GitHub still finds them; the roadmap, the maintenance and dependency policies, fixture provenance, the publication sign-offs, the coding, security and discovery rules and an archived brief are under `docs/project/`. Links in the repository follow them. A bookmark to one of the old root paths needs updating.
 - Runtime: `agentsafe mcp` without a Decionis key refuses `--mode ENFORCEMENT` with `MCP_AUTHORITY_DEMO_ENFORCING` (exit `2`) before the server starts: the local demo authority's synthetic policy enforces only in front of `--demo`, never in front of a real server. `SHADOW` without a key is unchanged. If you enforced on the demo authority, set a Decionis key (`agentsafe login`) or run in `SHADOW`.
 - Runtime: `agentsafe mcp` starts a server named after `--` without any `DECIONIS_` or `AGENTSAFE_` variable in its environment, so the governed server never holds the authority's key; every other variable, `PATH` included, passes through. A server that read one of those variables must take its own setting under another name.
 - Runtime: `agentsafe mcp --evidence-file <path>` (or `AGENTSAFE_EVIDENCE_FILE`) appends every line for the operator, the evidence chain included, to a file created with mode `0600`, as well as to stderr, so the record outlives a client's rotating log. A relative path, or a file that cannot be opened for append, is refused with `MCP_EVIDENCE_FILE_INVALID`; `MCP_STARTED` names the file. `CliFiles` gains an optional `append`. `agentsafe verify chain` reads a line past a prefix a log writer added (a time or a level) and counts such lines as `prefixed`. Nothing to do.
@@ -23,7 +49,7 @@ The first stable release. From here every `1.x` release of both packages keeps t
 CLI, `agentsafe.yaml` `version: 1`, the gateway's HTTP surface, the machine-readable output, the
 versioned contracts and the verdict names. Upgrading from library 0.8.0 and runtime 0.11.2 needs
 no change: everything below adds, and nothing was removed or renamed. The `0.x` line is end of
-life ([MAINTENANCE.md](./MAINTENANCE.md)).
+life ([MAINTENANCE.md](./docs/project/maintenance.md)).
 
 ### A release announces itself, here and on github.com/decionis
 
@@ -75,7 +101,7 @@ release of the library and the runtime keeps: the exports, the CLI and its exit 
 `agentsafe.yaml` `version: 1`, the environment variables, the gateway's headers, status codes and
 `/_agentsafe/v1/` endpoints, the JSON output and metrics, every versioned contract, and the
 verdict names. A covered surface is deprecated in a minor release and removed only in the next
-major, at least six months later. [MAINTENANCE.md](./MAINTENANCE.md) gains the `1.x` support
+major, at least six months later. [MAINTENANCE.md](./docs/project/maintenance.md) gains the `1.x` support
 lines. It is in force from this release.
 
 ### Discussions and issues open with a form

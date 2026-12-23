@@ -110,7 +110,8 @@ const Ajv2020 = (
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addFormat("date-time", {
   type: "string",
-  validate: (value: string) => !Number.isNaN(Date.parse(value)) && value.includes("T") && value.endsWith("Z"),
+  validate: (value: string) =>
+    !Number.isNaN(Date.parse(value)) && value.includes("T") && value.endsWith("Z"),
 });
 const validate = ajv.compile(schema);
 
