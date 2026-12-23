@@ -5,6 +5,7 @@ import {
   type DecisionEvidence,
   type DecisionGate,
 } from "../decision/DecisionAuthority.js";
+import { ProviderLookup } from "./ProviderLookup.js";
 import { AuthorityPaths } from "../http/AuthorityPaths.js";
 import { CanonicalIntentHasher } from "../intent/CanonicalIntentHasher.js";
 import {
@@ -139,6 +140,8 @@ export interface GovernedExecutionRunnerOptions {
    * caller sees exactly the authority traffic it saw before.
    */
   readonly reportReconciliations?: boolean;
+  /** Maximum provider lookup time in milliseconds, 1 through 60,000. Default 5,000. */
+  readonly reconciliationTimeoutMs?: number | undefined;
   readonly clock?: () => number;
 }
 
@@ -161,6 +164,7 @@ export interface SubmitRequest<TAction> {
 }
 
 export interface ReconcileRequest<TAction> {
+  readonly signal?: AbortSignal;
   readonly captured: CapturedIntent;
   readonly recovery: ExecutionRecoveryReference;
   readonly action: TAction;
@@ -282,6 +286,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  */
 export class GovernedExecutionRunner {
   private readonly hasher = new CanonicalIntentHasher();
+  private readonly reconciliationTimeoutMs: number;
   private readonly verifier: AuthorizationVerifier;
   private readonly audit: AuditRecorder | undefined;
   private readonly authority: DecisionAuthority | undefined;
@@ -319,6 +324,7 @@ export class GovernedExecutionRunner {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.enforceDispatchWindow = options.enforceDispatchWindow ?? true;
     this.reportReconciliations = options.reportReconciliations ?? true;
+    this.reconciliationTimeoutMs = ProviderLookup.timeout(options.reconciliationTimeoutMs);
     this.clock = options.clock ?? Date.now;
   }
 
@@ -777,14 +783,20 @@ export class GovernedExecutionRunner {
     const dispatched = await this.dispatchedRecord(captured, recovery);
     const authorization = GovernedExecutionRunner.authorizationFrom(recovery);
     const prepared = await executor.prepare(request.action, scope);
-    const reconciliation = await executor.reconcile({
-      intent: captured,
-      prepared,
-      idempotencyKey: recovery.idempotencyKey,
-      scope,
-      providerReference: providerReferenceOf(dispatched?.providerReference),
-      authorization,
-    });
+    const lookup = new ProviderLookup(
+      this.reconciliationTimeoutMs,
+      async (signal) =>
+        await executor.reconcile({
+          signal,
+          intent: captured,
+          prepared,
+          idempotencyKey: recovery.idempotencyKey,
+          scope,
+          providerReference: providerReferenceOf(dispatched?.providerReference),
+          authorization,
+        }),
+    );
+    const reconciliation = await lookup.wait(request.signal);
     const context: ExecutionContext = { executor, action: request.action, scope, prepared };
     if (reconciliation.status === "COMPLETED") {
       const result: ExecutionReconciliationResult<TResult> = {
