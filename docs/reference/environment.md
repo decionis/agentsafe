@@ -2,7 +2,7 @@
 
 Every variable the gateway and its commands read. A variable wins over the file and loses to a
 flag; one that cannot be parsed is a refusal that names it. The trusted executor (`agentsafe
-serve`) reads its own, larger set, listed in the [package README](../../packages/agentsafe/README.md#configuration).
+serve`) reads its own, larger set, listed in the [executor reference](./executor.md#configuration).
 
 ## Gateway
 
@@ -136,3 +136,14 @@ are the executor's `EXECUTOR_EDGE_*` settings under the gateway's prefix; see
 
 The gateway holds no Presence credential: managed escalation is orchestrated by Decionis. The
 executor's `DIRECT` shape, with `PRESENCE_API_KEY`, is the executor's.
+
+## The MCP server (`agentsafe mcp`)
+
+| Variable                     | Option               | Meaning                                                                          |
+| ---------------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `AGENTSAFE_MCP_ACTOR`        | `--actor`            | the intent's actor; `mcp-agent` by default                                       |
+| `AGENTSAFE_EVIDENCE_FILE`    | `--evidence-file`    | an absolute path every line for the operator is appended to as well as stderr    |
+| `AGENTSAFE_PRESENCE_MANAGED` | `--presence-managed` | `true` holds a call a person must approve; with a Decionis key and `ENFORCEMENT` |
+
+It also reads the Decionis variables above. A server it starts after `--` gets its environment
+less every `DECIONIS_` and `AGENTSAFE_` variable, so the server never holds the authority's key.

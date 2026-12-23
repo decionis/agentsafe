@@ -56,6 +56,9 @@ jobs:
         run: node scripts/ChangedAreas.mjs
 
   verify:
+    permissions:
+      contents: read
+      issues: read
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,6 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
@@ -81,6 +85,10 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check maintenance and roadmap evidence
+        run: pnpm maintenance:check
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Verify
         run: pnpm verify
       - name: Compare packed API with published baselines
@@ -1949,17 +1957,18 @@ jobs:
             fi
             npm publish "${publish_args[@]}"
 
-            for attempt in {1..36}; do
+            # npm can take minutes to serve a version it accepted (1.1.0 took over three).
+            for attempt in {1..60}; do
               published_version="$(npm view "$NPM_PACKAGE@$RELEASE_VERSION" version 2>/dev/null || true)"
               if [[ "$published_version" == "$RELEASE_VERSION" ]]; then
                 echo "$NPM_PACKAGE@$RELEASE_VERSION became public after $attempt verification attempt(s)."
                 break
               fi
-              if (( attempt == 36 )); then
-                echo "$NPM_PACKAGE@$RELEASE_VERSION did not become public within 180 seconds." >&2
+              if (( attempt == 60 )); then
+                echo "$NPM_PACKAGE@$RELEASE_VERSION did not become public within ten minutes." >&2
                 exit 1
               fi
-              sleep 5
+              sleep 10
             done
           fi
       - name: Create verified GitHub release
