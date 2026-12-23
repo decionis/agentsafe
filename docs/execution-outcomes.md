@@ -473,6 +473,15 @@ idempotency key, or initiating a side effect from `reconcile` violates the trust
 the dispatch nor reconciliation context contains the Decionis execution token or provider
 credentials.
 
+## Provider lookup deadlines and cancellation
+
+Set `reconciliationTimeoutMs` when constructing an `ActionRegistry` or native
+`GovernedExecutionRunner`. The default is 5 seconds and the supported range is 1–60,000 ms.
+Pass an `AbortSignal` as the third argument to `SafeExecutor.reconcile`, or as `signal` on a
+runner reconciliation request. A timed-out, cancelled or failed lookup leaves the outcome unknown.
+Concurrent registry callers share the lookup. Cancelling one waiter preserves the others.
+The provider receives a signal when the final waiter cancels or the deadline expires.
+
 ## Recovery
 
 Set the [retention and incident-response window](./recovery-retention.md) before relying on provider lookups.
@@ -515,3 +524,15 @@ Caller cancellation after provider dispatch cannot prove that the action stopped
 unknown result or its recovery reference and reconcile it. Production handlers should also use the
 same bound key with the provider's native idempotency facility and retain provider records long
 enough for the application's recovery window.
+
+## Restoring a recovery reference
+
+Use `serializeRecoveryReference(recovery, captured)` before storage and
+`parseRecoveryReference(json, captured)` on restart. Keep the original captured intent and the
+trusted dispatch journal in the same tenant's access boundary. The parser checks the seven
+fields, the intent hash and the idempotency key. Reconciliation checks the journaled grant
+when a dispatch journal is configured. An expired grant may still identify a historical lookup.
+
+Encrypt stored references, authenticate their integrity and restrict access to the tenant's
+reconciliation worker. Retain the provider record and journal through the investigation window.
+Keep provider credentials, execution tokens, request parameters and results outside this format.
