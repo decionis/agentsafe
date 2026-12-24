@@ -7,8 +7,15 @@ import {
   policySigningKey,
   readPolicyFile,
   signPolicy,
-  starterPolicy,
 } from "../edge/PolicyBundle.js";
+import {
+  DEFAULT_POLICY_PRESET,
+  isPolicyPreset,
+  POLICY_PRESET_SUMMARIES,
+  POLICY_PRESETS,
+  presetPolicy,
+  type PolicyPreset,
+} from "../edge/PolicyPresets.js";
 import { LOCAL_TENANT_ID } from "../gateway/GatewayConfig.js";
 import { ArgumentError, optionValue, parseArguments } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
@@ -22,7 +29,7 @@ export const POLICY_JWKS_FILE = "policy.jwks.json";
 /** How long a signed bundle is valid when `--days` says nothing. */
 export const DEFAULT_POLICY_DAYS = 90;
 
-const INIT_ARGUMENTS = { valued: ["out"], flags: ["force"] } as const;
+const INIT_ARGUMENTS = { valued: ["out", "preset"], flags: ["force"] } as const;
 const SIGN_ARGUMENTS = { valued: ["key", "out", "jwks", "days", "org"], flags: ["json"] } as const;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
@@ -53,10 +60,17 @@ export function runPolicy(io: CliProcess, argv: readonly string[]): void {
 function policyInit(io: CliProcess, argv: readonly string[]): void {
   let out: string;
   let force: boolean;
+  let preset: PolicyPreset | null;
   try {
     const parsed = parseArguments(argv, INIT_ARGUMENTS);
     out = resolve(io.cwd, optionValue(parsed, "out") ?? POLICY_FILE);
     force = parsed.options.get("force") === true;
+    const named = optionValue(parsed, "preset");
+    if (named !== undefined && !isPolicyPreset(named)) {
+      refuse(io, "POLICY_PRESET_UNKNOWN", { preset: named, presets: POLICY_PRESETS });
+      return;
+    }
+    preset = named ?? null;
   } catch (error) {
     const failed = error as ArgumentError;
     refuse(io, "POLICY_ARGUMENTS_INVALID", { code: failed.code, option: failed.option });
@@ -66,13 +80,23 @@ function policyInit(io: CliProcess, argv: readonly string[]): void {
     refuse(io, "POLICY_FILE_EXISTS", { file: out, detail: "pass --force to replace it" }, 1);
     return;
   }
-  io.files.write(out, starterPolicy());
+  io.files.write(out, presetPolicy(preset ?? DEFAULT_POLICY_PRESET));
+  const wrote =
+    preset === null
+      ? `Wrote ${out}: the demo's thresholds as rules you can change.`
+      : `Wrote ${out}: the ${preset} preset, ${POLICY_PRESET_SUMMARIES[preset]}. Change it to fit.`;
   io.stdout(
     [
-      `Wrote ${out}: the demo's thresholds as rules you can change.`,
+      wrote,
+      ...(preset === null
+        ? [
+            `Other presets: ${POLICY_PRESETS.filter((name) => name !== DEFAULT_POLICY_PRESET).join(", ")} (--preset <name>).`,
+          ]
+        : []),
       "",
       "Sign it, then run the gateway on it:",
       `  agentsafe policy sign ${optionPath(io, out)}`,
+      `  agentsafe mcp --policy-bundle ${POLICY_BUNDLE_FILE} --trust-jwks ${POLICY_JWKS_FILE} -- <your MCP server>`,
       `  agentsafe proxy --upstream <url> --policy-bundle ${POLICY_BUNDLE_FILE} --trust-jwks ${POLICY_JWKS_FILE}`,
       "",
     ].join("\n"),
