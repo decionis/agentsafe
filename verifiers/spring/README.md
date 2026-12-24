@@ -63,6 +63,27 @@ whose write must hold to the version applies `expected_state_version` as its wri
 precondition, a conditional write such as `If-Match`, atomically with the effect. Or it calls
 `verify(request, target)` itself with the target's current version.
 
+## The delegation
+
+A grant may be claimed by another organisation's agent acting for the customer under a delegation
+the customer granted, or a sub-delegation of one; the attestation then carries the chain, `act`,
+`authorization_details` and `action`. Step 7a runs before the grant is recorded, so its refusals
+leave the grant unspent. A provider that effects only what the customer's own agents do passes
+`ProviderOptions.Delegation.REFUSE` and answers `DELEGATION_NOT_ACCEPTED` to every delegated
+grant; the default accepts them. A chain that is not one the authority issues is
+`DELEGATION_INVALID`. An action, resource or environment some link does not allow is
+`DELEGATION_OUT_OF_SCOPE`: the provider states the environment it runs in on its options
+(`Optional.of("production")`), and names the resource the request would change on its target,
+`ProviderTarget.naming("wires/7781")`, or `ProviderTarget.at(etag).named("wires/7781")` beside the
+version it read. A provider that states neither leaves both to the authority, which checked them
+when the grant was decided. An accepted delegated grant hands back
+`verdict.attestation().delegation()`: the action, the agent that acted and its organisation, and
+the chain, the delegation acted under first.
+
+The filter names no resource, so behind it only the action and the environment are the
+provider's to check; an endpoint that must hold the resource to the chain calls
+`verify(request, target)` itself.
+
 ## Apigee
 
 An Apigee Java callout holds the same class: read the request's method, path, headers and body
@@ -117,8 +138,9 @@ compiles against is the container's, in `provided` scope.
 ## Releases
 
 A release is `com.decionis:verifying-provider` on Maven Central, at the version in `pom.xml`, with
-its sources, javadoc and a signature for each. A maintainer publishes it with the
-[Publish the verifiers](../../.github/workflows/verifiers-publish.yml) workflow from `master`:
-`verify` runs the vectors and builds those artifacts unsigned for inspection, and `publish` signs and
-uploads them. A version already on Maven Central is never published again, so a release raises the
-version first. `mvn -B -Pcentral-release -Dgpg.skip verify` builds the same artifacts locally.
+its sources, javadoc and a signature for each. Every AgentSafe release runs the
+[Publish the verifiers](../../.github/workflows/verifiers-publish.yml) workflow, which runs the
+vectors and signs and uploads the artifacts when the version in `pom.xml` is not yet on Maven
+Central; a version already there is never published again, so shipping a change means raising
+the version. A maintainer can also run the workflow by hand from `master`: `verify` builds the
+artifacts unsigned for inspection, and `publish` signs and uploads them. `mvn -B -Pcentral-release -Dgpg.skip verify` builds the same artifacts locally.

@@ -3,12 +3,15 @@ import type { CliProcess } from "./CliProcess.js";
 import { runAccept } from "./Accept.js";
 import { runConfig } from "./ConfigCommand.js";
 import { runDoctor } from "./Doctor.js";
+import { runDossier } from "./Dossier.js";
 import { runIdentity } from "./Identity.js";
-import { usage } from "./Help.js";
-import { runInit } from "./Init.js";
+import { commandUsage, usage } from "./Help.js";
+import { runInitCommand } from "./Init.js";
 import { runHost } from "./Host.js";
 import { runIntercept } from "./Intercept.js";
 import { runLogin, runLogout } from "./Login.js";
+import { runLocalApproval } from "./LocalApproval.js";
+import { runPolicy } from "./Policy.js";
 import { runProxy } from "./Proxy.js";
 import { runStatus } from "./Status.js";
 import { runTest } from "./TestCommand.js";
@@ -29,6 +32,10 @@ export const GATEWAY_COMMANDS = [
   "config",
   "login",
   "logout",
+  "dossier",
+  "policy",
+  "approve",
+  "deny",
   "version",
   "help",
 ] as const;
@@ -47,7 +54,7 @@ export async function runGatewayCommand(
 ): Promise<void> {
   switch (command) {
     case "init":
-      runInit(io, argv);
+      await runInitCommand(io, argv);
       return;
     case "proxy":
     case "gateway":
@@ -84,13 +91,29 @@ export async function runGatewayCommand(
     case "logout":
       runLogout(io);
       return;
+    case "dossier":
+      await runDossier(io, argv);
+      return;
+    case "policy":
+      runPolicy(io, argv);
+      return;
+    case "approve":
+    case "deny":
+      await runLocalApproval(io, argv, command);
+      return;
     case "version":
       io.stdout(`${packageVersion()}\n`);
       io.exit(0);
       return;
-    case "help":
-      io.stdout(usage(packageVersion()));
+    case "help": {
+      // `agentsafe help <command>` is that command's lines; anything else, every command's.
+      const named =
+        argv[0] === undefined || argv[0].startsWith("-")
+          ? null
+          : commandUsage(packageVersion(), argv.join(" "));
+      io.stdout(named ?? usage(packageVersion()));
       io.exit(0);
       return;
+    }
   }
 }

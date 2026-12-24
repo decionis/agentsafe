@@ -56,10 +56,7 @@ export function demoPolicy(request: DemoPolicyRequest): "ALLOW" | "ESCALATE" | "
     return "ESCALATE";
   }
   if (parameters["method"] === "DELETE") return "ESCALATE";
-  // An HTTP intent names its amount in the body; an MCP tool's intent (no
-  // method, no body) in its arguments, which are the parameters themselves.
-  const named = parameters["method"] === undefined && parameters["body"] === undefined;
-  const amount = amountMinorOf((named ? parameters : parameters["body"]) as JsonValue | undefined);
+  const amount = requestAmountMinor(request);
   if (amount === null) return "ALLOW";
   if (amount > DEMO_HUMAN_LIMIT_MINOR) return "BLOCK";
   if (amount > DEMO_AUTONOMOUS_LIMIT_MINOR) return "ESCALATE";
@@ -67,10 +64,24 @@ export function demoPolicy(request: DemoPolicyRequest): "ALLOW" | "ESCALATE" | "
 }
 
 /**
+ * The amount a request names: an HTTP intent in its body; an MCP tool's
+ * intent (no method, no body) in its arguments, which are the parameters
+ * themselves.
+ */
+function requestAmountMinor(request: DemoPolicyRequest): number | null {
+  const parameters = request.action.parameters;
+  const named = parameters["method"] === undefined && parameters["body"] === undefined;
+  return amountMinorOf((named ? parameters : parameters["body"]) as JsonValue | undefined);
+}
+
+/**
  * Starts the loopback double of the Decionis routes with the demo policy.
- * The double is the pipeline's testing entry and is loaded only here, only
- * when the demo authority was chosen, so a production process never loads
- * it; the configuration refuses the choice in production before this runs.
+ * Its decisions carry the double's default reason codes, the ones Decionis
+ * gives a decision a policy rule made: the demo's thresholds are its own,
+ * its codes are production's. The double is the pipeline's testing entry
+ * and is loaded only here, only when the demo authority was chosen, so a
+ * production process never loads it; the configuration refuses the choice
+ * in production before this runs.
  */
 export async function startDemoAuthority(): Promise<DemoAuthorityHandle> {
   const testing = await import("@decionis/agent-safe-pipeline/testing");

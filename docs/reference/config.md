@@ -35,6 +35,8 @@ authority: # or `decionis:`; not both
   tenantId: "00000000-0000-4000-8000-000000000009" # the key's organization; a UUID
   timeoutMs: 4000 # at most 15000
   allowInsecureLoopback: false # a plain-http authority on loopback, for a local double; never in production
+  policyBundle: "/etc/agentsafe/policy.jws" # your own signed policy (agentsafe policy sign); with trustJwks, kind edge and no key
+  trustJwks: "/etc/agentsafe/policy.jwks.json" # the JWKS its key is trusted through; absolute paths
 
 interception:
   http: true # false passes everything through
@@ -69,6 +71,20 @@ subject: # optional: pin each session to the customer your identity provider nam
   jwksUrl: null # https; fetched at start without a file, refreshed every 5 minutes
   claim: sub # the claim naming the customer
   sessionTtlSeconds: 900 # 60 to 3600; never past the token's own expiry
+
+mcp: # optional: /mcp, an MCP server in front of one streamable-HTTP MCP server (docs/gateway/configuration.md#mcp-mcp)
+  upstream: https://billing-mcp.example/mcp # https, or http on loopback; required
+  upstreamInsecure: false # true: plain http off loopback, where the network protects the hop
+  profile: /etc/agentsafe/billing.mcp.json # agent-safe.profile.mcp/1, an absolute path; required
+  read: [] # tools forwarded without a decision; none may be in the profile
+  upstreamCredential: null # { header, file }: presented to the MCP server, never by the agent
+  allowedOrigins: [] # browser origins a request may name in Origin; any other is 403
+  maxSessions: 256 # agent sessions held at once, at most 10000
+  sessionIdleSeconds: 1800 # a session unused this long is ended, at most 86400
+  sessionKeyFile: null # sealed session ids every replica holding the file serves; required hosted
+  sessionMaxAgeSeconds: 86400 # with a session key: how long a session can be continued, at most 604800
+  forwardHeader: null # shadow only: the caller's header passed on to the MCP server
+  profileSha256: null # the profile file's SHA-256; a file that differs refuses the gateway
 
 actor:
   id: agentsafe-gateway # the intent's actor; `runtime` is agentsafe/<version>
@@ -143,11 +159,18 @@ gateway.upstream)`, `CONFIG_INVALID: authority.mode (shadow or enforcement)`,
   not hop-by-hop, framing, `Content-Type`, `Idempotency-Key`, the principal header, or under
   `agentsafe-`, `x-agent-safe-` or `x-forwarded-`;
 - `gatewayToken` names a file, an absolute path, and nothing else: its header is fixed;
+- `mcp.upstream` follows the upstream's URL rule (and, on a public-only gateway, its https and
+  public-host rule); `mcp.profile` and `mcp.upstreamCredential.file` are absolute paths, and the
+  credential's header follows `upstreamCredential`'s rule; `mcp.allowedOrigins` are origins only,
+  with no path; a hosted gateway refuses `mcp`;
 - `tenantKeyDigests` holds one or two distinct `sha256:<64 hex>` digests;
 - the demo authority, `allowInsecureLoopback` and a key in the environment are refused in
   production;
 - `presence.managed` needs the Decionis authority and enforcement mode; `approverId` needs
   `managed: true`;
+- `policyBundle` and `trustJwks` come together, as absolute paths, under `kind: edge` or no kind,
+  and refuse a route's `exposure`, `acceptance` and `presence.managed`
+  ([your own policy](../quickstart/localpolicy.md));
 - `maxEmbeddedBodyBytes` is 0 or more and cannot exceed `maxBodyBytes`;
 - `principalHeader` cannot be one of the gateway's own credentials: `AgentSafe-Tenant-Key`,
   `AgentSafe-Session`, `AgentSafe-Subject-Token` or `AgentSafe-Gateway-Token`;

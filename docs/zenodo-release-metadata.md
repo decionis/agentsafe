@@ -2,7 +2,7 @@
 
 The repository treats [`CITATION.cff`](../CITATION.cff) as the authoritative
 release-description source used by GitHub and the GitHub–Zenodo integration.
-[`metadata/zenodo-release.json`](../metadata/zenodo-release.json) is a small,
+[`docs/metadata/zenodo-release.json`](./metadata/zenodo-release.json) is a small,
 versioned automation contract for stable identity and archive expectations. It
 does not duplicate the title, abstract, release date, version, or keywords in
 the citation file.
@@ -36,17 +36,19 @@ DOI, or edit a published record.
 ## After a release
 
 The read-only `Verify Zenodo release` workflow checks the archived record. A
-release published by hand starts it through the `release: published` event; a
-release the deploy workflow publishes does not, because GitHub fires no
-workflow for events an Actions token created, so after an automated release a
-maintainer dispatches it for the released tag:
+release published by hand starts it through the `release: published` event. A
+release the deploy workflow publishes fires no workflow, because GitHub starts
+none for events an Actions token created, so the run that created the release
+calls the check itself, as its Zenodo record job, for every release that is not
+a prerelease. A check that failed, for instance on the publication date below,
+is rerun by hand once the cause is settled:
 
 ```bash
-gh workflow run zenodo-release.yml --ref vX.Y.Z -f version=X.Y.Z
+gh workflow run zenodo-release.yml --ref master -f version=X.Y.Z
 ```
 
-Zenodo deposits are asynchronous, so the workflow uses a bounded five-minute
-retry window, and every request it makes names this repository's verifier in
+Zenodo deposits are asynchronous, so the workflow uses a bounded retry window
+of seven and a half minutes, and every request it makes names this repository's verifier in
 its user agent, since Zenodo refuses an anonymous client. It verifies that:
 
 - the public record is the requested version under concept DOI
@@ -73,6 +75,13 @@ version. Each archived release receives a distinct version DOI. Fixed citations
 should use the version DOI and the `publication_date` reported by that Zenodo
 record. They should not infer the publication date from a package tag or local
 clock.
+
+Zenodo stamps `publication_date` with the date in Geneva when the deposit is
+created: UTC+1 in winter and UTC+2 in summer. A release whose deposit lands
+after 23:00 UTC in winter, or after 22:00 UTC in summer, gets the next day's
+date. Set `date-released` in the release pull request for the time it will
+actually merge, and if the check refuses the date, set `CITATION.cff` on master
+to the record's date and rerun the check on master as shown above.
 
 When adapting this contract to another repository, change the repository,
 package, creator list, and concept DOI. A new archive has no concept DOI until

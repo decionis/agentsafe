@@ -5,7 +5,7 @@ import type { DecisionAuthority, DecisionGate } from "../../src/decision/Decisio
 import {
   createFixtureAuthorityPair,
   type FixtureVerdictResolver,
-} from "../../src/decision/FixtureDecisionAuthority.js";
+} from "../../src/testing/Index.js";
 import { ProviderRefusal } from "../../src/execution/ActionRegistry.js";
 import { CanonicalIntentHasher } from "../../src/intent/CanonicalIntentHasher.js";
 import type { CapturedIntent } from "../../src/intent/ExecutionIntent.js";
@@ -322,7 +322,7 @@ describe("in-process enforcement", () => {
     expect(escalated).toMatchObject({
       verdict: "ESCALATE",
       executed: false,
-      reason: "FIXTURE_ESCALATE",
+      reason: "PROTOCOL_OUTCOME_ESCALATE",
       retry: "after-approval",
     });
     expect(escalated.intentHash).toMatch(/^sha256:/);
@@ -633,7 +633,7 @@ describe("in-process enforcement", () => {
       .invoke(callOf({ orderId: "synthetic-1", amountMinor: 500_000 }, vi.fn()))
       .catch((error: unknown) => error);
     expect(thrown).toBeInstanceOf(GovernedToolRefusal);
-    expect((thrown as GovernedToolRefusal).message).toBe("FIXTURE_BLOCK");
+    expect((thrown as GovernedToolRefusal).message).toBe("PROTOCOL_OUTCOME_REJECT");
     expect((thrown as GovernedToolRefusal).name).toBe("GovernedToolRefusal");
     expect((thrown as GovernedToolRefusal).agentsafe).toMatchObject({
       verdict: "BLOCK",

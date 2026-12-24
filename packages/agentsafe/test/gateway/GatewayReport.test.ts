@@ -17,7 +17,7 @@ const base: InterceptionReport = {
   action: "payment.create",
   state: "ESCALATE",
   verdict: "ESCALATE",
-  reason_codes: ["HUMAN_APPROVAL_REQUIRED"],
+  reason_codes: ["PROTOCOL_OUTCOME_ESCALATE", "POLICY_MATCHED", "POLICY_ACTION_ESCALATE"],
   execution: "HELD",
   mode: "ENFORCEMENT",
   authority: "local/demo",
@@ -80,7 +80,7 @@ describe("the gateway's reports", () => {
         "",
         "Action       payment.create",
         "Decision     ESCALATE",
-        "Reason       HUMAN_APPROVAL_REQUIRED",
+        "Reason       PROTOCOL_OUTCOME_ESCALATE",
         "Execution    HELD",
         "Dossier      dss_01",
         "Latency      18ms",
@@ -151,7 +151,7 @@ describe("the gateway's reports", () => {
         ...base,
         state: "SHADOW",
         verdict: "BLOCK",
-        reason_codes: ["POLICY_HARD_LIMIT_EXCEEDED"],
+        reason_codes: ["PROTOCOL_OUTCOME_REJECT", "POLICY_MATCHED", "POLICY_ACTION_AUTO_REJECT"],
         execution: "PASSTHROUGH",
         upstream_status: 201,
         mode: "SHADOW",
@@ -183,6 +183,65 @@ describe("the gateway's reports", () => {
     );
     expect(text).toContain("Execution    FORWARDED (201)");
     expect(text).toContain("Finalized    RECORDED");
+  });
+
+  it("shows a write's effect, except when its operation declares none", () => {
+    const allowed: InterceptionReport = {
+      ...base,
+      state: "ALLOW",
+      verdict: "ALLOW",
+      reason_codes: ["PROTOCOL_OUTCOME_APPROVE", "POLICY_MATCHED", "POLICY_ACTION_AUTO_APPROVE"],
+      execution: "FORWARDED",
+      upstream_status: 201,
+    };
+    const effect = (confirmation: "CONFIRMED" | "UNKNOWN" | "PENDING", reasons: string[]) =>
+      renderHuman(
+        { ...allowed, effect: { confirmation, reason_codes: reasons } },
+        { color: false },
+      );
+    // Nothing declared is nothing to confirm: no line on a terminal, the field kept in JSON.
+    const undeclared = effect("PENDING", ["EFFECT_UNDECLARED"]);
+    expect(undeclared).not.toContain("Effect");
+    expect(undeclared).toContain("Dossier      dss_01\nLatency      18ms\n");
+    expect(
+      JSON.parse(
+        renderJson({
+          ...allowed,
+          effect: { confirmation: "PENDING", reason_codes: ["EFFECT_UNDECLARED"] },
+        }),
+      ),
+    ).toMatchObject({ effect: { confirmation: "PENDING", reason_codes: ["EFFECT_UNDECLARED"] } });
+    expect(effect("PENDING", ["EFFECT_NOT_READ"])).toContain(
+      "Dossier      dss_01\nEffect       PENDING (EFFECT_NOT_READ)\n",
+    );
+    expect(effect("CONFIRMED", [])).toContain("Effect       CONFIRMED\n");
+    expect(effect("UNKNOWN", ["EFFECT_MISMATCH", "EFFECT_UNDECLARED"])).toContain(
+      "Effect       UNKNOWN (EFFECT_MISMATCH)\n",
+    );
+    expect(renderHuman(allowed, { color: false })).not.toContain("Effect");
+  });
+
+  it("says enforcement is the demo policy's when the demo authority decides", () => {
+    const enabled = {
+      event: "ACTIVATION" as const,
+      milestone: "enforcement_enabled",
+      at: "2026-01-01T00:00:00.000Z",
+    };
+    expect(renderHuman(enabled, { color: false, demoAuthority: true })).toBe(
+      "✓ enforcement enabled (demo policy)\n",
+    );
+    expect(renderHuman(enabled, { color: false, demoAuthority: false })).toBe(
+      "✓ enforcement enabled\n",
+    );
+    expect(renderHuman(enabled, { color: false })).toBe("✓ enforcement enabled\n");
+    expect(
+      renderHuman(
+        { ...enabled, milestone: "shadow_enabled" },
+        { color: false, demoAuthority: true },
+      ),
+    ).toBe("✓ shadow enabled\n");
+    // The JSON line is the milestone as it was.
+    expect(JSON.parse(renderJson(enabled))).toEqual(enabled);
   });
 
   it("renders the banner, notes and the stop line", () => {

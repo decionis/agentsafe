@@ -1689,7 +1689,7 @@ const packageName: unknown = (
   }
 ).name;
 const HOSTED_SOURCE = {
-  repo: "decionis/agent-safe-pipeline",
+  repo: "decionis/agentsafe",
   surface: "github",
   ...(packageName === EXAMPLE_PACKAGE ? { example: "trusted-executor" } : {}),
 };

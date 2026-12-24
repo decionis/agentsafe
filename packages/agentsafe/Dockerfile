@@ -63,7 +63,7 @@ COPY examples/shopify-refund-agent/package.json ./examples/shopify-refund-agent/
 COPY examples/staged-change-demo/package.json ./examples/staged-change-demo/
 COPY examples/trusted-executor/package.json ./examples/trusted-executor/
 COPY examples/whisper-boundary-demo/package.json ./examples/whisper-boundary-demo/
-COPY tests/integration/contract/package.json ./tests/integration/contract/
+COPY test/integration/contract/package.json ./test/integration/contract/
 RUN pnpm install --frozen-lockfile --ignore-scripts \
   --filter @decionis/agentsafe...
 
@@ -85,7 +85,7 @@ RUN pnpm --filter @decionis/agent-safe-pipeline build \
 #
 #   docker build -f packages/agentsafe/Dockerfile --target init -t agentsafe-init .
 FROM ${INIT_BASE_IMAGE} AS init
-LABEL org.opencontainers.image.source="https://github.com/decionis/agent-safe-pipeline" \
+LABEL org.opencontainers.image.source="https://github.com/decionis/agentsafe" \
       org.opencontainers.image.title="AgentSafe interception init" \
       org.opencontainers.image.description="Redirects a workload's outbound HTTP and TLS into the AgentSafe interceptor, once, then exits." \
       org.opencontainers.image.licenses="Apache-2.0"
@@ -97,7 +97,7 @@ ENTRYPOINT ["/usr/local/bin/agentsafe-redirect"]
 # image's entrypoint is node itself and its user is `nonroot` (65532); the
 # manifest keeps the root filesystem read-only and drops every capability.
 FROM ${RUNTIME_BASE_IMAGE} AS runner
-LABEL org.opencontainers.image.source="https://github.com/decionis/agent-safe-pipeline" \
+LABEL org.opencontainers.image.source="https://github.com/decionis/agentsafe" \
       org.opencontainers.image.title="AgentSafe" \
       org.opencontainers.image.description="Execution-authority gateway and trusted executor: a consequential action in, a verdict from Decionis, one execution on a claimed single-use grant, chained evidence of each." \
       org.opencontainers.image.licenses="Apache-2.0"

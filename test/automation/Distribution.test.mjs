@@ -24,7 +24,7 @@ describe("the installer", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /https:\/\/github\.com\/\$REPO\/releases\/download/);
     // The release is tagged by the library's version, not the runtime's: the
     // archive is fetched from the release the listing says carries it, and
@@ -128,6 +128,7 @@ describe("the workflow", () => {
     const targets = distribution.strategy.matrix.include.map((entry) => entry.target).sort();
     assert.deepEqual(targets, ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]);
     const steps = distribution.steps.map((step) => step.name);
+
     assert.ok(steps.includes("Build, archive and smoke-test the executable"));
     assert.ok(steps.includes("Build, install and smoke-test the Linux packages"));
     // The .rpm is installed where .rpm files install, and the installer runs
@@ -135,7 +136,7 @@ describe("the workflow", () => {
     const fedora = distribution.steps.find(
       (step) => step.name === "Install and check the .rpm on Fedora",
     );
-    assert.equal(fedora.if, "runner.os == 'Linux'");
+    assert.equal(fedora.if, "startsWith(matrix.target, 'linux-')");
     // Fedora's own registry meters no anonymous pull; the digest pins the image.
     assert.match(
       fedora.env.FEDORA_IMAGE,
@@ -153,7 +154,7 @@ describe("the workflow", () => {
     const installer = distribution.steps.find(
       (step) => step.name === "Run the installer against this build over a local mirror",
     );
-    assert.equal(installer.if, "runner.os == 'Linux'");
+    assert.equal(installer.if, "startsWith(matrix.target, 'linux-')");
     assert.match(installer.run, /AGENTSAFE_RELEASE_BASE="https:\/\/127\.0\.0\.1:\$port\/download"/);
     assert.match(installer.run, /AGENTSAFE_RELEASE_CA="\$RUNNER_TEMP\/mirror\.crt"/);
     assert.match(installer.run, /sh packaging\/install\.sh/);
@@ -167,6 +168,8 @@ describe("the workflow", () => {
     );
     assert.match(build.run, /scripts\/BuildExecutable\.mjs/);
     assert.match(build.run, /packaging\/smoke\/Smoke\.sh/);
+    // The macOS targets are built and checked on Linux.
+    assert.match(build.run, /packaging\/smoke\/Darwin\.sh runtime /);
     const packages = distribution.steps.find(
       (step) => step.name === "Build, install and smoke-test the Linux packages",
     );
@@ -234,8 +237,9 @@ describe("the workflow", () => {
     assert.ok(imageJobSteps.includes("Intercept a workload's connections transparently"));
     // The govern phase on a real kernel: the interceptor hardened as the
     // manifests run it, the workload as another user trusting the operator's
-    // authority alone, the allowed payment reaching the provider and the
-    // blocked one never.
+    // authority alone. Without a Decionis key the demo authority observes in
+    // shadow, so every payment reaches the provider, and enforcing with it on
+    // a governed host is refused at start.
     const govern = workflow.jobs.image.steps.find(
       (step) => step.name === "Govern a destination transparently",
     );
@@ -253,8 +257,13 @@ describe("the workflow", () => {
       /--read-only --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges/,
     );
     assert.match(govern.run, /--user 1000:1000/);
-    assert.match(govern.run, /"amount":5000,"status":403,"decision":null,"state":"BLOCK"/);
-    assert.match(govern.run, /if grep -q '5000' <<<"\$reached"; then/);
+    assert.match(
+      govern.run,
+      /"amount":5000,"status":201,"mode":"SHADOW","execution":"PASSTHROUGH"/,
+    );
+    assert.match(govern.run, /\\"amount\\":5000\}"\}' <<<"\$reached"/);
+    assert.match(govern.run, /-e AGENTSAFE_MODE=enforcement/);
+    assert.match(govern.run, /grep -q 'PROXY_AUTHORITY_DEMO_ENFORCING' <<<"\$refused"/);
     assert.match(govern.run, /"governed":true/);
     assert.match(govern.run, /\\"governed\\":false/);
     for (const step of [...distribution.steps, ...workflow.jobs.release.steps]) {
@@ -389,16 +398,12 @@ describe("the workflow", () => {
     const links = [...page.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
     assert.ok(links.length >= 8);
     for (const link of links) {
-      assert.match(
-        link,
-        /^https:\/\/(github\.com\/decionis\/agent-safe-pipeline|decionis\.com)/,
-        link,
-      );
+      assert.match(link, /^https:\/\/(github\.com\/decionis\/agentsafe|decionis\.com)/, link);
     }
     for (const expectation of [
       "decionis/agentsafe:<version>     immutable",
       "ghcr.io/decionis/agentsafe",
-      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline",
+      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agentsafe",
       "oci://ghcr.io/decionis/charts/agentsafe",
       "GATEWAY_STOPPED",
       "TRADEMARKS.md",
@@ -435,7 +440,7 @@ describe("govern's distribution", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /"\$BASE\/\$tag\/\$archive"/);
     assert.match(script, /"\$BASE\/\$tag\/SHA256SUMS"/);
     assert.doesNotMatch(script, /\$BASE\/v\$version/);
@@ -453,6 +458,19 @@ describe("govern's distribution", () => {
       script,
       /MINGW\* \| MSYS\* \| CYGWIN\* \| Windows_NT\) die "on Windows, download govern-<version>-windows-x64\.zip/,
     );
+  });
+
+  it("asks no packaging leg for a macOS runner", async () => {
+    // GitHub's macOS runners are scarce, and a leg that waits past its timeout
+    // is cancelled; the macOS targets build on Linux instead.
+    const workflow = parse(await read(".github/workflows/deploy.yml"));
+    for (const name of ["distribution", "govern-distribution"]) {
+      const job = workflow.jobs[name];
+      for (const leg of job.strategy.matrix.include)
+        assert.doesNotMatch(leg.runner, /^macos-/, `${name} ${leg.target}`);
+      for (const step of job.steps)
+        assert.notEqual(step.if, "runner.os == 'macOS'", `${name}: ${step.name}`);
+    }
   });
 
   it("builds each target on its own runner, twice, and installs it over a mirror before a release", async () => {
@@ -488,10 +506,14 @@ describe("govern's distribution", () => {
     );
     assert.match(build.run, /executable="\$extracted\/govern-\$version-\$TARGET\/govern\.exe"/);
     assert.match(build.run, /packaging\/smoke\/Govern\.sh "\$executable" "\$version"/);
+    assert.match(
+      build.run,
+      /packaging\/smoke\/Darwin\.sh govern "\$extracted\/govern-\$version-\$TARGET" "\$version" "\$TARGET"/,
+    );
     const installer = job.steps.find(
       (step) => step.name === "Run the installer against this build over a local mirror",
     );
-    assert.equal(installer.if, "runner.os == 'Linux'");
+    assert.equal(installer.if, "startsWith(matrix.target, 'linux-')");
     assert.match(installer.run, /GOVERN_RELEASE_BASE="https:\/\/127\.0\.0\.1:\$port\/download"/);
     assert.match(installer.run, /GOVERN_RELEASE_CA="\$RUNNER_TEMP\/mirror\.crt"/);
     assert.match(installer.run, /sh govern\/install\.sh/);
@@ -529,7 +551,7 @@ describe("govern's distribution", () => {
     assert.match(tag.run, /gitsign verify-tag/);
     assert.equal(
       tag.env.EXPECTED_IDENTITY,
-      "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master",
+      "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master",
     );
     const create = releaseSteps.find((step) => step.name === "Create verified GitHub release");
     assert.match(create.run, /git push origin "refs\/tags\/\$GOVERN_TAG:refs\/tags\/\$GOVERN_TAG"/);

@@ -10,21 +10,34 @@ pnpm mutation
 
 Installation activates the repository's `simple-git-hooks` pre-commit hook. It checks staged files with Prettier, checks staged Markdown with markdownlint, and runs the lint, security-audit, and performance guardrails. Run `pnpm format:fix` before committing if it reports formatting drift; use `pnpm hooks:install` to reinstall the hook manually. The hook needs network access for the dependency audit; for an offline or work-in-progress commit on a branch, `SKIP_SIMPLE_GIT_HOOKS=1 git commit` skips it, and `pnpm verify` must still pass before the pull request is opened. An `.nvmrc` pins the supported Node.js line for `nvm use` and `fnm use`.
 
+`pnpm verify` runs formatting, Markdown lint, fixture conventions, licensing, audits, performance
+tests, types, tests and coverage (90% lines, functions and statements; 85% branches).
+`pnpm mutation` checks that trust-boundary tests kill deliberate mutations, and `pnpm fuzz` runs
+property tests on canonical intent handling.
+
 `pnpm verify` includes the deterministic performance suite, the wire-contract harness in
-`tests/integration/contract` (also runnable alone with `pnpm test:contract`), and audits of the
+`test/integration/contract` (also runnable alone with `pnpm test:contract`), and audits of the
 complete development toolchain at moderate severity. `pnpm mutation` remains a separate, required
 assurance check for trust-boundary changes. On a pull request, CI runs it only for a package whose
 gate the change touches: the files Stryker mutates and everything they import, the tests that
 reach them and what those tests import, the workspace packages they use, the parts of the lockfile
 they resolve through, and the gate's own configuration (`scripts/MutationScope.mjs` says which and
-prints why). A push to master always runs the whole gate. The macOS legs of the Runtime and Govern packaging
-jobs are scoped the same way, by path: on a pull request that changes nothing a build reads, they
-skip the build instead of waiting for one of the few macOS runners (`scripts/PlatformScope.mjs`
-lists the inputs). Linux and Windows legs, pushes and releases always build.
+prints why). A push to master always runs the whole gate. The macOS release builds run on Linux, so no job
+waits for a macOS runner: Govern cross-compiles, and the runtime ships Node's own signed binary
+beside its bundle. `packaging/smoke/Darwin.sh` checks what Linux can (architecture, the pinned
+Node byte for byte, and the launcher and bundle under the smoke test); after a release, run
+`packaging/smoke/Smoke.sh "$(brew --prefix)/bin/agentsafe" <version>` on a Mac.
 
 Security-boundary changes must include negative tests and document their fail-open/fail-closed behavior. Cross-repository contract changes must update the Decionis OpenAPI, SDK types, contract tests, and discovery inventory in the same release train.
 
 Do not add secrets, production policy data, customer fixtures, generated dependency directories, or claims that an endpoint/package is live without verifying it. Use synthetic identifiers and values in examples.
+
+Fixtures use synthetic identities and loopback or reserved domains only, and every
+fixture-bearing file needs an entry in [`fixtures/manifest.json`](./fixtures/manifest.json) in the
+same change. Build loopback URLs from `const LOOPBACK_ORIGIN = "http://127.0.0.1"` plus the port,
+not a template literal. [`docs/project/fixtures.md`](./docs/project/fixtures.md) has the rules. Test
+escalations locally with `LocalPresence` and `LocalAuthority` from
+`@decionis/agent-safe-pipeline/testing` ([docs/local-testing.md](./docs/local-testing.md)).
 
 Contributions to the active AgentSafe workspace are licensed under Apache-2.0. By submitting a
 contribution, you represent that you have the right to license it on those terms. The released
@@ -32,13 +45,27 @@ Commerce Gate runtime retains its Apache-2.0 license and its historical Claude D
 retains its MIT license; their [public source indexes](./packages/mcp/README.md) preserve
 that history. Ongoing Commerce MCP contributions belong to Commerce.
 
+## Public-repository policy
+
+This is the public, canonical reference implementation at
+<https://github.com/decionis/agentsafe>. Do not mirror it: mirrors drift from the
+contract and lag security fixes. Verify any copy against the
+[signed release tags](./docs/release-tag-signing.md). Architecture, package source, synthetic
+policies and runnable examples belong here; production policy bundles, customer data, credentials,
+internal infrastructure and private incident material do not. Decionis and Presence evolve their
+server internals independently behind versioned contracts.
+
 ## Questions
 
-Ask questions in [GitHub Discussions](https://github.com/decionis/agent-safe-pipeline/discussions):
-how to adopt AgentSafe, whether it fits a workflow, what a term or a verdict means. Open an issue
+Ask questions in [Discussions Q&A](https://github.com/decionis/agentsafe/discussions/categories/q-a):
+how to adopt AgentSafe, whether it fits a workflow, what a term or a verdict means. Propose a feature
+in [Ideas](https://github.com/decionis/agentsafe/discussions/categories/ideas), and show
+what you built in
+[Show and tell](https://github.com/decionis/agentsafe/discussions/categories/show-and-tell);
+each category opens a short form. Open an issue
 for a defect, a reproducible problem or a documentation gap; a question that turns out to be a
 defect moves to an issue. Report a suspected vulnerability privately, as [SECURITY.md](./SECURITY.md)
-describes, never in a discussion or an issue. [SUPPORT.md](./SUPPORT.md) lists where everything else
+describes, never in a discussion or an issue. [support](./.github/SUPPORT.md) lists where everything else
 goes.
 
 ## Acknowledgement within 48 hours
@@ -68,7 +95,7 @@ uses synthetic identifiers and reserved domains only. Commits are signed off lik
 
 ## Good first issues
 
-The [`good first issue`](https://github.com/decionis/agent-safe-pipeline/labels/good%20first%20issue)
+The [`good first issue`](https://github.com/decionis/agentsafe/labels/good%20first%20issue)
 label marks an issue a maintainer has scoped for someone new to the repository: it names the files
 to change and what a finished change looks like, it needs no access to the hosted Decionis service,
 and it does not change the trust boundary (intent capture, the gate, grant verification or the
@@ -95,9 +122,9 @@ separate sign-off-only commit.
 
 Every change also requires the protected checks and code-owner review configured for `master`.
 Review covers scope, correctness, tests, fail-closed behavior, dependency and license impact,
-documentation claims, and the trust-boundary rules. See [GOVERNANCE.md](./GOVERNANCE.md) for roles,
+documentation claims, and the trust-boundary rules. See [governance](./.github/GOVERNANCE.md) for roles,
 decisions, access continuity, and maintainer changes. Participation is governed by the
-[Code of Conduct](./CODE_OF_CONDUCT.md).
+[Code of Conduct](./.github/CODE_OF_CONDUCT.md).
 
 ## Releases
 
@@ -114,7 +141,7 @@ gh workflow run deploy.yml --ref <branch> -f release_dry_run=true
 The package was bootstrapped from the signed v0.1.2 GitHub release tarball; its temporary npm token
 and GitHub environment secret were revoked and deleted. The one-time bootstrap workflow is no
 longer part of the repository. npm trusted publishing is bound to repository
-`decionis/agent-safe-pipeline` and workflow filename `deploy.yml` with publish permission.
+`decionis/agentsafe` and workflow filename `deploy.yml` with publish permission.
 
 `NPM_PUBLISH_ENABLED` is the repository-level release gate. When it is `true`, `deploy.yml`
 publishes the exact release tarball without a long-lived token, assigns prereleases to the `next`
@@ -126,7 +153,7 @@ To verify a release as an outsider, download all assets into an empty directory,
 
 ```sh
 gh attestation verify decionis-agent-safe-pipeline-<version>.tgz \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --bundle agent-safe-pipeline-<version>.provenance.sigstore.json \
   --custom-trusted-root trusted_root.jsonl
 ```

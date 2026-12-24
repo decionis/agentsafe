@@ -10,15 +10,15 @@ preserves. Paths and symbols below are the ones in the tree; nothing here is a p
 One TypeScript workspace, pnpm 9, Node 22.14 or later, ESM throughout. Two publishable packages
 and the surfaces around them:
 
-| Piece           | Where                                                                                       | What it is                                                                                                                                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Library         | `packages/pipeline` (`@decionis/agent-safe-pipeline`, npm `0.1.4`)                          | Intent capture, canonical hashing, the Decionis client, grant claim and finalization, the executor, shadow                                                                                                      |
-| Runtime         | `packages/agentsafe` (`@decionis/agentsafe`, `0.1.0`, **not yet on npm**)                   | The trusted executor as one process with a `bin` named `agentsafe`; the image and the deployment kit run it                                                                                                     |
-| Image           | `packages/agentsafe/Dockerfile`, published as `ghcr.io/decionis/agentsafe`                  | Distroless, non-root (65532), Node permission model, `NODE_ENV=production`, no configuration baked in                                                                                                           |
-| Kubernetes      | `deploy/kubernetes/` (kustomize), `deploy/Runbook.md`, `deploy/alerts/`                     | StatefulSet, two namespaces, default deny, egress by CIDR or Cilium FQDN, operator RBAC, conformance-tested                                                                                                     |
-| Homebrew        | `Formula/decionis.rb`                                                                       | This repository is already a tap (`brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline`) for the separate `decionis` CLI; the formula installs an npm tarball with a `node` dependency |
-| Release         | `.github/workflows/deploy.yml` (`release` job)                                              | Version-driven on push to `master`: signed tag, npm trusted publishing of the library, SBOM, provenance, checksums, GHCR image with attestation, GitHub release                                                 |
-| Local authority | `packages/pipeline/src/testing/LocalAuthority.ts` (`@decionis/agent-safe-pipeline/testing`) | A loopback double of the Decionis routes the package consumes, validating every request against the contract; synthetic policy, synthetic grants                                                                |
+| Piece           | Where                                                                                       | What it is                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library         | `packages/pipeline` (`@decionis/agent-safe-pipeline`, npm `0.1.4`)                          | Intent capture, canonical hashing, the Decionis client, grant claim and finalization, the executor, shadow                                                                                            |
+| Runtime         | `packages/agentsafe` (`@decionis/agentsafe`, `0.1.0`, **not yet on npm**)                   | The trusted executor as one process with a `bin` named `agentsafe`; the image and the deployment kit run it                                                                                           |
+| Image           | `packages/agentsafe/Dockerfile`, published as `ghcr.io/decionis/agentsafe`                  | Distroless, non-root (65532), Node permission model, `NODE_ENV=production`, no configuration baked in                                                                                                 |
+| Kubernetes      | `deploy/kubernetes/` (kustomize), `deploy/Runbook.md`, `deploy/alerts/`                     | StatefulSet, two namespaces, default deny, egress by CIDR or Cilium FQDN, operator RBAC, conformance-tested                                                                                           |
+| Homebrew        | `Formula/decionis.rb`                                                                       | This repository is already a tap (`brew tap decionis/agent-safe https://github.com/decionis/agentsafe`) for the separate `decionis` CLI; the formula installs an npm tarball with a `node` dependency |
+| Release         | `.github/workflows/deploy.yml` (`release` job)                                              | Version-driven on push to `master`: signed tag, npm trusted publishing of the library, SBOM, provenance, checksums, GHCR image with attestation, GitHub release                                       |
+| Local authority | `packages/pipeline/src/testing/LocalAuthority.ts` (`@decionis/agent-safe-pipeline/testing`) | A loopback double of the Decionis routes the package consumes, validating every request against the contract; synthetic policy, synthetic grants                                                      |
 
 The runtime today is a **proposal executor**, not a reverse proxy. A caller authenticates as a
 principal and posts a proposal envelope; the executor attaches the trusted context, asks the
@@ -141,7 +141,7 @@ the same code.
 - `scripts/CheckFixtureProvenance.mjs` requires every test file under `packages/*/test/**` to be
   listed in `fixtures/manifest.json` and to name only loopback or reserved example hosts.
 - `scripts/CheckDiscovery.mjs` holds `README.md`, `packages/pipeline/README.md`, `llms.txt`,
-  `llms-full.txt`, `ONBOARDING.md` and `EVALUATION-PATH.md` to the workspace.
+  `llms-full.txt`, `docs/onboarding.md` and `docs/evaluation.md` to the workspace.
 
 ## Implementation plan
 
@@ -164,7 +164,7 @@ EXTEND
 - `Dockerfile` and the `image` CI job: multi-arch, the `agentsafe` command as the entrypoint
 - `deploy.yml`: publish `@decionis/agentsafe`, build the runtime artifacts, attach them, update the
   formula, run install smoke tests
-- `README.md`, `llms.txt`, `llms-full.txt`, `EVALUATION-PATH.md`, package README
+- `README.md`, `llms.txt`, `llms-full.txt`, `docs/evaluation.md`, package README
 
 ADD
 

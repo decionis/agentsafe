@@ -1,8 +1,8 @@
 class Decionis < Formula
   desc "Economic circuit breakers and execution gates for autonomous systems"
   homepage "https://decionis.com"
-  url "https://registry.npmjs.org/decionis/-/decionis-0.2.0.tgz"
-  sha256 "bf0ce8f30e5e950d6e95c3628629b0f41408509775762cc1a368a690e07bdb96"
+  url "https://registry.npmjs.org/decionis/-/decionis-0.4.0.tgz"
+  sha256 "c68b09839b924499685c646aeb25e84729ba75451887ce9f464c09c245f7f5a3"
   license "UNLICENSED"
 
   depends_on "node@20"

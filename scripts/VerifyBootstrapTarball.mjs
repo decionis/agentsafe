@@ -74,7 +74,7 @@ export function validatePackageManifest(manifest, expectedName, expectedVersion)
     manifest.private === true ||
     manifest.publishConfig?.access !== "public" ||
     manifest.publishConfig?.provenance !== true ||
-    manifest.repository?.url !== "git+https://github.com/decionis/agent-safe-pipeline.git" ||
+    manifest.repository?.url !== "git+https://github.com/decionis/agentsafe.git" ||
     JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)
   ) {
     throw new Error("BOOTSTRAP_PACKAGE_MANIFEST_MISMATCH");

@@ -9,7 +9,7 @@ trademarks except for reasonable and customary use in describing the origin of t
 
 Decionis, Presence, AgentSafe, Agent-Safe Pipeline, Commerce Gate, and their associated names and
 logos are trademarks or service marks of Decionis, Inc. The package names `@decionis/agent-safe-pipeline`,
-`@decionis/agentsafe` and `@decionis/commerce`, the repository name `decionis/agent-safe-pipeline`,
+`@decionis/agentsafe` and `@decionis/commerce`, the repository name `decionis/agentsafe`,
 the container image `ghcr.io/decionis/agentsafe` and its copy `docker.io/decionis/agentsafe`, the
 Helm chart `agentsafe` and the Homebrew formula `agentsafe` are the official distributions of this
 project under those marks. You may make

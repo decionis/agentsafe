@@ -151,8 +151,30 @@ export interface ActivationMilestoneReport {
   readonly at: string;
 }
 
+/**
+ * One tool call through `/mcp` (ADR 0013), as `agentsafe mcp` reports it on
+ * stderr: the tool, its kind and what became of it; never its arguments or
+ * its result.
+ */
+export interface McpCallReport {
+  readonly event: "MCP_CALL";
+  readonly at: string;
+  readonly tool: string;
+  readonly kind: "governed" | "read" | "unsorted";
+  readonly mode: "SHADOW" | "ENFORCEMENT";
+  readonly verdict: "ALLOW" | "BLOCK" | "ESCALATE" | null;
+  readonly executed: boolean | null;
+  readonly reason: string | null;
+  readonly intentHash: string | null;
+  readonly dossierId: string | null;
+  readonly retry?: string;
+  /** The same call made again, which resumed the one held for a person. */
+  readonly resumed?: true;
+}
+
 export type GatewayReport =
   | InterceptionReport
+  | McpCallReport
   | StartedReport
   | BoundaryIdentifiedReport
   | WorkloadResolvedReport
@@ -207,6 +229,11 @@ export function executionLabel(execution: ExecutionDisposition): string {
 
 export interface RenderOptions {
   readonly color: boolean;
+  /**
+   * The local demo authority decides: a milestone that turns on enforcement
+   * says that it enforces the demo policy, not a policy of the reader's.
+   */
+  readonly demoAuthority?: boolean;
 }
 
 /**
@@ -262,10 +289,25 @@ export function renderHuman(report: GatewayReport, options: RenderOptions): stri
       ].join("\n");
     case "GATEWAY_STOPPED":
       return `${dim(`Stopped on ${report.signal}.`)}\n`;
-    case "ACTIVATION":
-      return `${dim(`✓ ${report.milestone.replace(/_/g, " ")}`)}\n`;
+    case "ACTIVATION": {
+      const demo = options.demoAuthority === true && report.milestone === "enforcement_enabled";
+      return `${dim(`✓ ${report.milestone.replace(/_/g, " ")}${demo ? " (demo policy)" : ""}`)}\n`;
+    }
     case "SHADOW_REPORT":
       return renderShadowReport(report, options);
+    case "MCP_CALL": {
+      const outcome = report.verdict ?? (report.kind === "governed" ? "no decision" : report.kind);
+      const ran =
+        report.executed === null ? "outcome unknown" : report.executed ? "ran" : "not run";
+      const detail = [
+        report.mode === "SHADOW" && report.kind === "governed" ? "would decide " : "",
+        outcome,
+        `, ${ran}`,
+        report.resumed === true ? " on resume" : "",
+        report.reason === null ? "" : ` (${report.reason})`,
+      ].join("");
+      return `${row("MCP", report.tool)} ${dim(detail)}\n`;
+    }
     case "NOTE": {
       const prefix =
         report.level === "error" ? "ERROR" : report.level === "warn" ? "WARNING" : "NOTE";
@@ -309,12 +351,14 @@ export function renderHuman(report: GatewayReport, options: RenderOptions): stri
         );
       }
       lines.push(row("Dossier", report.dossier_id ?? "none", width));
-      if (report.effect !== undefined) {
-        const why = report.effect.reason_codes[0];
+      // A write whose operation declares no effect has nothing to confirm: on
+      // a terminal that is no news, and the JSON line and the evidence keep it.
+      const effectReason = report.effect?.reason_codes[0];
+      if (report.effect !== undefined && effectReason !== "EFFECT_UNDECLARED") {
         lines.push(
           row(
             "Effect",
-            `${report.effect.confirmation}${why === undefined ? "" : ` (${why})`}`,
+            `${report.effect.confirmation}${effectReason === undefined ? "" : ` (${effectReason})`}`,
             width,
           ),
         );

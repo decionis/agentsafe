@@ -19,7 +19,7 @@ const packageManifest = {
   name: "@decionis/agent-safe-pipeline",
   version: "0.1.2",
   files: ["dist", "README.md", "LICENSE", "NOTICE"],
-  repository: { url: "git+https://github.com/decionis/agent-safe-pipeline.git" },
+  repository: { url: "git+https://github.com/decionis/agentsafe.git" },
   publishConfig: { access: "public", provenance: true },
 };
 

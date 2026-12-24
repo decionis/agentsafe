@@ -28,7 +28,8 @@ API requests use bounded retry and timeout controls. Successful JSON responses
 are streamed into a 100 KiB maximum buffer before parsing. The read-only compare
 endpoint alone permits up to 512 KiB because GitHub embeds textual patches in its
 JSON response, as does the commit listing, whose entries carry each commit's
-message twice (once as the signature's payload). A comparison that outgrows
+message twice (once as the signature's payload), and a page of a pull request's
+files, which carries each file's patch for the [review](./PullRequestReview.md). A comparison that outgrows
 even that (a large change touching many files) is read instead from the two
 commit listings, the branch's and the default branch's, in pages of twenty: the
 commits ahead are the branch's newest commits up to the first one the default
@@ -66,7 +67,7 @@ that carries the change.
 
 Create an organization-owned GitHub App named **Decionis Bot** with:
 
-- Repository access: only `decionis/agent-safe-pipeline` and
+- Repository access: only `decionis/agentsafe` and
   `decionis/steward`
 - Actions: read
 - Contents: read
@@ -78,13 +79,13 @@ configure this repository:
 
 ```sh
 gh variable set PR_BOT_CLIENT_ID \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --body "<GitHub App client ID>"
 gh secret set PR_BOT_PRIVATE_KEY \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   < "/secure/path/decionis-bot.pem"
 gh variable set PR_BOT_ENABLED \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --body "true"
 ```
 
@@ -105,7 +106,7 @@ secret before it can request a repository-scoped token.
 3. Mint a one-time token from the installation and use it to open the bootstrap
    pull request. Do not rewrite the branch commits, and remove the downloaded
    private key after storing it as the Actions secret.
-4. Confirm the PR author is `decionis-bot[bot]`, required CI runs, and
+4. Confirm the PR author is the App's bot account (`<app slug>[bot]`), required CI runs, and
    `@ocularminds` can submit the counting CODEOWNER approval.
 5. Merge the approved bootstrap pull request, then set `PR_BOT_ENABLED=true`.
 6. Push a new branch created by `@ocularminds` with at least one commit ahead

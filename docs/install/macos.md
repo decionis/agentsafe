@@ -1,9 +1,9 @@
 # Install on macOS
 
-The runtime is one self-contained executable, `agentsafe`, built from a pinned Node release and
-carrying every dependency; nothing else is installed and no Node needs to be present. On Apple
-silicon it is a single file; on Intel, where Node does not support single executables, it is the
-same bundle beside the same pinned Node with an `agentsafe` launcher, and the three ship together.
+The runtime is self-contained: the `agentsafe` launcher, the bundled application with every
+dependency, and the pinned Node release it runs on, which is Node's own signed binary, unmodified.
+Nothing else is installed and no Node needs to be present; the three files ship together, on
+Apple silicon and on Intel alike.
 Homebrew is the primary path; the archive and the installer carry the same files.
 
 > Availability: the release assets described here are produced by the release workflow from
@@ -15,13 +15,18 @@ Homebrew is the primary path; the archive and the installer carry the same files
 This repository is the tap. Apple silicon and Intel are both built.
 
 ```bash
-brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline
+brew tap decionis/agent-safe https://github.com/decionis/agentsafe
 brew trust decionis/agent-safe
 brew install agentsafe
 ```
 
 Homebrew 5 and later load a formula from a third-party tap only after you trust the tap once;
 `brew trust` is the command, and an older Homebrew that does not have it does not need it.
+
+If you tapped before 24 December 2026, your tap still points at `decionis/agent-safe-pipeline`,
+which is now a frozen archive that stays at 1.2.0. Point it at the new repository once:
+`git -C "$(brew --repo decionis/agent-safe)" remote set-url origin https://github.com/decionis/agentsafe`,
+then `brew update`.
 
 The formula, `Formula/agentsafe.rb` in this repository, pins each platform's archive to
 the SHA-256 the release listed; it is rendered by the release workflow from the release's own
@@ -31,7 +36,7 @@ binary and the offline doctor.
 ## The installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/packaging/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/packaging/install.sh | sh
 ```
 
 [`packaging/install.sh`](../../packaging/install.sh) detects the OS and architecture, downloads
@@ -47,7 +52,7 @@ release carries the archive from the release listing. Read it before you run it;
 ## By hand
 
 Download `agentsafe-<version>-darwin-arm64.tar.gz` (or `-darwin-x64`) and `SHA256SUMS` from the
-[release](https://github.com/decionis/agent-safe-pipeline/releases), verify, and extract:
+[release](https://github.com/decionis/agentsafe/releases), verify, and extract:
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
@@ -57,10 +62,11 @@ mv agentsafe-<version>-darwin-arm64 /usr/local/lib/agentsafe/<version>
 ln -sf /usr/local/lib/agentsafe/<version>/agentsafe /usr/local/bin/agentsafe
 ```
 
-Keep the directory together: on Intel the launcher runs the `node` and `agentsafe.cjs` beside it.
+Keep the directory together: the launcher runs the `node` and `agentsafe.cjs` beside it.
 
 Every archive is attested by the release workflow; `gh attestation verify <archive> --repo
-decionis/agent-safe-pipeline` checks the provenance.
+decionis/agentsafe` checks the provenance. For 1.2.0 and earlier, attested before the repository moved from `decionis/agent-safe-pipeline`, use
+`--owner decionis` in place of `--repo decionis/agentsafe`.
 
 ## After installing
 
@@ -88,7 +94,7 @@ the [gateway pages](../gateway/http-interception.md) say what was bound and forw
 
 The same releases carry `govern`, the gate for CI steps, as one static binary per platform. From
 the same tap, `brew install govern`; or the installer,
-`curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/govern/install.sh | sh`,
+`curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh | sh`,
 which verifies the archive against the release's `SHA256SUMS` the way the runtime's does; or
 `go install github.com/decionis/agent-safe-pipeline/govern/v2/cmd/govern@v2.2.0`. Govern's
 [README](../../govern/README.md#install) has what it does and every way to run it.

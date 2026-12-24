@@ -8,7 +8,7 @@ and the development fixture primitives:
 | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `LocalPresence`                                                                                                 | The Presence verification-request surface the `@decionis/presence-node` gate uses             |
 | `LocalAuthority`                                                                                                | The Decionis execution-authority routes: enforce-and-bind, escalation status, claim, finalize |
-| `createFixtureAuthorityPair`, `FixtureDecisionAuthority`, `FixtureAuthorizationVerifier`, `InMemoryReplayStore` | In-process development authority and verifier (also at the package root until 1.0)            |
+| `createFixtureAuthorityPair`, `FixtureDecisionAuthority`, `FixtureAuthorizationVerifier`, `InMemoryReplayStore` | In-process development authority and verifier (use the testing subpath in 1.x)                |
 
 The production clients are used unchanged against the doubles: `DecionisGate`,
 `DecionisGrantVerifier`, and the real Presence SDK. Both doubles bind to `127.0.0.1` on an
@@ -205,6 +205,6 @@ other is refused, and the other completes after a top-up. The twelfth case of
 [the Changed Conditions Test](./changed-conditions-test.md#a-shared-limit-and-its-window) uses it to
 close the window between a commit and a late publication of the limit.
 
-The [wire-contract harness](../tests/integration/contract/README.md) runs these doubles against the
+The [wire-contract harness](../test/integration/contract/README.md) runs these doubles against the
 packed npm tarball in CI, and the [local escalation example](../examples/local-escalation) shows both
 modes end to end.

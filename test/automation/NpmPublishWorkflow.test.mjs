@@ -38,7 +38,7 @@ describe("keyless release tag workflow", () => {
     assert.match(workflow, /GITSIGN_TOKEN_PROVIDER: github-actions/);
     assert.match(
       workflow,
-      /EXPECTED_IDENTITY: https:\/\/github\.com\/decionis\/agent-safe-pipeline\/\.github\/workflows\/deploy\.yml@refs\/heads\/master/,
+      /EXPECTED_IDENTITY: https:\/\/github\.com\/decionis\/agentsafe\/\.github\/workflows\/deploy\.yml@refs\/heads\/master/,
     );
     assert.match(workflow, /git tag --sign "\$RELEASE_TAG" "\$TARGET_SHA"/);
     assert.match(workflow, /gitsign verify-tag/);
@@ -164,7 +164,7 @@ describe("npm trusted publish workflow", () => {
     const { count, result } = await runPublish({ publicAfter: 0, version: "0.1.3-rc.1" });
 
     assert.equal(result.status, 1);
-    assert.equal(count, 37);
-    assert.match(result.stderr, /did not become public within 180 seconds/);
+    assert.equal(count, 61);
+    assert.match(result.stderr, /did not become public within ten minutes/);
   });
 });

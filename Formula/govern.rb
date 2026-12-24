@@ -4,29 +4,29 @@
 # archive is what govern/install.sh downloads and verifies.
 class Govern < Formula
   desc "Workflow gate: one Decionis verdict before a CI step runs, with a signed record"
-  homepage "https://github.com/decionis/agent-safe-pipeline/tree/master/govern"
-  version "2.1.0"
+  homepage "https://github.com/decionis/agentsafe/tree/master/govern"
+  version "2.2.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v0.3.5/govern-2.1.0-darwin-arm64.tar.gz"
-      sha256 "39cafcf0293b2575367a6fddae5546e78b3284634ec1038c7aa3dbcc840704cf"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.2.0/govern-2.2.0-darwin-arm64.tar.gz"
+      sha256 "5e83181384d70dd52ec57c65bc841fb23108885ddeafa87a7e65b27ab7ae927c"
     end
     on_intel do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v0.3.5/govern-2.1.0-darwin-x64.tar.gz"
-      sha256 "c1be16305a43e4f1bf2cbd32b2645bb02b54615ba6be7a14887d5bccb5b5ab02"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.2.0/govern-2.2.0-darwin-x64.tar.gz"
+      sha256 "a04473188013a97cbcfba1e7082718a0eae23490c4acc4dfd7d5f0c0510cfc82"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v0.3.5/govern-2.1.0-linux-arm64.tar.gz"
-      sha256 "ac8aaed6353b28215b6ed501a3cec12e7c8df1a277be28b84d733137d00988ad"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.2.0/govern-2.2.0-linux-arm64.tar.gz"
+      sha256 "4dcee9191c3107f0fe599d7cc33207d0ce56be519c72fe2130e07b4aa055408e"
     end
     on_intel do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v0.3.5/govern-2.1.0-linux-x64.tar.gz"
-      sha256 "074f4dc76da7625d153d567588d381e9c5f8731563484f93e63c082c063c340b"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.2.0/govern-2.2.0-linux-x64.tar.gz"
+      sha256 "447039a25d800c6c4b78346335df0d0786a35ef1d892b7ffe11425fc9c68f1e2"
     end
   end
 

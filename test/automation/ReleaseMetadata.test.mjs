@@ -22,7 +22,7 @@ function config(overrides = {}) {
   return {
     $schema: "./zenodo-release.schema.json",
     schema_version: "1.0",
-    repository: "decionis/agent-safe-pipeline",
+    repository: "decionis/agentsafe",
     package_name: "@decionis/agent-safe-pipeline",
     creators: [creator],
     zenodo: {
@@ -53,8 +53,8 @@ authors:
 version: ${version}
 date-released: 2026-09-05
 license: Apache-2.0
-repository-code: https://github.com/decionis/agent-safe-pipeline
-url: https://github.com/decionis/agent-safe-pipeline
+repository-code: https://github.com/decionis/agentsafe
+url: https://github.com/decionis/agentsafe
 abstract: A test release.
 keywords:
   - execution authority
@@ -72,12 +72,12 @@ async function writeFixture({
 } = {}) {
   const root = await mkdtemp(join(fixtureRoot, "release-"));
   await Promise.all([
-    mkdir(join(root, "metadata")),
+    mkdir(join(root, "docs/metadata"), { recursive: true }),
     mkdir(join(root, "packages/pipeline"), { recursive: true }),
   ]);
   await Promise.all([
     writeFile(join(root, "CITATION.cff"), citationText),
-    writeFile(join(root, "metadata/zenodo-release.json"), JSON.stringify(configValue)),
+    writeFile(join(root, "docs/metadata/zenodo-release.json"), JSON.stringify(configValue)),
     writeFile(join(root, "package.json"), JSON.stringify({ version: workspaceVersion })),
     writeFile(
       join(root, "packages/pipeline/package.json"),

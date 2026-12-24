@@ -5,6 +5,338 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- The repository moved from `decionis/agent-safe-pipeline` to `decionis/agentsafe`. Links, package
+  metadata, the release-signing identity and the Homebrew tap URL name the new repository. The old
+  name is a read-only archive. It keeps commits pinned by `decionis/govern` v2, Go module versions
+  under the old path and the v1.2.0 downloads working; it does not redirect. If you tapped before
+  the move, re-point the tap ([macOS install](./docs/install/macos.md#homebrew)). Tags up to v1.2.0
+  verify against the old signing identity ([release tag signing](./docs/release-tag-signing.md)).
+  Package names, the CLI, images and JSON Schema `$id`s are unchanged.
+- Runtime: `agentsafe approve <hold-id>` and `agentsafe deny <hold-id>` answer an ESCALATE your
+  own policy raised in front of an HTTP service, on the machine the gateway runs on. The gateway
+  holds the request under a `hold_id`; an approval issues a single-use grant bound to exactly that
+  intent (its hash, organization and expiry) and runs it once through the local verifier and replay
+  store; a denial refuses it and nothing runs. One answer per hold: a second one, or an approval
+  after a denial, is `LOCAL_APPROVAL_ALREADY_DECIDED`, and a lapsed hold is `ESCALATION_NOT_HELD`.
+  Each answer is a `LOCAL_APPROVAL` line on the evidence chain naming the hold, the decision, when
+  and who (the operating-system user or `--as`), with `verified: false`: never Presence. The command
+  reaches the gateway through its loopback route with a token `agentsafe proxy` writes at start to
+  `approvals/<port>.json` (`0600`) in AgentSafe's directory. A gateway with a Decionis authority
+  refuses a local answer (`LOCAL_APPROVAL_REFUSED`). `agentsafe mcp` holds cannot be answered this
+  way yet. See [Approve or deny a hold](./docs/quickstart/localpolicy.md#approve-or-deny-a-hold).
+- Runtime: enforce your own policy with no Decionis account. `agentsafe policy init` writes a
+  starter `policy.yaml` (the demo's thresholds as rules); `agentsafe policy sign` signs it with an
+  Ed25519 key of yours (made, `0600`, when absent; never printed) as a bundle the policy kernel
+  loads, and writes the JWKS it is trusted through. `agentsafe proxy` and `agentsafe mcp` take
+  `--policy-bundle` and `--trust-jwks` (in the file, `authority.policyBundle` and
+  `authority.trustJwks`): the kernel decides in the process, trusting your key alone, ALLOW and
+  BLOCK offline on single-use local grants, and an ESCALATE is held, with no Decionis approval.
+  Nothing is sent to Decionis: no entitlement is read and no usage is counted or reported, and what
+  would ask Decionis (exposure routes, acceptance, Presence, `ON_UNAVAILABLE=hosted`, usage reports,
+  an entitlement file) is refused at start. A bundle it cannot use (another key, expired, another
+  organization, unsigned, a missing JWKS) refuses the start, naming why under the setting you used
+  (`--policy-bundle`, `--trust-jwks`, the file's key or the variable). The single executable does
+  not carry the kernel; use the npm package or the image. Nothing changes for a deployment with a
+  Decionis key. See [Enforce your own policy](./docs/quickstart/localpolicy.md).
+- Library: `EdgeDecisionAuthority` takes `escalation: "hosted" | "local"`. `hosted`, the default,
+  hands an ESCALATE in enforcement to the hosted authority as before; `local` answers it as the
+  verdict, with no authorization, for the caller to hold or refuse (a deployment with no hosted
+  authority). Any other value refuses construction (`EDGE_ESCALATION_INVALID`).
+- Docs: `OPEN-CORE.md` splits free and Decionis by feature, in one table. Free in this repository
+  is what one team needs to put its agents' writes under a policy. Decionis is what an organisation
+  needs to govern many agents and their approvers. The README's "What it costs" is now "Open source
+  and Decionis" and names no quota.
+- Docs: the README says what AgentSafe is in its first line, shows the MCP demo's real walkthrough
+  as a recording beside the boundary test, and shows `governTool()` wrapping a Vercel AI SDK tool.
+  `docs/images/demo/mcp.tape` re-renders the recording with VHS.
+- Docs: `OPEN-CORE.md`, the READMEs and the edge-evaluator page now say what ships. The policy
+  kernel, `@decionis/policy-kernel`, is Apache-2.0 and installed with `@decionis/agentsafe`. It
+  decides in your process on a signed policy bundle. They said the edge evaluator was licensed
+  separately and that no open production engine existed; that is true only of the deprecated
+  `agentsafe` engine's module. The free tiers are also stated apart: `login --provision` decides in
+  shadow with no sign-up, and a free account enforces up to the free plan's allowance.
+- Docs: four reader guides left the repository root. `ONBOARDING.md` is now
+  `docs/onboarding.md`, `EVALUATION-PATH.md` is `docs/evaluation.md`, `ARCHITECTURE.md` is
+  `docs/architecture/README.md` and `DEPENDENCY-LICENSES.md` is `docs/project/licenses.md`. Their
+  content is unchanged. A link to an old path on GitHub stops resolving; the npm READMEs published
+  before this release still carry the old evaluation-path link.
+- Library: the local doubles answer with the reason codes Decionis gives a decision a policy rule
+  made, in its order: `PROTOCOL_OUTCOME_APPROVE`, `POLICY_MATCHED`, `POLICY_ACTION_AUTO_APPROVE` for
+  ALLOW; `PROTOCOL_OUTCOME_ESCALATE`, `POLICY_MATCHED`, `POLICY_ACTION_ESCALATE` for ESCALATE;
+  `PROTOCOL_OUTCOME_REJECT`, `POLICY_MATCHED`, `POLICY_ACTION_AUTO_REJECT` for BLOCK. `LocalAuthority`
+  in `./testing` answered `POLICY_AUTONOMOUS_LIMIT`, `HUMAN_APPROVAL_REQUIRED` and
+  `POLICY_HARD_LIMIT_EXCEEDED`, and `createFixtureAuthorityPair` answered `FIXTURE_ALLOW`,
+  `FIXTURE_ESCALATE` and `FIXTURE_BLOCK`; Decionis returns none of them. A governed tool's
+  `reason`, and a refusal's message, is the first code. Verdicts are unchanged. If a test of yours
+  matched one of the old codes, match the new ones, as you would against Decionis. `govern`'s own
+  test double answers the same.
+- Runtime: the local demo authority's decisions carry the reason codes Decionis returns when a
+  policy rule decides, in the order the hosted execution route gives them:
+  `PROTOCOL_OUTCOME_APPROVE`, `POLICY_MATCHED`, `POLICY_ACTION_AUTO_APPROVE` for ALLOW;
+  `PROTOCOL_OUTCOME_ESCALATE`, `POLICY_MATCHED`, `POLICY_ACTION_ESCALATE` for ESCALATE;
+  `PROTOCOL_OUTCOME_REJECT`, `POLICY_MATCHED`, `POLICY_ACTION_AUTO_REJECT` for BLOCK. They were
+  `POLICY_AUTONOMOUS_LIMIT`, `HUMAN_APPROVAL_REQUIRED` and `POLICY_HARD_LIMIT_EXCEEDED`, which
+  Decionis never returns. The terminal's `Reason` row shows the first. The demo's thresholds and
+  verdicts are unchanged. If a test of yours matched a demo reason, match the new codes, as you
+  would against Decionis.
+- Library: `LocalAuthority` in `@decionis/agent-safe-pipeline/testing` takes an optional
+  `policyReasonCodes` hook (`LocalAuthorityPolicyReasonCodes`) that names the reason codes for
+  each verdict its policy gives, in order; without it, or when it returns no codes, the reasons
+  are the defaults they were. The double's assumption-breach rule now holds any ALLOW the policy
+  gave on its own, whatever codes it carries.
+- Runtime: an `evm` adapter family for on-chain transactions (`evmHandlers`, `EvmAdapter`,
+  `JsonRpcEvmTransport`, `EvmExecutor`). It reads ERC-20 `transfer`, `transferFrom` and `approve`
+  calldata itself, so the policy decides on the token, recipient or spender and amount the bytes
+  carry. It refuses an action whose type and calldata disagree, sends through a signer you run
+  over JSON-RPC (AgentSafe holds no key), and compares the mined transaction and the token's own
+  event with what was authorized. `agentsafe actions manifest --family evm` describes its action
+  space. It does not ask under a cross-company delegation yet (#637). Nothing to do unless you
+  adopt it; see [EVM transactions](./docs/evm/README.md).
+- Runtime: `agentsafe proxy` (and `run`, `gateway`) no longer enforces the local demo authority's
+  synthetic policy in front of a real service. Without a Decionis key, enforcement (the demo
+  authority's default) in front of an upstream that is not `localhost`, `127.0.0.0/8` or `::1`
+  refuses to start with `PROXY_AUTHORITY_DEMO_ENFORCING` (exit `2`; `REFUSED_TO_START` in JSON);
+  shadow, and a loopback stand-in such as the quickstart's, start as before. The library does not
+  refuse. First-run output is plainer: `agentsafe status` run bare asks the gateway on the default
+  port and says what it is for when none answers; an unknown command suggests the closest one
+  (the `UNKNOWN_COMMAND` line is unchanged with `--json`, `AGENTSAFE_LOG_FORMAT=json` or in
+  production); `--upstream localhost:4100` is refused with a whole URL as the example; the banner
+  says evidence is chained in memory and how to keep it; `✓ enforcement enabled (demo policy)`
+  under the demo authority; no `Effect` line on a terminal for a write that declares no effect
+  (it stays in JSON and evidence); `agentsafe test` reads plainer and ends on a shadow-first
+  `Next:` line; `agentsafe test --hosted` prints the `agentsafe dossier <id>` command that saves
+  the first record. `agentsafe login --provision` and the library's provisioning notice name the
+  allowance in governed actions a month (the `governed_decisions_per_month` field is unchanged).
+  JSON shapes, exit codes and existing event codes are unchanged. If you
+  enforced on the demo authority in front of a non-loopback service, connect Decionis with
+  `agentsafe login` or run in shadow.
+- Runtime: `agentsafe init` writes `authority.mode: shadow` unless `--mode enforcement` is given,
+  and refuses a `--mode` that is neither (`VALUE_INVALID: --mode`, exit `2`); it used to write
+  enforcement, and read any value but `shadow` as enforcement. Its output says that every request
+  reaches the upstream in shadow and how to enforce. `agentsafe intercept --govern` without a
+  Decionis key runs its governed gateways in shadow when no mode is named, and refuses demo
+  enforcement on a governed host with `PROXY_AUTHORITY_DEMO_ENFORCING`, as `proxy` does in front
+  of a real service. A configuration file `init` wrote before still says what it said. If you
+  relied on either default to enforce, pass `--mode enforcement` to `init`, or connect Decionis
+  for `intercept`.
+- Documentation: the README is now the front door. It keeps the opening sentence, runs one
+  command (`npx -y @decionis/agentsafe@1 test`) and says what its output means, then gives three
+  steps from the test to your own agent, a path table, what it costs, a block for security and
+  risk teams, a short install list and where to get help. Every `npx` command in the README, the
+  npm page and the quickstart is pinned to `@1`, the stand-in service is the same on every page
+  (port 4100), and the free allowance is counted in governed actions. The flow diagram's caption
+  now says that the signed Decision Dossier comes with Decionis deciding. The long sections moved:
+  the walkthrough and the signed dossier into the [quickstart](./docs/quickstart/README.md), how
+  it works into [docs/overview.md](./docs/overview.md), the library into
+  [docs/library.md](./docs/library.md), the demos and examples into
+  [docs/examples.md](./docs/examples.md), dossier verification into
+  [docs/decision-dossiers.md](./docs/decision-dossiers.md#verify-a-decision-dossier), the
+  specifications, the repository map and the release links into a new
+  [documentation index](./docs/README.md), and development and the public-repository policy into
+  [CONTRIBUTING.md](./CONTRIBUTING.md#public-repository-policy). The
+  [glossary](./docs/glossary.md#outcome-words-side-by-side) gains a definition of the boundary and
+  a table that sets the four outcome vocabularies side by side. ONBOARDING names BEAP v1.0, as
+  the profile mirror and the README do. Nothing to do; links to moved README sections now point
+  to those pages.
+
+### Verifying Provider Profile 0.6.1: the troubleshooting table is marked informative and says more
+
+The table at the end of section 5 is now labelled informative, and its `EFFECT_MISMATCH` row says
+the executor reports that code and a provider never answers with it. `GRANT_REPLAYED` says the
+second sender is not the executor, so look for a copied attestation or a hop that duplicates
+requests. The signature, attestation and delegation rows name the causes they left out: a missing
+`x-agent-safe-claim-attestation`, a request with no body, the provider's clock, and the chain
+shapes step 7a refuses. The procedure and the vectors are unchanged. Nothing to do.
+
+## Library 1.2.0, runtime 1.2.0 — 2026-12-22
+
+`agentsafe init --workspace-default` creates a fresh self-run gateway config with the
+authenticated runtime key's workspace mode. The CLI reads the mode once over HTTPS and pins
+the organization ID, authority endpoint and mode in the new file. Start it with
+`agentsafe proxy --config agentsafe.workspace.yaml`. Setup requires a valid response from
+the authority and exclusive creation of the target file. [CLI reference](./docs/reference/cli.md#agentsafe-init)
+
+## Library 1.1.0, runtime 1.1.0 — 2026-12-22
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+it adds `agentsafe dossier`, `agentsafe mcp --demo`, managed approvals over MCP, a durable MCP
+evidence file and the `/testing` entry point, and fixes what the README and MCP critiques found.
+Most adopters upgrade with no change. Four changes rest on the promise's security clause; read the
+entries below if you do any of these:
+
+- import a fixture authority or `InMemoryReplayStore` from the library root in a production build;
+- run `agentsafe mcp --mode ENFORCEMENT` with no Decionis key in front of a real server;
+- run a governed MCP server that reads a `DECIONIS_` or `AGENTSAFE_` variable; or
+- have an agent read `retry: "after-approval"` on an escalated MCP call under the demo authority.
+
+- Runtime: `agentsafe dossier` refuses an id from the local demo authority (`synthetic-…`) with `DOSSIER_SYNTHETIC` (exit `2`) before it looks for a key, and says that the demo signs nothing; it answered "no Decionis key" before. `MCP_AUTHORITY_KEY_UNREADABLE` now carries `file`, `resolved`, `cwd` and `detail` beside `setting`, and tells you to use an absolute path, since an MCP client starts the server in a directory you may not know. `agentsafe mcp --discover` names the four fields a profile needs and says to keep its `--read` line for the client entry. `agentsafe mcp --help` lists `--actor`, `--tenant` and `--subject`, and `dossier --help` lists `--json`. Nothing to do.
+- MCP Registry entry (`com.decionis/agentsafe`): the description says it governs a streamable-HTTP MCP server, which is what a registry form can start; a server started after `--` is set up from the [MCP guide](./docs/authority/mcp-server.md). `AGENTSAFE_EVIDENCE_FILE` is offered, and `DECIONIS_TENANT_ID` says it is required whenever a key is given. The entry changes with the next release.
+- Documentation: [Govern an MCP server's tools](./docs/authority/mcp-server.md) is now the one full MCP setup guide; the README, the npm README and `llms-install.md` show `mcp --demo` and link to it. Client entries pin `@decionis/agentsafe@1`. The guide gains [Try a real approval](./docs/authority/mcp-server.md#try-a-real-approval): an account from `npx -y decionis account create`, an organization key, an approver who is not the person the call acts for, and `--presence-managed`.
+- Repository: `tests/integration` moved into `test/integration`, the banking PDFs from `output/pdf` to `docs/banking/pdf`, and the Zenodo release metadata from `metadata/` to `docs/metadata/`. `pnpm test:contract` is unchanged.
+- Library: the fixture authorities and the process-local replay store have their own entry point, `@decionis/agent-safe-pipeline/testing`: `FixtureDecisionAuthority`, `FixtureAuthorizationVerifier`, `createFixtureAuthorityPair` and `InMemoryReplayStore`, with their types. The default root still exports them, deprecated, through 1.x. The root resolved under the `production` export condition does not: it exposes the Decionis gate, the grant verifier and the `ReplayStore` contract, so a synthetic authority, or replay state that disappears on restart, cannot reach a production build. Webpack and Vite set that condition in production builds by themselves, so a production bundle that imports a fixture from the root now fails to build, where it used to ship a fixture authority. That is a change to a covered surface, made under the [security clause](./COMPATIBILITY.md#how-something-changes) of the 1.0 promise. If you import any of these names from the root, import them from `/testing` ([fixture imports in 1.x](./COMPATIBILITY.md#fixture-imports-in-1x)); `node --conditions=production` and TypeScript's `customConditions: ["production"]` resolve the production root today.
+- Runtime: `agentsafe dossier <dossier-id> [--out <file>] [--json]` fetches a signed Decision Dossier with the same key, organization and endpoint as `agentsafe test --hosted`, saves its signed payload (mode `0600`, never over an existing file) and prints the `npx -y @decionis/verify@0.16.0 --file … --jwks …` command that checks it with public keys alone, so proving a decision no longer needs a clone of this repository. `agentsafe test --hosted` now fetches its first signed record with the key `DECIONIS_API_KEY_FILE` names; it sent an empty key when the key came only from that file. Nothing to do.
+- Repository: twelve files that nothing outside the repository links to and no tool needs at the root moved out of it, so the README starts higher on the repository page. `CODE_OF_CONDUCT.md`, `SUPPORT.md` and `GOVERNANCE.md` are in `.github/`, where GitHub still finds them; the roadmap, the maintenance and dependency policies, fixture provenance, the publication sign-offs, the coding, security and discovery rules and an archived brief are under `docs/project/`. Links in the repository follow them. A bookmark to one of the old root paths needs updating.
+- Runtime: `agentsafe mcp` without a Decionis key refuses `--mode ENFORCEMENT` with `MCP_AUTHORITY_DEMO_ENFORCING` (exit `2`) before the server starts: the local demo authority's synthetic policy enforces only in front of `--demo`, never in front of a real server. `SHADOW` without a key is unchanged. If you enforced on the demo authority, set a Decionis key (`agentsafe login`) or run in `SHADOW`.
+- Runtime: `agentsafe mcp` starts a server named after `--` without any `DECIONIS_` or `AGENTSAFE_` variable in its environment, so the governed server never holds the authority's key; every other variable, `PATH` included, passes through. A server that read one of those variables must take its own setting under another name.
+- Runtime: `agentsafe mcp --evidence-file <path>` (or `AGENTSAFE_EVIDENCE_FILE`) appends every line for the operator, the evidence chain included, to a file created with mode `0600`, as well as to stderr, so the record outlives a client's rotating log. A relative path, or a file that cannot be opened for append, is refused with `MCP_EVIDENCE_FILE_INVALID`; `MCP_STARTED` names the file. `CliFiles` gains an optional `append`. `agentsafe verify chain` reads a line past a prefix a log writer added (a time or a level) and counts such lines as `prefixed`. Nothing to do.
+- Runtime: `agentsafe <command> --help` (or `-h`, or `agentsafe help <command>`) prints that command's usage and exits `0`; `agentsafe mcp --help` no longer refuses with `MCP_ARGUMENTS_INVALID`. `MCP_PROFILE_INVALID` lists every problem in `errors`, each naming the tool by its name, the field, the problem and an example value; `MCP_PROFILE_UNREADABLE` adds `resolved`, `cwd` and a `detail`. `agentsafe mcp --discover` offers `--read` only for tools the server marks `readOnlyHint` and not `destructiveHint`, and lists every other tool to decide, where it named every tool before. Nothing to do.
+- Runtime: `agentsafe test` and `agentsafe mcp --demo` fit the terminal they print to: its width, or 80 columns when piped. When the table does not fit, each case stacks under its title with one indented line per lane, and summary lines (`Exposure`, `Caller`, `Signed`, `Authority` and the rest) wrap under their label at that width, never past 96, so a README can quote the report as it prints. The demo says "as expected" or "UNEXPECTED" in words beside each call, and each attack after the authority is issued says whether its refusal was the one expected, so neither depends on a ✓ or on colour. The demo no longer calls an escalated call held, since its authority has no approver: it is "stopped for a person's approval (the demo cannot give one)". Amounts show both forms, `amountMinor=50000 (USD 500.00)`. The boundary test's cases are renamed in plain words ("A payment a person must approve", "A payment over the hard limit") and print in the order ALLOW, ESCALATE, BLOCK, and the usage writes `--mode` as `SHADOW|ENFORCEMENT` everywhere (either case is accepted, as before). Case IDs, `--json` output, wire values and exit codes are unchanged. The README's flow diagram has a portrait form, `docs/images/flow/{light,dark}-narrow.svg`, drawn by the same renderer and shown under 600 pixels wide, so its words stay readable on a phone. Nothing to do.
+- MCP Registry entry (`com.decionis/agentsafe`): `--mode` no longer declares a default, since `agentsafe mcp` never had one and refuses a missing mode; `--upstream` is required, because a registry form cannot express a server started after `--`; and `--upstream-credential` is offered. The npm README of `@decionis/agentsafe` is now one page for adopters (it had grown past the 65,536 characters npm shows, which cut it off mid-word), and the `agentsafe serve` reference it carried moved, unchanged, to `docs/reference/executor.md`. `pnpm discovery` now refuses an npm README over 60,000 bytes or with a repository-relative link. Nothing to do; the registry entry and the npm page change with the next release.
+- Runtime: `agentsafe mcp --demo` proves the MCP server in one command, with nothing to install or configure: a built-in synthetic billing MCP server runs in the same process behind the same proxy, guard and evidence chain, governed by the `examples/mcp-tool-gate` profile, and the local demo authority decides whatever key or login the machine holds. Started by an MCP client (`npx -y @decionis/agentsafe mcp --demo`, or `claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe mcp --demo`), it serves MCP on stdio; run in a terminal, it plays an agent against itself and prints what reached the server: the read and the small refund, never the held or the refused one, nor the hidden `delete_customer`. `--mode` defaults to `ENFORCEMENT` with `--demo`; any option that names a server, profile or authority beside it is refused (`MCP_DEMO_EXCLUSIVE`, exit `2`), and `NODE_ENV=production` refuses it. `agentsafe mcp` without `--demo` is unchanged. The usage now opens with what AgentSafe is for: your agents act only within the authority you delegate, and every decision leaves a record an auditor can check. Nothing to do.
+- Runtime: `agentsafe mcp` can now complete a call a person approves. With `--presence-managed` (or `AGENTSAFE_PRESENCE_MANAGED=true`), in `ENFORCEMENT` with a Decionis key, an `ESCALATE` is held in the process, as the gateway holds one, and Decionis runs the approval with the approvers the policy names. When the agent makes the same call again (the same tool, the same canonical arguments, the same session subject), the proxy asks Decionis about the held intent instead of capturing a new one: still waiting, refused, or, on a fresh `ALLOW` with a grant, the held arguments are forwarded once. Any changed argument is a new intent. Holds lapse with the intent or the escalation, at most 1,000 per process, and live only in that process. The gateway's `/mcp` does the same within a session when `presence.managed` is set. Without managed escalation, and always under the demo authority, an escalated call now says plainly that no approval can resume it here: `retry: "never"`, `reason: "ESCALATION_NOT_RESUMABLE"`, where it said `retry: "after-approval"` before. Every `ESCALATE` result now carries `structuredContent.hold` (`resumable`, `reasonCodes`, `expiresAt`, `approvalUrl`); `MCP_CALL` says `"resumed": true` for a resumed call, `MCP_STARTED` names the `escalation` mode, and holds and refused resumes are `ESCALATION_HELD` and `ESCALATION_REFUSED` lines on the `agent-safe.gateway-events/1` chain. An agent that read `retry: "after-approval"` as "wait and try again" needs no change; one that checks for it under the demo authority now reads `"never"`. `conformance/mcp/proxy-v1.json` covers the held, still-waiting, approved and refused exchanges.
+- `spec/xml/v1`: add two refusal cases for a raw `<` in an attribute value and an unterminated comment, both `XML_MALFORMED`.
+- `conformance/delegation/v1/` is refreshed to the bytes docs.decionis.com now publishes: `chain.json` adds the `same_terms_revoked` vector, a delegation on exactly `direct_valid`'s terms, granted again under its own identifier and since revoked, whose grant is refused (`GRANT_REVOKED`) while `direct_valid`'s stays valid; its status list marks the new grant revoked, and `index.json` lists the new digest. Nothing to do.
+
+## Library 1.0.0, runtime 1.0.0 — 2026-12-19
+
+The first stable release. From here every `1.x` release of both packages keeps the
+[1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise): the exports, the
+CLI, `agentsafe.yaml` `version: 1`, the gateway's HTTP surface, the machine-readable output, the
+versioned contracts and the verdict names. Upgrading from library 0.8.0 and runtime 0.11.2 needs
+no change: everything below adds, and nothing was removed or renamed. The `0.x` line is end of
+life ([MAINTENANCE.md](./docs/project/maintenance.md)).
+
+### A release announces itself, here and on github.com/decionis
+
+A feature's pull request can add `announcements/<yyyymmdd>/<slug>.md`: a title, a summary, a link
+and whether Decionis users who opted in should get it by email, reviewed with the code
+(`announcements/README.md`; `pnpm announcements:check` runs in the pre-commit gate). The run that
+creates a release posts every announcement added since the previous release to this
+repository's Announcements discussions, once, and sends it to the organization's hub,
+`decionis/.github`, which shows it under "What's new" on github.com/decionis. A release with none
+gets a short post listing its CHANGELOG headings, never emailed. Nothing to do as an adopter.
+
+### A release publishes the verifiers and finishes its own follow-up
+
+The run that creates a release now does what was done by hand after it. It publishes each
+verifier in another language whose version is not yet on its registry:
+`com.decionis:verifying-provider` to Maven Central, `Decionis.VerifyingProvider` to NuGet and
+`decionis-verifying-provider` to crates.io. It also signs and pushes the Go verifier's module tag,
+`verifiers/envoy/v<version>`, versioned in `verifiers/envoy/VERSION`. It opens the Homebrew and
+govern formula pull requests under the pull request bot's identity, so their checks run, and it
+checks the Zenodo record. Each verifier keeps its own version, so a release publishes one only
+when its version was raised. Nothing to do as an adopter; a maintainer sets the registry
+credentials named in `.github/workflows/verifiers-publish.yml`.
+
+### A proxy overhead benchmark, a flow diagram and a recorded demo
+
+`scripts/benchmark/Overhead.mjs` measures what `agentsafe proxy` adds to a pass-through read and
+to a governed write, against calling the upstream directly: an open loop at a constant rate, each
+latency from the moment its request was due, every sample checked to have taken its path. The
+Proxy overhead benchmark workflow runs it weekly and on demand
+([docs/benchmarks/overhead.md](./docs/benchmarks/overhead.md)). The README gains a light and a
+dark flow diagram, and `examples/legacy` a recording of its run; both are rendered by scripts in
+`scripts/docs`, with no dependency. Nothing to do.
+
+### Runtime: a route can show policy the fields of an XML or SOAP body
+
+A route with `xml:` embeds an XML body for policy as its `agent-safe.xml-projection/1` projection
+(`spec/xml/v1`, 57 vectors in `conformance/xml/v1/projection.json`): keys under namespace prefixes
+the operator names, never the sender's; text kept as text. The intent's context says
+`body_format: "xml"`, or `body_refusal` with a code when the body could not be read. Document type
+declarations, entities other than the five predefined ones and processing instructions are
+refused by name, so no entity ever expands. The forwarded request is still the held bytes. A route
+without `xml:` is unchanged, so no existing intent changes shape or hash; `xml` on a route that
+releases money is refused. See `docs/gateway/xml.md` and ADR 0014. Nothing to do.
+
+### The 1.0 compatibility promise
+
+[COMPATIBILITY.md](./COMPATIBILITY.md#the-10-compatibility-promise) states what every `1.x`
+release of the library and the runtime keeps: the exports, the CLI and its exit codes,
+`agentsafe.yaml` `version: 1`, the environment variables, the gateway's headers, status codes and
+`/_agentsafe/v1/` endpoints, the JSON output and metrics, every versioned contract, and the
+verdict names. A covered surface is deprecated in a minor release and removed only in the next
+major, at least six months later. [MAINTENANCE.md](./docs/project/maintenance.md) gains the `1.x` support
+lines. It is in force from this release.
+
+### Discussions and issues open with a form
+
+Q&A, Ideas and Show and tell each open a short form, a bug report opens one too, and a blank
+issue now points to Discussions for questions and ideas. Nothing to do.
+
+### Verifying Provider Profile 0.6: step 7a checks `dlg_id` when the attestation carries it
+
+Revision -02 of draft-jejelowo-oauth-delegated-grant-chains adds `dlg_id`, a top-level claim
+naming the delegation the grant was issued under, and Decionis now emits it on delegated grants
+(`@decionis/verify` 0.16.0 checks it). Step 7a treats it as a fourth, optional claim: when
+present it MUST be text equal to the first `authorization_details` element's `identifier`, the
+actor's `delegation_id`, else `DELEGATION_INVALID`, and a `dlg_id` without the chain is
+`DELEGATION_INVALID` too. An attestation without it is checked as before. `verifyProviderRequest`
+and the Go, Java, Rust and .NET verifiers implement it from four new `delegation-dlg-id-*`
+vectors. Nothing to do.
+
+### Conformance: the Delegation Spec v1 vectors carry `dlg_id`
+
+`conformance/delegation/v1/` is refreshed to the bytes docs.decionis.com now publishes: the
+delegated grants in `chain.json` and `a2a.json` carry `dlg_id`, `chain.json` adds the
+`dlg_id_mismatch` vector, and `index.json` lists the new digests. Nothing to do.
+
+## Library 0.8.0, runtime 0.11.2 — 2026-12-18
+
+### Conformance: the Delegation Spec v1 vectors are archived with each release
+
+`conformance/delegation/v1/` holds the test vectors of the Decionis Delegation Spec v1
+(docs.decionis.com/delegation-spec), byte for byte as docs.decionis.com publishes them: delegation
+chains, A2A messages, a token status list and the receipts of one delegation. A test holds each
+file to the published `index.json`. The fixture check now accepts the two `decionis.com` URIs the
+vectors use as names, exactly. Each release archives them under its DOI. Nothing to do.
+
+### Verifying Provider Profile 0.5: a provider checks the delegation a vendor's agent acted under
+
+When a vendor's agent acts for a customer under a delegation, the authority's claim attestation
+now carries the chain: the action, RFC 8693 `act` nested once per link, and RFC 9396
+`authorization_details`. Step 7a of the profile (`docs/authority/verifying-provider.md`) checks
+it before the grant is recorded. A chain the authority does not issue is `DELEGATION_INVALID`.
+An action, a resource the provider names, or an environment it states that some link does not
+allow is `DELEGATION_OUT_OF_SCOPE`. A provider configured to refuse delegated grants answers
+`DELEGATION_NOT_ACCEPTED`. `verifyProviderRequest` and the Go, Java, Rust and .NET verifiers
+implement it from the same 24 new `delegation-*` vectors. `ProviderTarget` gains an optional
+`resource` and the options an optional `environment` and `delegation`. An accepted delegated
+grant hands back who acted under which links. The profile identifier is unchanged, and a
+provider that never sees a delegated grant behaves as before. Nothing to do. The Rust crate's
+`verify` now takes a `Target` struct instead of an `Option`; the crate is unpublished.
+
+## Library 0.7.2, runtime 0.11.1 — 2026-12-16
+
+AgentSafe 0.11.1 changes how the MCP Registry describes `agentsafe mcp`, and adds a workflow that publishes the registry entry for an existing release. The runtime behaves as in 0.11.0. The signed distribution uses the library release tag `v0.7.2`.
+
+### Runtime: the MCP Registry entry says what the proxy is for
+
+The registry entry `com.decionis/agentsafe` now describes `agentsafe mcp` as: "Puts another MCP
+server's tools behind authority you delegate; each call leaves a verifiable record." The old
+description listed the wire verdicts. A directory shows this text to people who have not met
+them yet. The verdicts themselves are unchanged. Entries already published keep their text, so
+0.11.0 keeps the old line. Nothing to do.
+
+### Release: the MCP Registry entry can be published for a release that is already out
+
+The MCP Registry entry, `com.decionis/agentsafe`, is published by its own workflow,
+`.github/workflows/mcp-registry.yml`, from a release tag. The release calls it, and a maintainer
+can run it by hand: runtime 0.11.0 shipped before `MCP_PRIVATE_KEY` and
+`MCP_REGISTRY_PUBLISH_ENABLED` were set, and the step it replaces ran only inside the release that
+created the tag. A version the registry already lists is left alone. The MCP server page, ADR
+0013, the README and `llms.txt` now say that `agentsafe mcp` ships in 0.11.0. Nothing to do.
+
+## Library 0.7.1, runtime 0.11.0 — 2026-12-16
+
+AgentSafe 0.11.0 serves MCP tools over stdio and streamable HTTP. A hosted tenant can serve its MCP gateway at `/mcp` and resume a session on any of its replicas. The signed distribution uses the library release tag `v0.7.1`.
+
+### Runtime: listed on the MCP Registry as `com.decionis/agentsafe`
+
+`@decionis/agentsafe` names its MCP Registry entry (`mcpName`), and
+`packages/agentsafe/server.json` describes `agentsafe mcp` to MCP clients: `npx
+@decionis/agentsafe mcp --mode SHADOW --profile <file>`, over stdio. Each release publishes the
+entry once the runtime is on npm. Nothing to do.
+
+### Distribution: the macOS archives are built on Linux
+
+The darwin-arm64 and darwin-x64 archives and formulas no longer wait for a macOS runner. Govern
+cross-compiles, signed by the Go linker as before. The runtime on Apple silicon ships the launcher
+layout Intel already had: the launcher, the bundle and Node's own signed release binary,
+unmodified, in place of one re-signed single executable. `agentsafe` is still the command Homebrew,
+the archive and `install.sh` put on the path, and it runs the same bundle on the same pinned Node.
+Nothing to do.
+
 ### Runtime: `agentsafe mcp`, an MCP server in front of an MCP server you did not write
 
 `agentsafe mcp --mode SHADOW|ENFORCEMENT --profile <file> [--read <tool>]... -- <command>` speaks
@@ -12,8 +344,34 @@ MCP on stdio to the agent and starts the upstream MCP server as its child. The a
 profile's governed tools and the `--read` tools; a governed call is decided before it runs and
 forwarded once on `ALLOW`, and `ESCALATE`, `BLOCK` and refusals come back as `isError` tool results
 with `governTool()`'s `verdict`, `executed`, `retry` and `reason`. Any other tool is neither listed
-nor run. `--discover` prints a profile skeleton. stdio only; streamable HTTP and the hosted form
-are later steps of ADR 0013. Nothing to do unless you adopt it.
+nor run. `--discover` prints a profile skeleton. The hosted form is a later step of ADR 0013.
+Nothing to do unless you adopt it.
+
+### Runtime: MCP over streamable HTTP, behind `agentsafe mcp` and in front at `/mcp`
+
+`agentsafe mcp --upstream <url>` reaches the upstream MCP server over MCP's streamable-HTTP
+transport instead of starting it: https, or plain http on loopback, through the guarded egress,
+with its session and negotiated revision on every request and its answers read as JSON or as
+event streams. `--upstream-credential <header>=<file>` presents a header the agent never holds,
+read from the file at each request. An `mcp` section in the gateway's configuration serves the
+same proxy at `/mcp` on `agentsafe proxy`: admitted by the tenant key, in the gateway's mode,
+decided by its authority, with origin checks, sessions and JSON answers (no event stream in front
+in this step). A request the upstream turns away with a 4xx is a refusal
+(`MCP_UPSTREAM_HTTP_<status>`, not run); a 5xx, a 408 or a lost connection under a governed call
+is unknown, to reconcile. Vectors in `conformance/mcp/streamable-http-v1.json`. Nothing to do
+unless you adopt it.
+
+### Runtime: `/mcp` on a hosted tenant's own hostname, and sessions any replica serves
+
+A hosted tenant's registry entry may carry `mcp`: its MCP server as a `path` on its upstream's
+origin, its tool profile as a mounted file pinned by `profileSha256`, its `read` tools, and in
+shadow a `forwardHeader` passed on from the caller (in enforcement the gateway's
+`upstreamCredential`). `agentsafe host` then serves it at `{id}.{domain}/mcp`. On any gateway,
+`mcp.sessionKeyFile` (`AGENTSAFE_MCP_SESSION_KEY_FILE`) seals session ids so every replica holding
+the file serves every session, across a rolling restart; a hosted gateway requires it.
+`mcp.sessionMaxAgeSeconds`, `mcp.forwardHeader` and `mcp.profileSha256` are new on the `mcp`
+section. A registry with an `mcp` entry is refused whole by a host built before this. Nothing to
+do unless you adopt it.
 
 ## Library 0.7.0, runtime 0.10.0, Govern 2.2.0 — 2026-12-16
 

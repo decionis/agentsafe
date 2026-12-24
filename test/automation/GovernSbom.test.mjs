@@ -211,7 +211,7 @@ describe("govern's SBOM", () => {
           .sort((a, b) => (a.name < b.name ? -1 : 1))
           .map(
             (archive) =>
-              `https://github.com/decionis/agent-safe-pipeline/releases/download/v0.4.0/${archive.name}`,
+              `https://github.com/decionis/agentsafe/releases/download/v0.4.0/${archive.name}`,
           ),
       );
       for (const ref of distributions) {

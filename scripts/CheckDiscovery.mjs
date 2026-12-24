@@ -73,15 +73,21 @@ for (const directory of exampleDirectories) {
   }
 }
 
-// The two hand-written example inventories: the root README's map and the
-// npm README's list (which must link absolutely, because it renders off-repo).
+// The two hand-written example inventories: the examples page the README
+// links, and the npm README's list (which must link absolutely, because it
+// renders off-repo).
 {
-  const rootReadme = await read("README.md");
+  const examplesPage = await read("docs/examples.md");
   const packageReadme = await read("packages/pipeline/README.md");
   const drifted = [];
+  if (!(await read("README.md")).includes("./docs/examples.md")) {
+    drifted.push("README.md does not link docs/examples.md");
+  }
   for (const directory of exampleDirectories) {
-    if (!rootReadme.includes(directory)) drifted.push(`README.md does not name ${directory}`);
-    const absolute = `https://github.com/decionis/agent-safe-pipeline/tree/master/${directory}`;
+    if (!examplesPage.includes(directory)) {
+      drifted.push(`docs/examples.md does not name ${directory}`);
+    }
+    const absolute = `https://github.com/decionis/agentsafe/tree/master/${directory}`;
     if (!packageReadme.includes(absolute)) {
       drifted.push(`packages/pipeline/README.md does not link ${absolute}`);
     }
@@ -93,10 +99,10 @@ for (const directory of exampleDirectories) {
   }
 }
 
-// ONBOARDING.md names examples, packages, and one live property per family;
+// docs/onboarding.md names examples, packages, and one live property per family;
 // each must exist or resolve, or the journey sends an adopter nowhere.
 {
-  const onboarding = await read("ONBOARDING.md");
+  const onboarding = await read("docs/onboarding.md");
   const problems = [];
   for (const match of onboarding.matchAll(
     /`(examples\/[a-z0-9-]+|packages\/[a-z0-9-]+|profiles\/[a-z0-9./-]+)`/g,
@@ -116,11 +122,12 @@ for (const directory of exampleDirectories) {
     if (urls.length !== 1)
       problems.push(`family row must name exactly one live property: ${row.slice(0, 40)}`);
   }
-  if (problems.length > 0) throw new Error(`ONBOARDING.md drifted:\n- ${problems.join("\n- ")}`);
+  if (problems.length > 0)
+    throw new Error(`docs/onboarding.md drifted:\n- ${problems.join("\n- ")}`);
 }
 
-// EVALUATION-PATH.md is a hand-written inventory of files, scripts and
-// packages; discovery.rules.md §3 asks that every such inventory be gated.
+// docs/evaluation.md is a hand-written inventory of files, scripts and
+// packages; docs/project/rules/discovery.md §3 asks that every such inventory be gated.
 {
   const { evaluationPathProblems } = await import("./EvaluationPathChecks.mjs");
   const rootManifest = JSON.parse(await read("package.json"));
@@ -135,18 +142,42 @@ for (const directory of exampleDirectories) {
   }
   const exists = new Set();
   const problems = evaluationPathProblems({
-    document: await read("EVALUATION-PATH.md"),
+    document: await read("docs/evaluation.md"),
     fileExists: (path) => {
       if (exists.has(path)) return true;
-      return existsSync(new URL(path, root));
+      return existsSync(new URL(path, new URL("docs/", root)));
     },
     rootScripts: rootManifest.scripts ?? {},
     workspacePackages,
     declaredDependencies,
   });
   if (problems.length > 0) {
-    throw new Error(`EVALUATION-PATH.md drifted:\n- ${problems.join("\n- ")}`);
+    throw new Error(`docs/evaluation.md drifted:\n- ${problems.join("\n- ")}`);
   }
+}
+
+// The npm-facing READMEs render on npmjs.com, which stores at most 65,536
+// characters of a README and silently cuts the rest, mid-word. Keep each one
+// well under that, and free of repository-relative links, which resolve
+// nowhere off the repository.
+{
+  const NPM_README_LIMIT = 60_000;
+  const problems = [];
+  for (const file of ["packages/pipeline/README.md", "packages/agentsafe/README.md"]) {
+    const text = await read(file);
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes > NPM_README_LIMIT) {
+      problems.push(
+        `${file} is ${bytes} bytes; npm cuts a README at 65,536 characters (keep it under ${NPM_README_LIMIT})`,
+      );
+    }
+    for (const match of text.matchAll(/\]\((\.\.?\/[^)]*)\)/g)) {
+      problems.push(
+        `${file} links ${match[1]}, which does not resolve on npm; use an absolute URL`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new Error(`npm README check failed:\n- ${problems.join("\n- ")}`);
 }
 
 if (process.argv.includes("--check-links")) {
@@ -167,7 +198,7 @@ if (process.argv.includes("--check-links")) {
 
   const probe = async (url) => {
     const localPath = url.match(
-      /^https:\/\/github\.com\/decionis\/agent-safe-pipeline\/blob\/master\/(.+)$/,
+      /^https:\/\/github\.com\/decionis\/agentsafe\/blob\/master\/(.+)$/,
     )?.[1];
     if (localPath) {
       try {

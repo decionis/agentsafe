@@ -14,7 +14,7 @@ tags and are not retroactively changed.
 The accepted signer is deliberately narrow:
 
 - certificate identity:
-  `https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master`
+  `https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master`
 - certificate issuer: `https://token.actions.githubusercontent.com`
 - target: the exact commit selected by the release workflow from `master`
 
@@ -36,7 +36,7 @@ Install gitsign using the instructions for your platform, then run:
 tag=vX.Y.Z
 git fetch origin "refs/tags/$tag:refs/tags/$tag"
 gitsign verify-tag \
-  --certificate-identity "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master" \
+  --certificate-identity "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   "$tag"
 git show --no-patch --format=fuller "$tag"
@@ -48,6 +48,12 @@ the target commit shown by the corresponding GitHub release before using the
 attached tarball or SBOM. A valid cryptographic signature with a different
 identity, issuer, or target does not satisfy this policy.
 
+Tags up to and including `v1.2.0` were signed before the repository moved from
+`decionis/agent-safe-pipeline` to `decionis/agentsafe` on 24 December 2026, so their identity
+names the old repository:
+`https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master`.
+Use that identity for those tags and the one above for every later tag.
+
 ## Govern's module tag
 
 Govern, the workflow gate under `govern/`, is a Go module, and `go install` resolves a
@@ -57,6 +63,14 @@ identity and issuer, on the same commit, and verifies it before it builds anythi
 release that ships the same govern version leaves the existing tag alone. The commands above
 verify it with `tag=govern/vX.Y.Z`. A `go install` of a version whose tag does not verify
 against this policy is a build of someone else's commit.
+
+## The Go verifier's module tag
+
+The Go implementation of the Verifying Provider Profile, `verifiers/envoy`, is a module of its
+own, versioned in `verifiers/envoy/VERSION`. Its tag, `verifiers/envoy/v<version>`, is made the
+same way as govern's: by the release that first ships that version, with the same identity and
+issuer, on the same commit, and left alone by every later release. Verify it with
+`tag=verifiers/envoy/vX.Y.Z`.
 
 ## Maintainer signing and rotation
 

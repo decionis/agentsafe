@@ -15,8 +15,68 @@
       "containsCustomerData": false
     },
     {
+      "path": "conformance/delegation/v1/a2a.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/chain.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/grant-status.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/index.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/receipts/issuer-jwks.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/receipts/meta.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/receipts/party.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/receipts/public.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/delegation/v1/receipts/service-jwks.json",
+      "family": "Delegation Spec vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "conformance/edge/usage-report-v1.json",
       "family": "Edge usage report vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/frameworks/anthropic.json",
+      "family": "Framework coverage vector",
       "source": "synthetic",
       "containsCustomerData": false
     },
@@ -47,6 +107,12 @@
     {
       "path": "conformance/frameworks/vercel.json",
       "family": "Framework coverage vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/mcp/streamable-http-v1.json",
+      "family": "MCP proxy conformance vector",
       "source": "synthetic",
       "containsCustomerData": false
     },
@@ -166,6 +232,174 @@
     },
     {
       "path": "conformance/provider/vectors/created-outside-window.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-action-out-of-scope.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-actor-names-another-link.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-actor-not-an-agent.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-actors-outnumber-links.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-attested-accepts.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-chain-too-long.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-chain-without-action.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-dlg-id-accepts.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-dlg-id-names-the-root.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-dlg-id-not-text.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-dlg-id-without-chain.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-chain-without-actor.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-environment-compared-case-insensitively.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-environment-out-of-scope.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-link-of-another-type.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-link-without-actions.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-null-claim-is-present.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-parent-missing.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-refusal-leaves-the-grant-unspent.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-refused-by-provider.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-refusing-provider-accepts-the-customers-own.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-resource-out-of-scope.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-resource-outside-the-narrowest-link.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-root-names-a-parent.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-root-parent-null.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-sub-delegated-accepts.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-unstated-resource-and-environment-accepts.json",
+      "family": "Verifying provider conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/provider/vectors/delegation-wildcard-does-not-cover-its-namespace.json",
       "family": "Verifying provider conformance vector",
       "source": "synthetic",
       "containsCustomerData": false
@@ -771,6 +1005,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "examples/mcp-tool-gate/src/Billing.ts",
+      "family": "Runnable example",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "examples/mcp-tool-gate/src/Index.ts",
       "family": "Runnable example",
       "source": "synthetic",
@@ -789,6 +1029,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "examples/mcp-tool-gate/src/UpstreamHttp.ts",
+      "family": "Runnable example",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "examples/presence-live-approval/src/Index.ts",
       "family": "Runnable example",
       "source": "synthetic",
@@ -802,6 +1048,12 @@
     },
     {
       "path": "examples/procurement-agent/src/Index.ts",
+      "family": "Runnable example",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "examples/legacy/src/Index.ts",
       "family": "Runnable example",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1059,6 +1311,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/adapters/mcp/McpEscalation.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/adapters/mcp/McpGuard.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -1066,6 +1324,36 @@
     },
     {
       "path": "packages/agentsafe/test/adapters/mcp/McpFakeUpstream.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/mcp/McpHttpClient.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/mcp/McpHttpConformance.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/mcp/McpHttpFront.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/mcp/McpSessionSeal.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/mcp/McpHttpUpstream.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1197,6 +1485,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/Dossier.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/Edge.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -1257,6 +1551,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/McpDemo.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/Records.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -1281,13 +1581,31 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/TerminalLayout.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/TestCommand.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/UnknownCommand.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/VerifyIntent.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/cli/WorkspaceInit.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1570,6 +1888,12 @@
     },
     {
       "path": "packages/agentsafe/test/gateway/GatewayManifest.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/GatewayMcp.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -2649,6 +2973,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/pipeline/test/testing/LocalAuthorityPolicyReasonCodes.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/pipeline/test/testing/LocalClaimAttestation.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -2715,13 +3045,19 @@
       "containsCustomerData": false
     },
     {
-      "path": "tests/integration/contract/Contract.test.mjs",
+      "path": "test/integration/contract/Contract.test.mjs",
       "family": "Integration harness",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "tests/integration/npm-pack/consumer.mjs",
+      "path": "test/integration/npm-pack/consumer.mjs",
+      "family": "Integration harness",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "test/integration/npm-pack/production.mjs",
       "family": "Integration harness",
       "source": "synthetic",
       "containsCustomerData": false
@@ -2788,6 +3124,162 @@
     },
     {
       "path": "packages/pipeline/test/tool/ToolGovernor.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/xml/v1/projection.json",
+      "family": "XML projection conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/xml/XmlProjection.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/XmlRoutes.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-malformed-digest.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-metadata-raw-parameters.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-metadata-token.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-mutable-policy-alias.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-oversized-metadata.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/negative-unknown-field.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-allowed-execution.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-ambiguous.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-blocked.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-observational.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-presence.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "conformance/audit/v1/vectors/positive-reconciliation.json",
+      "family": "Audit conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/pipeline/test/audit/AuditConformance.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/evm/EvmAdapter.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/evm/EvmHandlers.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/adapters/evm/JsonRpcEvmTransport.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/support/EvmChainDouble.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/edge/PolicyBundle.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/edge/OwnPolicy.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/cli/Policy.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/GatewayConfigOwnPolicy.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/OwnPolicyGateway.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/LocalApproval.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false

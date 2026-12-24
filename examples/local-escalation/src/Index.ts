@@ -63,7 +63,7 @@ const verifier = new DecionisGrantVerifier({
 const hosted = await createHostedGate({
   local: { authority: gate, verifier },
   tenantId: SYNTHETIC_TENANT_ID,
-  source: { repo: "decionis/agent-safe-pipeline", example: "local-escalation", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "local-escalation", surface: "github" },
 });
 const TENANT_ID = hosted.tenantId;
 const wires: string[] = [];

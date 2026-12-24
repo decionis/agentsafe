@@ -45,10 +45,10 @@ image:
 
 The full reference is [`values.yaml`](./values.yaml); every value is commented, and
 [`values.schema.json`](./values.schema.json) refuses a value the runtime would refuse. The
-[Kubernetes install page](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/install/kubernetes.md)
-walks through it; [production](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/deployment/production.md),
-[high availability](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/deployment/high-availability.md)
-and [security](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/deployment/security.md)
+[Kubernetes install page](https://github.com/decionis/agentsafe/blob/master/docs/install/kubernetes.md)
+walks through it; [production](https://github.com/decionis/agentsafe/blob/master/docs/deployment/production.md),
+[high availability](https://github.com/decionis/agentsafe/blob/master/docs/deployment/high-availability.md)
+and [security](https://github.com/decionis/agentsafe/blob/master/docs/deployment/security.md)
 say what the chart establishes and what the cluster still owns.
 
 ## What is deployed

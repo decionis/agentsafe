@@ -2,10 +2,10 @@ import {
   ActionRegistry,
   IntentCapture,
   SafeExecutor,
-  createFixtureAuthorityPair,
   createHostedGate,
   printHostedOutcome,
 } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 import { z } from "zod";
 
 const purchaseAmountMinor = 480_000;
@@ -34,7 +34,7 @@ const gate = await createHostedGate({
     { unsafeAllowDevelopmentFixture: true },
   ),
   tenantId: "00000000-0000-4000-8000-000000000004",
-  source: { repo: "decionis/agent-safe-pipeline", example: "procurement-agent", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "procurement-agent", surface: "github" },
 });
 
 const captured = new IntentCapture().capture(

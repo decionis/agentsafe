@@ -2,7 +2,7 @@
 
 Every variable the gateway and its commands read. A variable wins over the file and loses to a
 flag; one that cannot be parsed is a refusal that names it. The trusted executor (`agentsafe
-serve`) reads its own, larger set, listed in the [package README](../../packages/agentsafe/README.md#configuration).
+serve`) reads its own, larger set, listed in the [executor reference](./executor.md#configuration).
 
 ## Gateway
 
@@ -20,6 +20,7 @@ serve`) reads its own, larger set, listed in the [package README](../../packages
 | `AGENTSAFE_UPSTREAM_CREDENTIAL_HEADER` | `gateway.upstreamCredential.header`                | the header the gateway presents the upstream's credential in, dropping the caller's value of it; with the file                                                                                                                                                                                                                                         |
 | `AGENTSAFE_UPSTREAM_CREDENTIAL_FILE`   | `gateway.upstreamCredential.file`                  | the absolute path of the file holding that header's value, opened as `DOWNSTREAM_CREDENTIAL` and watched; with the header                                                                                                                                                                                                                              |
 | `AGENTSAFE_GATEWAY_TOKEN_FILE`         | `gateway.gatewayToken.file`                        | the absolute path of the file holding the token the gateway sends its upstream as `AgentSafe-Gateway-Token`, opened as `AGENTSAFE_GATEWAY_TOKEN` and watched; a caller's value of the header is always dropped                                                                                                                                         |
+| `AGENTSAFE_MCP_SESSION_KEY_FILE`       | `mcp.sessionKeyFile`                               | the absolute path of the file of at least 32 random bytes `/mcp` seals its session ids with, opened as `AGENTSAFE_MCP_SESSION_KEY`; every replica holding it serves every session. `agentsafe host` passes it to every tenant                                                                                                                          |
 | `AGENTSAFE_TENANT_KEY_DIGESTS`         | `gateway.tenantKeyDigests`                         | one or two `sha256:` digests of the tenant key required in `AgentSafe-Tenant-Key`                                                                                                                                                                                                                                                                      |
 | `AGENTSAFE_RATE_LIMIT_RPS`             | `gateway.rateLimit`                                | requests per second the gateway admits after the tenant key; with the burst                                                                                                                                                                                                                                                                            |
 | `AGENTSAFE_RATE_LIMIT_BURST`           | `gateway.rateLimit`                                | the burst above that rate; with the rate                                                                                                                                                                                                                                                                                                               |
@@ -123,6 +124,18 @@ are the executor's `EXECUTOR_EDGE_*` settings under the gateway's prefix; see
 | `AGENTSAFE_EDGE_ENTITLEMENT_FILE`             | —        | `file` only: the signed entitlement; with the key set                                                             |
 | `AGENTSAFE_EDGE_JWKS_FILE`                    | —        | `file` only: the pinned Decionis key set; with the entitlement                                                    |
 
+### Your own policy
+
+With `AGENTSAFE_EDGE_BUNDLE_SOURCE=file`, `AGENTSAFE_EDGE_BUNDLE_FILE`,
+`AGENTSAFE_EDGE_BUNDLE_JWKS_PATH` and no `DECIONIS_API_KEY` (or `_FILE`), the edge authority decides
+on your own signed policy ([page](../quickstart/localpolicy.md)). `--policy-bundle` and
+`--trust-jwks`, or the file's `authority.policyBundle` and `authority.trustJwks`, set the same
+thing and imply `AGENTSAFE_AUTHORITY=edge`; a flag outranks the environment, which outranks the
+file. A stored login is not read, `DECIONIS_TENANT_ID` names the organization the policy was signed
+for (the gateway's local one by default), and `AGENTSAFE_EDGE_SINGLE_REPLICA` defaults to `true`
+with the `memory` store. Nothing is sent to Decionis: `AGENTSAFE_EDGE_ON_UNAVAILABLE=hosted`, the
+usage reporting variables and `AGENTSAFE_EDGE_ENTITLEMENT_FILE` are refused rather than ignored.
+
 ## Presence
 
 | Variable                        | File key                | Meaning                                        |
@@ -135,3 +148,14 @@ are the executor's `EXECUTOR_EDGE_*` settings under the gateway's prefix; see
 
 The gateway holds no Presence credential: managed escalation is orchestrated by Decionis. The
 executor's `DIRECT` shape, with `PRESENCE_API_KEY`, is the executor's.
+
+## The MCP server (`agentsafe mcp`)
+
+| Variable                     | Option               | Meaning                                                                          |
+| ---------------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `AGENTSAFE_MCP_ACTOR`        | `--actor`            | the intent's actor; `mcp-agent` by default                                       |
+| `AGENTSAFE_EVIDENCE_FILE`    | `--evidence-file`    | an absolute path every line for the operator is appended to as well as stderr    |
+| `AGENTSAFE_PRESENCE_MANAGED` | `--presence-managed` | `true` holds a call a person must approve; with a Decionis key and `ENFORCEMENT` |
+
+It also reads the Decionis variables above. A server it starts after `--` gets its environment
+less every `DECIONIS_` and `AGENTSAFE_` variable, so the server never holds the authority's key.

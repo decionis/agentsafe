@@ -3,8 +3,13 @@ import {
   type JsonObject,
   type ShadowPipeline,
 } from "@decionis/agent-safe-pipeline";
-import { JSON_RPC_ERRORS, negotiateProtocolVersion } from "./McpJsonRpc.js";
-import { McpPeerLost, McpRpcError, type McpPeer } from "./McpPeer.js";
+import {
+  JSON_RPC_ERRORS,
+  LATEST_MCP_PROTOCOL_VERSION,
+  MCP_PROTOCOL_VERSIONS,
+  negotiateProtocolVersion,
+} from "./McpJsonRpc.js";
+import { McpPeerLost, McpRpcError, McpUpstreamRefused, type McpClient } from "./McpPeer.js";
 import type { McpGuard, McpRefusalOutcome, McpSession } from "./McpGuard.js";
 
 /** The most pages of an upstream tool list this proxy reads before it stops asking. */
@@ -28,12 +33,22 @@ export interface McpCallEvent {
   readonly dossierId: string | null;
   /** For a call that did not run, whether trying again can change that. */
   readonly retry?: string;
+  /** The call was the same call made again, and resumed the one held for a person. */
+  readonly resumed?: true;
 }
 
 export interface McpProxyOptions {
   readonly mode: McpProxyMode;
   /** The upstream server, already initialized. */
-  readonly upstream: McpPeer;
+  readonly upstream: McpClient;
+  /** How the agent reached the proxy, as the intent records it: `stdio` unless said otherwise. */
+  readonly transport?: "stdio" | "streamable-http";
+  /**
+   * Whether the agent is told when the tool list changes: true unless said
+   * otherwise. False where the proxy has no channel to tell it on, as the
+   * gateway's `/mcp`, which answers in JSON and opens no stream.
+   */
+  readonly listChanged?: boolean;
   /** Governs the tools a profile declares. */
   readonly guard: McpGuard;
   /** The tools forwarded without a decision, by name. */
@@ -48,7 +63,10 @@ export interface McpProxyOptions {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A call's answer to the model when it did not run, in `governTool()`'s fields. */
+/**
+ * A call's answer to the model when it did not run, in `governTool()`'s
+ * fields, and, on an `ESCALATE`, whether it is held (`hold`).
+ */
 export function refusalResult(outcome: McpRefusalOutcome): Record<string, unknown> {
   return {
     content: [{ type: "text", text: refusalSentence(outcome) }],
@@ -59,22 +77,41 @@ export function refusalResult(outcome: McpRefusalOutcome): Record<string, unknow
       reason: outcome.reason,
       intentHash: outcome.intentHash,
       dossierId: outcome.dossierId,
+      ...(outcome.hold === undefined ? {} : { hold: outcome.hold }),
+      ...(outcome.approver === undefined ? {} : { approver: outcome.approver }),
     },
     isError: true,
   };
 }
+
+/** What a held call's sentence says to do once it is approved. */
+const SAME_CALL_AGAIN =
+  "Do not retry until it is approved; then make the same call again, with the same arguments, and it runs once.";
 
 /** One sentence a model can act on: what happened, and whether to try again. */
 export function refusalSentence(outcome: McpRefusalOutcome): string {
   const why = `(${outcome.reason})`;
   switch (outcome.retry) {
     case "after-approval":
-      return `Not run: this action needs a person's approval first ${why}. Do not retry until it is approved.`;
+      if (outcome.hold === undefined) {
+        return `Not run: this action needs a person's approval first ${why}. Do not retry until it is approved.`;
+      }
+      return outcome.resumed === true
+        ? `Still not run: this action is waiting for a person's approval ${why}. ${SAME_CALL_AGAIN}`
+        : `Not run: this action needs a person's approval first ${why}. ${SAME_CALL_AGAIN}`;
     case "reconcile":
-      return `The call was sent and its outcome is unknown ${why}. It may have taken effect: do not call it again; check its result instead.`;
+      return outcome.executed === false
+        ? `Not run by this call: the same call, approved, is being run by another request ${why}. Do not call it again; check its result instead.`
+        : `The call was sent and its outcome is unknown ${why}. It may have taken effect: do not call it again; check its result instead.`;
     case "later":
       return `Not run: the decision could not be made right now ${why}. Nothing happened; it can be tried again later.`;
     case "never":
+      if (outcome.verdict === "ESCALATE" && outcome.approver === "none") {
+        return `Not run: the operator's own policy escalates this action; it is held, and nobody can approve it in this mode yet ${why}. Do not retry it.`;
+      }
+      if (outcome.verdict === "ESCALATE") {
+        return `Not run: this action needs a person's approval, and no approval can resume it through this server ${why}. Do not retry it.`;
+      }
       return outcome.verdict === "BLOCK"
         ? `Not run: policy refused this action ${why}. Do not retry it.`
         : `Not run ${why}. The same call will be refused the same way.`;
@@ -103,16 +140,21 @@ export class McpProxy {
     }
   }
 
-  /** The agent's request, answered; throws `McpRpcError` for a JSON-RPC error. */
+  /**
+   * The agent's request, answered; throws `McpRpcError` for a JSON-RPC error.
+   * `session` is the caller's, when it is known per request (a gateway's
+   * subject session); otherwise the proxy's own.
+   */
   public async handle(
     method: string,
     params: Record<string, unknown> | undefined,
+    session?: McpSession,
   ): Promise<unknown> {
     switch (method) {
       case "initialize":
         return {
           protocolVersion: negotiateProtocolVersion(params?.["protocolVersion"]),
-          capabilities: { tools: { listChanged: true } },
+          capabilities: { tools: { listChanged: this.options.listChanged ?? true } },
           serverInfo: this.options.serverInfo,
         };
       case "ping":
@@ -120,7 +162,7 @@ export class McpProxy {
       case "tools/list":
         return { tools: await this.tools() };
       case "tools/call":
-        return await this.call(params);
+        return await this.call(params, session ?? this.options.session ?? {});
       default:
         throw new McpRpcError(JSON_RPC_ERRORS.METHOD_NOT_FOUND, "Method not found");
     }
@@ -163,7 +205,10 @@ export class McpProxy {
     return listed;
   }
 
-  private async call(params: Record<string, unknown> | undefined): Promise<unknown> {
+  private async call(
+    params: Record<string, unknown> | undefined,
+    session: McpSession,
+  ): Promise<unknown> {
     const name = params?.["name"];
     const args = params?.["arguments"] ?? {};
     if (typeof name !== "string" || name.length === 0 || !isRecord(args)) {
@@ -197,8 +242,11 @@ export class McpProxy {
       this.report({ tool: name, kind, ...outcome });
       return refusalResult(outcome);
     }
-    const invocation = { tool: name, arguments: args, transport: "stdio" };
-    const session = this.options.session ?? {};
+    const invocation = {
+      tool: name,
+      arguments: args,
+      transport: this.options.transport ?? "stdio",
+    };
     if (this.options.mode === "SHADOW") return await this.observe(name, invocation, session);
     const decided = await this.options.guard.decide(invocation, session);
     if (decided.executed === true) {
@@ -210,10 +258,14 @@ export class McpProxy {
         reason: null,
         intentHash: decided.intentHash,
         dossierId: decided.dossierId,
+        ...(decided.resumed === undefined ? {} : { resumed: decided.resumed }),
       });
       return decided.result;
     }
-    this.report({ tool: name, kind, ...decided });
+    // The hold is the model's to read; the operator's line names the verdict and the reason.
+    const { hold: _hold, ...reported } = decided;
+    void _hold;
+    this.report({ tool: name, kind, ...reported });
     return refusalResult(decided);
   }
 
@@ -273,7 +325,8 @@ export class McpProxy {
 
   /**
    * A request to the upstream server. Its JSON-RPC error is relayed as is; a
-   * server that closed or did not answer is `MCP_UPSTREAM_UNAVAILABLE`. Under
+   * server that closed, did not answer or turned the request away is
+   * `MCP_UPSTREAM_UNAVAILABLE`, with the reason. Under
    * a governed call, `McpGuard` reads an error answer as a refusal (the
    * server did not act) and a lost answer as unknown (it may have).
    */
@@ -282,7 +335,7 @@ export class McpProxy {
       return await this.options.upstream.request(method, params);
     } catch (error) {
       if (error instanceof McpRpcError) throw error;
-      if (error instanceof McpPeerLost) {
+      if (error instanceof McpPeerLost || error instanceof McpUpstreamRefused) {
         throw new McpRpcError(JSON_RPC_ERRORS.INTERNAL_ERROR, "MCP_UPSTREAM_UNAVAILABLE", {
           reason: error.message,
         });
@@ -298,11 +351,12 @@ export class McpProxy {
 
 /**
  * The upstream call a governed tool makes once its grant is claimed. An error
- * the upstream server answered with is a refusal: it says the server did not
- * act. A server that closed or did not answer leaves the outcome unknown.
+ * the upstream server answered with, or a request it turned away, is a
+ * refusal: it says the server did not act. A server that closed, did not
+ * answer or failed without saying leaves the outcome unknown.
  */
 export function upstreamInvoke(
-  upstream: McpPeer,
+  upstream: McpClient,
   tool: string,
 ): (args: JsonObject) => Promise<unknown> {
   return async (args) => {
@@ -311,8 +365,33 @@ export function upstreamInvoke(
     } catch (error) {
       if (error instanceof McpRpcError)
         throw new ProviderRefusal(`MCP_UPSTREAM_ERROR_${String(Math.abs(error.code))}`);
+      if (error instanceof McpUpstreamRefused) throw new ProviderRefusal(error.message);
       if (error instanceof McpPeerLost) throw new Error(error.message);
       throw error;
     }
   };
+}
+
+/**
+ * Opens a session with an upstream server: `initialize`, as AgentSafe, with
+ * no capabilities of its own, then `notifications/initialized`. A server
+ * that answers with a revision this proxy does not speak is refused
+ * (`McpUpstreamRefused`, `MCP_UPSTREAM_PROTOCOL`); the name it gives is
+ * returned, when it gives one.
+ */
+export async function initializeUpstream(
+  upstream: McpClient,
+  version: string,
+): Promise<{ readonly serverName: string | null }> {
+  const answer = (await upstream.request("initialize", {
+    protocolVersion: LATEST_MCP_PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: { name: "agentsafe", version },
+  })) as { protocolVersion?: unknown; serverInfo?: { name?: unknown } } | undefined;
+  if (!MCP_PROTOCOL_VERSIONS.some((known) => known === answer?.protocolVersion)) {
+    throw new McpUpstreamRefused("MCP_UPSTREAM_PROTOCOL");
+  }
+  upstream.notify("notifications/initialized");
+  const name = answer?.serverInfo?.name;
+  return { serverName: typeof name === "string" ? name : null };
 }

@@ -18,13 +18,15 @@
  * `agent-safe.actions/1` document. `probe-containment <name=host:port>...` runs in
  * the agent zone and reports whether a system of record answers without the
  * executor; it exits 1 when any target does. Anything else is refused with
- * a stable code and exit status 2.
+ * exit status 2: a stable code on one JSON line where JSON is spoken, and
+ * otherwise a sentence naming the closest command.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { nodeCliProcess } from "./cli/CliProcess.js";
-import { isGatewayCommand, runGatewayCommand } from "./cli/Commands.js";
+import { GATEWAY_COMMANDS, isGatewayCommand, runGatewayCommand } from "./cli/Commands.js";
+import { refuseUnknownCommand } from "./cli/UnknownCommand.js";
 import { runActions } from "./cli/Actions.js";
 import { runMcp } from "./cli/Mcp.js";
 import { runCards } from "./cli/Cards.js";
@@ -32,7 +34,7 @@ import { runProfile } from "./cli/Profile.js";
 import { runRecords } from "./cli/Records.js";
 import { runEdge } from "./cli/Edge.js";
 import { runVerifyAcceptance } from "./cli/VerifyAcceptance.js";
-import { usage } from "./cli/Help.js";
+import { helpFor, usage } from "./cli/Help.js";
 import { runVerifyIntent } from "./cli/VerifyIntent.js";
 import { runTcpBroker } from "./cli/TcpBrokerCli.js";
 import { runConnector, runTunnel } from "./cli/TcpClientCli.js";
@@ -45,6 +47,9 @@ import { verifyEvidenceBundle } from "./verify/VerifyEvidenceBundle.js";
 
 const COMMANDS = [
   "init",
+  "policy",
+  "approve",
+  "deny",
   "proxy",
   "run",
   "intercept",
@@ -97,7 +102,15 @@ async function main(): Promise<void> {
     rest = rest.slice(1);
   }
 
-  if (command === undefined) {
+  // `agentsafe <command> --help` prints that command's lines; connector and tunnel answer their own.
+  const help =
+    command === undefined || command === "connector" || command === "tunnel"
+      ? null
+      : helpFor(packageVersion(), command, rest);
+  if (help !== null) {
+    process.stdout.write(help);
+    process.exit(0);
+  } else if (command === undefined) {
     // No command is a refusal, as it always was, with the usage beside the code.
     process.stderr.write(usage(packageVersion()));
     process.exit(2);
@@ -187,10 +200,14 @@ async function main(): Promise<void> {
     process.stderr.write(usage(packageVersion()));
     process.exit(2);
   } else {
-    process.stderr.write(
-      `${JSON.stringify({ event: "UNKNOWN_COMMAND", command: command ?? null, commands: COMMANDS })}\n`,
+    // A log pipeline gets the stable code; a person gets a sentence and the likely command.
+    refuseUnknownCommand(
+      nodeCliProcess(),
+      process.argv.slice(2),
+      command,
+      COMMANDS,
+      GATEWAY_COMMANDS,
     );
-    process.exit(2);
   }
 }
 

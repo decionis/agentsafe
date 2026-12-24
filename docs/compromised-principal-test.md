@@ -38,19 +38,19 @@ ways at a synthetic target: directly, through the gateway in shadow, and through
 enforcement.
 
 ```bash
-brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline && brew trust decionis/agent-safe && brew install agentsafe
+brew tap decionis/agent-safe https://github.com/decionis/agentsafe && brew trust decionis/agent-safe && brew install agentsafe
 agentsafe test
 ```
 
 Read the `direct` column: the target took every request. Then read the `Caller` line under the
-table: it is the same caller on every row, and it was never the reason anything was refused. The
+table: the same valid credential on every request; identity stopped nothing, the action did. The
 only thing that differed between the row that was forwarded and the rows that were held or
 refused is the action. [What the test is and is not](./architecture/decisions/0002-boundary-test-on-a-synthetic-target.md).
 
 **2. The infrastructure demo.** The test end to end, as a self-checking proof:
 
 ```bash
-git clone https://github.com/decionis/agent-safe-pipeline.git && cd agent-safe-pipeline
+git clone https://github.com/decionis/agentsafe.git && cd agent-safe-pipeline
 pnpm install --frozen-lockfile
 pnpm --filter @decionis/agent-safe-example-infra-scale demo
 ```
@@ -116,9 +116,9 @@ sufficient the moment the proposer is not a person.
   Jejelowo, Festus, "The Execution Verifiability Gap", Decionis Research, 2026,
   <https://decionis.com/research/execution-verifiability-gap>.
 - A run that does not do what this page says is a bug here, not a property of your system:
-  [open an issue](https://github.com/decionis/agent-safe-pipeline/issues) with
+  [open an issue](https://github.com/decionis/agentsafe/issues) with
   `agentsafe test --json`, or use the
-  [security policy](https://github.com/decionis/agent-safe-pipeline/security/policy) if it
+  [security policy](https://github.com/decionis/agentsafe/security/policy) if it
   touches security. A claim on this page that you can show to be wrong is corrected the same way.
 
 This page names no vendor and compares no product. It describes a failure mode and a test for it;

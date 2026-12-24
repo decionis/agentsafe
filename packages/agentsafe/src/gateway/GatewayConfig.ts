@@ -24,6 +24,7 @@ import { EdgeConfigLoader, type EdgeConfig } from "../config/EdgeConfigLoader.js
 import type { SecretName } from "../secrets/SecretStore.js";
 import { HOSTED_DEFAULT_RATE_LIMIT, type RateLimit } from "./RateLimit.js";
 import { PolicyIdSchema, PolicyVersionSchema } from "./PolicySelector.js";
+import { namespaceNamesProblem } from "../xml/XmlProjection.js";
 
 export type GatewayMode = "SHADOW" | "ENFORCEMENT";
 export type FailurePolicy = "FAIL_CLOSED" | "FAIL_OPEN";
@@ -100,6 +101,67 @@ const CREDENTIAL_HEADERS_REFUSED: ReadonlySet<string> = new Set([
 ]);
 const CREDENTIAL_PREFIXES_REFUSED = ["agentsafe-", "x-agent-safe-", "x-forwarded-"] as const;
 
+/**
+ * Whether a header, lower-cased, may carry an upstream credential: a token,
+ * not one the gateway sets or drops itself, not one the authority reads, and
+ * not the one naming the calling principal. The gateway's upstream and an
+ * MCP upstream (`agentsafe mcp --upstream-credential`, the `mcp` section)
+ * share the rule.
+ */
+export function credentialHeaderAllowed(name: string, principalHeader: string | null): boolean {
+  return (
+    HEADER_TOKEN.test(name) &&
+    !CREDENTIAL_HEADERS_REFUSED.has(name) &&
+    !CREDENTIAL_PREFIXES_REFUSED.some((prefix) => name.startsWith(prefix)) &&
+    name !== principalHeader?.toLowerCase()
+  );
+}
+
+/**
+ * An upstream URL as the gateway accepts one, without a trailing slash: an
+ * absolute http(s) URL with no credentials in it, over TLS unless it is on
+ * loopback or `insecure` says the network protects the hop. The gateway's
+ * upstream and an MCP upstream share the rule; `setting` names which.
+ */
+export function checkedUpstreamUrl(raw: string, insecure: boolean, setting: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    throw new GatewayConfigError("CONFIG_INVALID", setting, "an absolute http(s) URL");
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    throw new GatewayConfigError("CONFIG_INVALID", setting, "credentials in a URL are refused");
+  }
+  if (parsed.protocol === "https:") return parsed.href.replace(/\/$/, "");
+  if (parsed.protocol !== "http:") {
+    throw new GatewayConfigError("CONFIG_INVALID", setting, "http or https");
+  }
+  const loopback =
+    parsed.hostname === "localhost" ||
+    parsed.hostname === "127.0.0.1" ||
+    parsed.hostname === "[::1]";
+  if (!loopback && !insecure) {
+    throw new GatewayConfigError(
+      "CONFIG_INVALID",
+      setting,
+      setting === "upstream"
+        ? "plain http off loopback needs gateway.upstreamInsecure: true"
+        : "plain http off loopback is refused; use https",
+    );
+  }
+  return parsed.href.replace(/\/$/, "");
+}
+
+/**
+ * Whether an upstream URL names this machine: `localhost`, an address in
+ * 127.0.0.0/8, or `::1`. The URL is one the configuration already accepted.
+ */
+export function loopbackUpstream(url: string): boolean {
+  const { hostname } = new URL(url);
+  return hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d+){3}$/.test(hostname);
+}
+
 /** The tenant the demo authority evaluates under; a reserved fixture identifier, never an organization. */
 export const LOCAL_TENANT_ID = "00000000-0000-4000-8000-000000000009";
 export const DEFAULT_AUTHORITY_ENDPOINT = "https://api.decionis.com";
@@ -166,6 +228,13 @@ export interface RouteConfig {
    * `FAIL_OPEN` on one.
    */
   readonly failurePolicy?: FailurePolicy;
+  /**
+   * The route reads XML bodies (docs/gateway/xml.md): an XML body is
+   * embedded for policy as its `agent-safe.xml-projection/1` projection, with
+   * these prefixes, the operator's, naming the namespaces policy may see.
+   * Absent, an XML body is bound by digest only, as before.
+   */
+  readonly xml?: { readonly namespaces: Readonly<Record<string, string>> };
 }
 
 /**
@@ -188,6 +257,34 @@ export interface GuardrailConfig {
   readonly webIdentity: { readonly roleArn: string; readonly tokenFile: string } | null;
   readonly timeoutMs: number;
   readonly maxChars: number;
+}
+
+/** The `mcp` section: the upstream MCP server, its profile and reads, and the endpoint's bounds. */
+export interface McpGatewayConfig {
+  /** The upstream server's streamable-HTTP endpoint. */
+  readonly upstream: string;
+  /** The `agent-safe.profile.mcp/1` file of the governed tools: an absolute path. */
+  readonly profile: string;
+  /** The tools forwarded without a decision. */
+  readonly reads: readonly string[];
+  /** The header the gateway, never the agent, presents to the upstream server, and the file holding its value. */
+  readonly credential: { readonly header: string; readonly file: string } | null;
+  /** The browser origins a request may name; a request naming any other is refused. */
+  readonly allowedOrigins: readonly string[];
+  readonly maxSessions: number;
+  readonly sessionIdleMs: number;
+  /**
+   * The file of the key session ids are sealed with, so every process that
+   * holds it serves every session: the replicas of a hosted gateway. Null
+   * keeps sessions in this process.
+   */
+  readonly sessionKeyFile: string | null;
+  /** How long after it was opened a sealed session can be continued. */
+  readonly sessionMaxAgeMs: number;
+  /** In shadow, the caller's header passed on to the MCP server; null passes none. */
+  readonly forwardHeader: string | null;
+  /** The SHA-256 the profile file must have; null checks none. */
+  readonly profileSha256: string | null;
 }
 
 export interface GatewayConfig {
@@ -279,6 +376,18 @@ export interface GatewayConfig {
     readonly provisional: boolean;
     /** The edge module's settings (`AGENTSAFE_EDGE_*`); present exactly when the kind is `EDGE`. */
     readonly edge: EdgeConfig | null;
+    /**
+     * Your own policy, with no Decionis key: the policy kernel decides on a
+     * bundle you signed and trust through your own JWKS, and nothing is sent to
+     * Decionis. An `ESCALATE` has no one to resolve it and is refused.
+     */
+    readonly ownPolicy: boolean;
+    /**
+     * With your own policy, the settings that named its bundle and its JWKS as
+     * you gave them (`--policy-bundle`, `authority.policyBundle` or the
+     * variable), so a refusal names what you set; null otherwise.
+     */
+    readonly ownPolicySettings: OwnPolicySettings | null;
   };
   readonly interception: {
     readonly http: boolean;
@@ -322,6 +431,12 @@ export interface GatewayConfig {
   };
   /** Subject-bound sessions: null when the gateway pins no subject. */
   readonly subject: SubjectConfig | null;
+  /**
+   * `/mcp` on this gateway (ADR 0013): an MCP server to the agent, in front
+   * of one streamable-HTTP MCP server, in the gateway's own mode, its calls
+   * decided by the gateway's own authority. Null serves no `/mcp`.
+   */
+  readonly mcp: McpGatewayConfig | null;
   /**
    * The systems of record the agent zone must not reach except through this
    * gateway, as the operator declares them. Nothing here dials them: they are
@@ -404,6 +519,19 @@ const method = z.preprocess(
   z.enum(CONSEQUENTIAL_METHODS),
 );
 const positiveInt = z.number().int().positive();
+/** The most agent sessions one gateway's `/mcp` holds, and the longest one lives unused. */
+const MAX_MCP_SESSIONS = 10_000;
+const MAX_MCP_SESSION_IDLE_SECONDS = 86_400;
+const DEFAULT_MCP_SESSIONS = 256;
+const DEFAULT_MCP_SESSION_IDLE_SECONDS = 1_800;
+/** The secret an MCP upstream's credential is opened as, from `mcp.upstreamCredential.file`. */
+export const MCP_UPSTREAM_CREDENTIAL_SECRET =
+  "AGENTSAFE_MCP_UPSTREAM_CREDENTIAL" satisfies SecretName;
+/** The secret `/mcp` seals its session ids with, from `mcp.sessionKeyFile`. */
+export const MCP_SESSION_KEY_SECRET = "AGENTSAFE_MCP_SESSION_KEY" satisfies SecretName;
+/** The longest a sealed `/mcp` session can be continued: a week. */
+const MAX_MCP_SESSION_MAX_AGE_SECONDS = 604_800;
+const DEFAULT_MCP_SESSION_MAX_AGE_SECONDS = 86_400;
 const url = z.string().trim().min(1).max(500);
 
 const RouteSchema = z.strictObject({
@@ -414,6 +542,14 @@ const RouteSchema = z.strictObject({
   policyVersion: z.string().trim().pipe(PolicyVersionSchema).optional(),
   exposure: RouteExposureSchema.optional(),
   failurePolicy: lowerEnum(["failclosed", "failopen"]).optional(),
+  xml: z
+    .strictObject({
+      namespaces: z
+        .record(z.string().trim().min(1).max(64), z.string().trim().min(1).max(500))
+        .refine((names) => Object.keys(names).length <= 32, "at most 32 namespaces")
+        .optional(),
+    })
+    .optional(),
 });
 
 const AuthoritySchema = z.strictObject({
@@ -424,6 +560,9 @@ const AuthoritySchema = z.strictObject({
   tenantId: z.string().uuid().optional(),
   timeoutMs: positiveInt.max(15_000).optional(),
   allowInsecureLoopback: z.boolean().optional(),
+  /** Your own signed policy and the JWKS that trusts its key: absolute paths. */
+  policyBundle: z.string().trim().regex(/^\//, "an absolute path").optional(),
+  trustJwks: z.string().trim().regex(/^\//, "an absolute path").optional(),
 });
 
 const PresenceSchema = z.strictObject({
@@ -495,6 +634,30 @@ export const GatewayFileSchema = z.strictObject({
       // false: a refused write's target is not read again; on by default.
       observeRefusals: z.boolean().optional(),
       refusalWindowMs: z.number().int().min(0).max(MAX_REFUSAL_WINDOW_MS).optional(),
+    })
+    .optional(),
+  mcp: z
+    .strictObject({
+      upstream: url,
+      upstreamInsecure: z.boolean().optional(),
+      profile: z.string().trim().min(1).max(500),
+      read: z.array(z.string().trim().min(1).max(128)).max(500).optional(),
+      upstreamCredential: z
+        .strictObject({
+          header: z.string().trim().min(1).max(64),
+          file: z.string().trim().min(1).max(500),
+        })
+        .optional(),
+      allowedOrigins: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+      maxSessions: positiveInt.max(MAX_MCP_SESSIONS).optional(),
+      sessionIdleSeconds: positiveInt.max(MAX_MCP_SESSION_IDLE_SECONDS).optional(),
+      sessionKeyFile: z.string().trim().min(1).max(500).optional(),
+      sessionMaxAgeSeconds: positiveInt.max(MAX_MCP_SESSION_MAX_AGE_SECONDS).optional(),
+      forwardHeader: z.string().trim().min(1).max(64).optional(),
+      profileSha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
     })
     .optional(),
   subject: z
@@ -596,6 +759,12 @@ export const GatewayFileSchema = z.strictObject({
 export type GatewayFile = z.infer<typeof GatewayFileSchema>;
 
 /** What the command line may override; every field is optional and wins over everything else. */
+/** The settings your own policy's bundle and JWKS were named by, for a refusal to name. */
+export interface OwnPolicySettings {
+  readonly bundle: string;
+  readonly jwks: string;
+}
+
 export interface GatewayFlags {
   readonly upstream?: string;
   readonly port?: number;
@@ -603,6 +772,10 @@ export interface GatewayFlags {
   readonly mode?: string;
   readonly failurePolicy?: string;
   readonly authority?: string;
+  /** `--policy-bundle`: your own signed policy, an absolute path (the CLI resolves it). */
+  readonly policyBundle?: string;
+  /** `--trust-jwks`: the JWKS your policy's key is trusted through, an absolute path. */
+  readonly trustJwks?: string;
   readonly verbose?: boolean;
   readonly json?: boolean;
 }
@@ -652,6 +825,7 @@ const ENVIRONMENT = {
   upstreamCredentialHeader: "AGENTSAFE_UPSTREAM_CREDENTIAL_HEADER",
   upstreamCredentialFile: "AGENTSAFE_UPSTREAM_CREDENTIAL_FILE",
   gatewayTokenFile: "AGENTSAFE_GATEWAY_TOKEN_FILE",
+  mcpSessionKeyFile: "AGENTSAFE_MCP_SESSION_KEY_FILE",
   tenantKeyDigests: "AGENTSAFE_TENANT_KEY_DIGESTS",
   rateLimitRps: "AGENTSAFE_RATE_LIMIT_RPS",
   rateLimitBurst: "AGENTSAFE_RATE_LIMIT_BURST",
@@ -747,7 +921,8 @@ export function parseListen(value: string, setting: string): { host: string; por
   return { host: host === "" ? "0.0.0.0" : host, port };
 }
 
-function parseBoolean(value: string | undefined, setting: string): boolean | undefined {
+/** A boolean setting as every variable is read: true, 1 or yes; false, 0 or no; anything else refused. */
+export function parseBoolean(value: string | undefined, setting: string): boolean | undefined {
   if (value === undefined) return undefined;
   const lower = value.trim().toLowerCase();
   if (lower === "true" || lower === "1" || lower === "yes") return true;
@@ -956,20 +1131,67 @@ export class GatewayConfigLoader {
       }
     }
 
-    const keyFromCredentials =
-      credentials !== null &&
-      env[ENVIRONMENT.apiKey] === undefined &&
-      env[`${ENVIRONMENT.apiKey}_FILE`] === undefined;
-    const apiKeyPresent =
-      env[ENVIRONMENT.apiKey] !== undefined ||
-      env[`${ENVIRONMENT.apiKey}_FILE`] !== undefined ||
-      credentials !== null;
+    // Your own policy (`--policy-bundle` and `--trust-jwks`, or the file's
+    // `authority.policyBundle` and `authority.trustJwks`) is the edge
+    // authority on the kernel with a file bundle and your keys as its trust
+    // anchors. A flag outranks the environment; the file fills what the
+    // environment leaves unset.
+    const policyFromFlags = flags.policyBundle !== undefined || flags.trustJwks !== undefined;
+    const policyFromFile =
+      authoritySection?.policyBundle !== undefined || authoritySection?.trustJwks !== undefined;
+    const policyLayer = policyFromFlags
+      ? { bundle: flags.policyBundle, jwks: flags.trustJwks, flag: true }
+      : policyFromFile
+        ? { bundle: authoritySection?.policyBundle, jwks: authoritySection?.trustJwks, flag: false }
+        : null;
+    if (
+      policyLayer !== null &&
+      (policyLayer.bundle === undefined || policyLayer.jwks === undefined)
+    ) {
+      throw new GatewayConfigError(
+        "CONFIG_MISSING",
+        policyLayer.bundle === undefined
+          ? policyLayer.flag
+            ? "--policy-bundle"
+            : "authority.policyBundle"
+          : policyLayer.flag
+            ? "--trust-jwks"
+            : "authority.trustJwks",
+        "your own policy needs its signed bundle and the JWKS that trusts its key",
+      );
+    }
+    const edgeEnv: Record<string, string | undefined> = { ...env };
+    if (policyLayer !== null) {
+      const set = (name: string, value: string): void => {
+        if (policyLayer.flag || edgeEnv[name] === undefined) edgeEnv[name] = value;
+      };
+      set("AGENTSAFE_EDGE_BUNDLE_SOURCE", "file");
+      set("AGENTSAFE_EDGE_BUNDLE_FILE", policyLayer.bundle as string);
+      set("AGENTSAFE_EDGE_BUNDLE_JWKS_PATH", policyLayer.jwks as string);
+      if (edgeEnv["AGENTSAFE_EDGE_ENGINE"] === undefined)
+        edgeEnv["AGENTSAFE_EDGE_ENGINE"] = "kernel";
+      if (
+        (edgeEnv["AGENTSAFE_EDGE_REPLAY_STORE"] ?? "memory") === "memory" &&
+        edgeEnv["AGENTSAFE_EDGE_SINGLE_REPLICA"] === undefined
+      ) {
+        edgeEnv["AGENTSAFE_EDGE_SINGLE_REPLICA"] = "true";
+      }
+    }
+    const keyInEnvironment =
+      env[ENVIRONMENT.apiKey] !== undefined || env[`${ENVIRONMENT.apiKey}_FILE`] !== undefined;
+    const keyFromCredentials = credentials !== null && !keyInEnvironment;
+    const apiKeyPresent = keyInEnvironment || credentials !== null;
     const endpointGiven =
       authoritySection?.endpoint !== undefined && authoritySection.endpoint !== "local";
     const kind = resolve<AuthorityKind>(
       "authority.kind",
       [
-        { source: "flag", raw: parseAuthority(flags.authority, "--authority") },
+        {
+          source: "flag",
+          raw:
+            parseAuthority(flags.authority, "--authority") ??
+            (policyFromFlags ? "EDGE" : undefined),
+        },
         {
           source: "environment",
           raw: parseAuthority(env[ENVIRONMENT.authority], ENVIRONMENT.authority),
@@ -978,6 +1200,7 @@ export class GatewayConfigLoader {
           source: "file",
           raw:
             parseAuthority(authoritySection?.kind, "authority.kind") ??
+            (policyFromFile ? "EDGE" : undefined) ??
             (authoritySection?.endpoint === "local" ? "LOCAL" : undefined),
         },
         {
@@ -987,6 +1210,35 @@ export class GatewayConfigLoader {
       ],
       "LOCAL",
     );
+    if (policyLayer !== null && kind !== "EDGE") {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        policyLayer.flag ? "--policy-bundle" : "authority.policyBundle",
+        "your own policy is decided by the edge authority: authority.kind edge, or no kind",
+      );
+    }
+    // Your own policy with no key of the environment's: a stored login does
+    // not turn it into a Decionis deployment, and nothing goes to Decionis.
+    const ownPolicy =
+      kind === "EDGE" &&
+      !keyInEnvironment &&
+      edgeEnv["AGENTSAFE_EDGE_BUNDLE_SOURCE"] === "file" &&
+      edgeEnv["AGENTSAFE_EDGE_BUNDLE_JWKS_PATH"] !== undefined;
+    const login = ownPolicy ? null : credentials;
+    // What named each file: a flag, the file's key when the environment left
+    // the variable unset, or the variable itself.
+    const named = (flag: string, key: string, variable: string): string =>
+      policyLayer?.flag === true
+        ? flag
+        : policyLayer !== null && env[variable] === undefined
+          ? key
+          : variable;
+    const ownPolicySettings: OwnPolicySettings | null = ownPolicy
+      ? {
+          bundle: named("--policy-bundle", "authority.policyBundle", "AGENTSAFE_EDGE_BUNDLE_FILE"),
+          jwks: named("--trust-jwks", "authority.trustJwks", "AGENTSAFE_EDGE_BUNDLE_JWKS_PATH"),
+        }
+      : null;
     if (kind === "LOCAL" && production) {
       throw new GatewayConfigError(
         "CONFIG_INVALID",
@@ -1013,7 +1265,8 @@ export class GatewayConfigLoader {
     // A workspace an example provisioned without an account holds a key the
     // authority accepts in shadow only; starting it in enforcement would fail
     // every action closed, so the refusal is at start, by name.
-    const provisional = kind !== "LOCAL" && keyFromCredentials && credentials.provisional === true;
+    const provisional =
+      kind !== "LOCAL" && keyFromCredentials && login !== null && login.provisional === true;
     if (provisional && mode === "ENFORCEMENT") {
       throw new GatewayConfigError(
         "CONFIG_INVALID",
@@ -1041,7 +1294,7 @@ export class GatewayConfigLoader {
       [
         { source: "environment", raw: env[ENVIRONMENT.endpoint] },
         { source: "file", raw: endpointGiven ? authoritySection?.endpoint : undefined },
-        { source: "credentials", raw: credentials?.endpoint ?? undefined },
+        { source: "credentials", raw: login?.endpoint ?? undefined },
       ],
       DEFAULT_AUTHORITY_ENDPOINT,
     );
@@ -1067,7 +1320,7 @@ export class GatewayConfigLoader {
       );
     }
     const endpoint =
-      kind === "LOCAL"
+      kind === "LOCAL" || ownPolicy
         ? "local"
         : GatewayConfigLoader.authorityUrl(
             endpointRaw,
@@ -1079,33 +1332,33 @@ export class GatewayConfigLoader {
       [
         { source: "environment", raw: env[ENVIRONMENT.tenantId]?.trim() },
         { source: "file", raw: authoritySection?.tenantId },
-        { source: "credentials", raw: credentials?.tenantId ?? undefined },
+        { source: "credentials", raw: login?.tenantId ?? undefined },
       ],
       null,
     );
     // The edge authority hands escalations, and what it cannot decide, to
     // Decionis, and fetches its bundles there: it needs the same key and organization.
-    if (kind !== "LOCAL" && !apiKeyPresent) {
+    if (kind !== "LOCAL" && !ownPolicy && !apiKeyPresent) {
       throw new GatewayConfigError(
         "CONFIG_MISSING",
         ENVIRONMENT.apiKey,
         "a Decionis key, or run agentsafe login",
       );
     }
-    if (kind !== "LOCAL" && tenantRaw === null) {
+    if (kind !== "LOCAL" && !ownPolicy && tenantRaw === null) {
       throw new GatewayConfigError(
         "CONFIG_MISSING",
         ENVIRONMENT.tenantId,
         "the key's organization id",
       );
     }
-    if (kind !== "LOCAL" && !z.string().uuid().safeParse(tenantRaw).success) {
+    if (kind !== "LOCAL" && tenantRaw !== null && !z.string().uuid().safeParse(tenantRaw).success) {
       throw new GatewayConfigError("CONFIG_INVALID", ENVIRONMENT.tenantId, "a UUID");
     }
     const tenantId = kind === "LOCAL" ? LOCAL_TENANT_ID : (tenantRaw ?? LOCAL_TENANT_ID);
-    const edge = EdgeConfigLoader.load({
+    const loadedEdge = EdgeConfigLoader.load({
       prefix: "AGENTSAFE_EDGE",
-      env,
+      env: edgeEnv,
       enabled: kind === "EDGE",
       selector: "authority.kind",
       selected: kind.toLowerCase(),
@@ -1122,6 +1375,7 @@ export class GatewayConfigLoader {
         throw new GatewayConfigError("CONFIG_INVALID", setting, detail);
       },
     });
+    const edge = ownPolicy ? GatewayConfigLoader.ownPolicyEdge(loadedEdge, edgeEnv) : loadedEdge;
     // Every intent this gateway captures names the key's organization, and the
     // module refuses a decision about another organization's intent: a bundle
     // issued to anyone else would hand every decision to Decionis, or block it.
@@ -1158,6 +1412,24 @@ export class GatewayConfigLoader {
           "a route that releases money (exposure) always fails closed",
         );
       }
+      const namespaces = route.xml?.namespaces ?? {};
+      const namespaceProblem = namespaceNamesProblem(namespaces);
+      if (route.xml !== undefined && namespaceProblem !== null) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          `interception.routes[${index}].xml.namespaces`,
+          namespaceProblem,
+        );
+      }
+      // The exposure reader takes amounts from JSON bodies only; a route that
+      // releases money and is written in XML would be refused on every call.
+      if (route.xml !== undefined && route.exposure !== undefined) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          `interception.routes[${index}].xml`,
+          "a route that releases money (exposure) reads JSON bodies only",
+        );
+      }
       return {
         path: route.path,
         action: route.action,
@@ -1166,6 +1438,7 @@ export class GatewayConfigLoader {
         ...(route.policyVersion === undefined ? {} : { policyVersion: route.policyVersion }),
         ...(route.exposure === undefined ? {} : { exposure: exposureDeclaration(route.exposure) }),
         ...(routeFailure === undefined ? {} : { failurePolicy: routeFailure }),
+        ...(route.xml === undefined ? {} : { xml: { namespaces } }),
       };
     });
     sources["interception.routes"] = file?.interception?.routes === undefined ? "default" : "file";
@@ -1263,6 +1536,31 @@ export class GatewayConfigLoader {
     }
 
     const subject = GatewayConfigLoader.subject(file, allowInsecureLoopback, sources);
+    const mcp = GatewayConfigLoader.mcp(file, env, sources, principalHeader, mode);
+    // A hosted gateway runs as replicas behind a balancer that keeps no
+    // affinity, so a session must be one any replica can continue.
+    if (mcp !== null && hosted && mcp.sessionKeyFile === null) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.sessionKeyFile",
+        `a hosted gateway's /mcp needs a session key every replica shares (${ENVIRONMENT.mcpSessionKeyFile})`,
+      );
+    }
+    // A public-only gateway reaches its MCP server under the same rule as its upstream.
+    if (mcp !== null && upstreamPublicOnly) {
+      const host = new URL(mcp.upstream).hostname;
+      if (
+        !mcp.upstream.startsWith("https:") ||
+        EgressPolicy.isLoopbackHost(host) ||
+        EgressPolicy.hostAddressRefused(host, true)
+      ) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          "mcp.upstream",
+          "a public-only gateway's MCP server must be https at a public host",
+        );
+      }
+    }
     const containment = GatewayConfigLoader.containmentTargets(
       resolve<readonly string[] | null>(
         "containment.targets",
@@ -1428,13 +1726,24 @@ export class GatewayConfigLoader {
       ) ?? (hosted ? HOSTED_DEFAULT_RATE_LIMIT : null);
 
     const escalation = GatewayConfigLoader.escalation(file, env, mode, kind, resolve);
+    if (ownPolicy) {
+      GatewayConfigLoader.refuseOwnPolicyNeeds({
+        exposureRoutes: routes.flatMap((route, index) =>
+          route.exposure === undefined ? [] : [index],
+        ),
+        acceptance: acceptance !== null,
+        escalation,
+      });
+    }
     const holds = GatewayConfigLoader.holds(file, mode, escalation);
     const required: SecretName[] = [];
-    if (kind !== "LOCAL") required.push("DECIONIS_API_KEY");
+    if (kind !== "LOCAL" && !ownPolicy) required.push("DECIONIS_API_KEY");
     if (edge?.replay.store === "postgres") required.push("AGENTSAFE_EDGE_REPLAY_DATABASE_URL");
     if (edge?.usage.signing === true) required.push("AGENTSAFE_EDGE_USAGE_SIGNING_KEY");
     if (edge?.records.mode === "federate") required.push("AGENTSAFE_EDGE_RECORDS_SIGNING_KEY");
     if (credential !== null) required.push("DOWNSTREAM_CREDENTIAL");
+    if (mcp?.credential) required.push(MCP_UPSTREAM_CREDENTIAL_SECRET);
+    if (mcp?.sessionKeyFile) required.push(MCP_SESSION_KEY_SECRET);
     if (gatewayToken !== null) required.push(GATEWAY_TOKEN_SECRET);
     if (acceptance !== null) required.push(ACCEPTANCE_KEY_SECRET, ACCEPTANCE_TOKEN_SECRET);
     if (escalation.mode === "DIRECT") required.push("PRESENCE_API_KEY");
@@ -1537,6 +1846,8 @@ export class GatewayConfigLoader {
         allowInsecureLoopback,
         provisional,
         edge,
+        ownPolicy,
+        ownPolicySettings,
       },
       boundary: {
         id: resolve<string | null>(
@@ -1615,6 +1926,7 @@ export class GatewayConfigLoader {
         ),
       },
       subject,
+      mcp,
       containment: { targets: containment },
       acceptance,
       actor: {
@@ -1730,6 +2042,131 @@ export class GatewayConfigLoader {
       claim: section.claim ?? "sub",
       sessionTtlSeconds: section.sessionTtlSeconds ?? DEFAULT_SESSION_TTL_SECONDS,
     };
+  }
+
+  /**
+   * The `mcp` section, when there is one. Its upstream follows the gateway
+   * upstream's URL rule, and its credential header the same rule as the
+   * gateway's; the profile and the credential are files, named absolutely.
+   */
+  private static mcp(
+    file: GatewayFile | null,
+    env: Readonly<Record<string, string | undefined>>,
+    sources: Record<string, ConfigSource>,
+    principalHeader: string | null,
+    mode: GatewayMode,
+  ): McpGatewayConfig | null {
+    const section = file?.mcp;
+    sources["mcp"] = section === undefined ? "default" : "file";
+    if (section === undefined) return null;
+    const upstream = checkedUpstreamUrl(
+      section.upstream,
+      section.upstreamInsecure ?? false,
+      "mcp.upstream",
+    );
+    if (!isAbsolute(section.profile)) {
+      throw new GatewayConfigError("CONFIG_INVALID", "mcp.profile", "an absolute path");
+    }
+    let credential: McpGatewayConfig["credential"] = null;
+    if (section.upstreamCredential !== undefined) {
+      const header = section.upstreamCredential.header.toLowerCase();
+      if (!credentialHeaderAllowed(header, principalHeader)) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          "mcp.upstreamCredential.header",
+          "a header the gateway neither sets nor sends to the authority, such as authorization or x-api-key",
+        );
+      }
+      if (!isAbsolute(section.upstreamCredential.file)) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          "mcp.upstreamCredential.file",
+          "an absolute path",
+        );
+      }
+      credential = { header, file: section.upstreamCredential.file };
+    }
+    const forwardHeader = GatewayConfigLoader.mcpForwardHeader(
+      section.forwardHeader,
+      principalHeader,
+      mode,
+      credential,
+    );
+    // The environment names the key for a host's every tenant; a file names its own.
+    const sessionKeyFile =
+      env[ENVIRONMENT.mcpSessionKeyFile]?.trim() || section.sessionKeyFile || null;
+    if (sessionKeyFile !== null && !isAbsolute(sessionKeyFile)) {
+      throw new GatewayConfigError("CONFIG_INVALID", "mcp.sessionKeyFile", "an absolute path");
+    }
+    const allowedOrigins = (section.allowedOrigins ?? []).map((origin) => {
+      let parsed: URL | null = null;
+      try {
+        parsed = new URL(origin);
+      } catch {
+        parsed = null;
+      }
+      if (parsed === null || parsed.origin === "null" || parsed.origin !== origin) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          "mcp.allowedOrigins",
+          "origins as a browser sends them: scheme, host and port, no path",
+        );
+      }
+      return origin;
+    });
+    return {
+      upstream,
+      profile: section.profile,
+      reads: [...new Set(section.read ?? [])],
+      credential,
+      allowedOrigins,
+      maxSessions: section.maxSessions ?? DEFAULT_MCP_SESSIONS,
+      sessionIdleMs: (section.sessionIdleSeconds ?? DEFAULT_MCP_SESSION_IDLE_SECONDS) * 1_000,
+      sessionKeyFile,
+      sessionMaxAgeMs:
+        (section.sessionMaxAgeSeconds ?? DEFAULT_MCP_SESSION_MAX_AGE_SECONDS) * 1_000,
+      forwardHeader,
+      profileSha256: section.profileSha256 ?? null,
+    };
+  }
+
+  /**
+   * The caller's header `/mcp` passes on to the MCP server, when one is
+   * named: in shadow only, since in enforcement the gateway holds the
+   * server's credential and the agent never does; never beside the
+   * gateway's own credential, and never a header the gateway sets or sends
+   * to the authority.
+   */
+  private static mcpForwardHeader(
+    named: string | undefined,
+    principalHeader: string | null,
+    mode: GatewayMode,
+    credential: McpGatewayConfig["credential"],
+  ): string | null {
+    if (named === undefined) return null;
+    const header = named.toLowerCase();
+    if (mode !== "SHADOW") {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.forwardHeader",
+        "shadow only: in enforcement the gateway holds the MCP server's credential (mcp.upstreamCredential)",
+      );
+    }
+    if (credential !== null) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.forwardHeader",
+        "the caller's credential or the gateway's, not both",
+      );
+    }
+    if (!credentialHeaderAllowed(header, principalHeader)) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.forwardHeader",
+        "a header the gateway neither sets nor sends to the authority, such as authorization or x-api-key",
+      );
+    }
+    return header;
   }
 
   /**
@@ -1875,12 +2312,7 @@ export class GatewayConfigLoader {
       );
     }
     const name = header.toLowerCase();
-    if (
-      !HEADER_TOKEN.test(name) ||
-      CREDENTIAL_HEADERS_REFUSED.has(name) ||
-      CREDENTIAL_PREFIXES_REFUSED.some((prefix) => name.startsWith(prefix)) ||
-      name === principalHeader?.toLowerCase()
-    ) {
+    if (!credentialHeaderAllowed(name, principalHeader)) {
       throw new GatewayConfigError(
         "CONFIG_INVALID",
         "upstream.credential.header",
@@ -2081,35 +2513,7 @@ export class GatewayConfigLoader {
   }
 
   private static upstreamUrl(raw: string, insecure: boolean): string {
-    let parsed: URL;
-    try {
-      parsed = new URL(raw.trim());
-    } catch {
-      throw new GatewayConfigError("CONFIG_INVALID", "upstream", "an absolute http(s) URL");
-    }
-    if (parsed.username !== "" || parsed.password !== "") {
-      throw new GatewayConfigError(
-        "CONFIG_INVALID",
-        "upstream",
-        "credentials in a URL are refused",
-      );
-    }
-    if (parsed.protocol === "https:") return parsed.href.replace(/\/$/, "");
-    if (parsed.protocol !== "http:") {
-      throw new GatewayConfigError("CONFIG_INVALID", "upstream", "http or https");
-    }
-    const loopback =
-      parsed.hostname === "localhost" ||
-      parsed.hostname === "127.0.0.1" ||
-      parsed.hostname === "[::1]";
-    if (!loopback && !insecure) {
-      throw new GatewayConfigError(
-        "CONFIG_INVALID",
-        "upstream",
-        "plain http off loopback needs gateway.upstreamInsecure: true",
-      );
-    }
-    return parsed.href.replace(/\/$/, "");
+    return checkedUpstreamUrl(raw, insecure, "upstream");
   }
 
   private static authorityUrl(
@@ -2249,6 +2653,73 @@ export class GatewayConfigLoader {
   }
 
   /**
+   * The edge settings of your own policy: nothing in them may reach for
+   * Decionis. With no key there is no hosted authority to fall back to, so a
+   * bundle that cannot be used refuses (`block`); usage reports and the
+   * entitlement belong to a Decionis licence, which a policy you signed
+   * yourself does not involve, so naming them is refused rather than ignored.
+   */
+  private static ownPolicyEdge(
+    edge: EdgeConfig | null,
+    env: Readonly<Record<string, string | undefined>>,
+  ): EdgeConfig | null {
+    if (edge === null) return null;
+    const refuse = (setting: string, detail: string): never => {
+      throw new GatewayConfigError("CONFIG_INVALID", setting, detail);
+    };
+    if (env["AGENTSAFE_EDGE_ON_UNAVAILABLE"] === "hosted") {
+      refuse("AGENTSAFE_EDGE_ON_UNAVAILABLE", "your own policy has no hosted authority: block");
+    }
+    if (edge.usage.signing || edge.usage.reportDir !== null) {
+      refuse(
+        edge.usage.signing ? "AGENTSAFE_EDGE_USAGE_SIGNING_KEY" : "AGENTSAFE_EDGE_USAGE_REPORT_DIR",
+        "usage reports are for a Decionis licence; your own policy reports nothing",
+      );
+    }
+    if (edge.entitlement.file !== null) {
+      refuse(
+        "AGENTSAFE_EDGE_ENTITLEMENT_FILE",
+        "an entitlement is for a Decionis licence; your own policy reads none",
+      );
+    }
+    return { ...edge, onUnavailable: "block" };
+  }
+
+  /**
+   * What a deployment of your own policy cannot do, because each asks
+   * Decionis: a route that releases money (the exposure ledger), an
+   * acceptance run (the shadow observer) and Presence escalation.
+   */
+  private static refuseOwnPolicyNeeds(parts: {
+    readonly exposureRoutes: readonly number[];
+    readonly acceptance: boolean;
+    readonly escalation: EscalationConfig;
+  }): void {
+    const first = parts.exposureRoutes[0];
+    if (first !== undefined) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        `interception.routes[${String(first)}].exposure`,
+        "a route that releases money asks the Decionis ledger; your own policy has no key",
+      );
+    }
+    if (parts.acceptance) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "acceptance",
+        "an acceptance run is observed by Decionis; your own policy has no key",
+      );
+    }
+    if (parts.escalation.mode !== "NONE") {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "presence",
+        "Presence escalation is resolved by Decionis; your own policy has no key",
+      );
+    }
+  }
+
+  /**
    * How an `ESCALATE` is resolved, in the executor's own shape. Managed is
    * the gateway's default when Presence is configured at all: Decionis
    * orchestrates the ceremony and this process holds no Presence credential.
@@ -2372,6 +2843,7 @@ export function renderConfigFile(options: {
   readonly upstream: string;
   readonly listen: string;
   readonly mode: GatewayMode;
+  readonly workspace?: { readonly endpoint: string; readonly tenantId: string };
   readonly routes: readonly RouteConfig[];
 }): string {
   const routes =
@@ -2405,12 +2877,20 @@ export function renderConfigFile(options: {
     "",
     "gateway:",
     `  listen: "${options.listen}"`,
-    `  upstream: "${options.upstream}"`,
+    `  upstream: ${JSON.stringify(options.upstream)}`,
     "",
     "authority:",
-    "  # Without DECIONIS_API_KEY the local demo authority answers, with a",
-    "  # synthetic policy on loopback; it is refused in production.",
-    "  # endpoint: https://api.decionis.com",
+    ...(options.workspace
+      ? [
+          "  kind: decionis",
+          `  endpoint: ${JSON.stringify(options.workspace.endpoint)}`,
+          `  tenantId: ${JSON.stringify(options.workspace.tenantId)}`,
+        ]
+      : [
+          "  # Without DECIONIS_API_KEY the local demo authority answers, with a",
+          "  # synthetic policy on loopback; it is refused in production.",
+          "  # endpoint: https://api.decionis.com",
+        ]),
     `  mode: ${options.mode.toLowerCase()}`,
     "  failurePolicy: failClosed",
     "",

@@ -20,7 +20,6 @@ import { z } from "zod";
 import {
   ActionRegistry,
   AuditRecorder,
-  createFixtureAuthorityPair,
   createHostedGate,
   IntentCapture,
   PresenceApprovalCoordinator,
@@ -34,6 +33,7 @@ import {
   type PresenceApprovalClient,
   type PresenceGateResult,
 } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 
 const SYNTHETIC_TENANT_ID = "00000000-0000-4000-8000-000000000006";
 const CEREMONY = "FIDO2 / WebAuthn with active liveness";
@@ -172,7 +172,7 @@ const pair = createFixtureAuthorityPair(
 const gate = await createHostedGate({
   local: pair,
   tenantId: SYNTHETIC_TENANT_ID,
-  source: { repo: "decionis/agent-safe-pipeline", example: "crm-outreach-demo", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "crm-outreach-demo", surface: "github" },
 });
 const TENANT_ID = gate.tenantId;
 

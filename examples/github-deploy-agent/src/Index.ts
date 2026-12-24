@@ -3,12 +3,12 @@ import {
   ActionRegistry,
   IntentCapture,
   SafeExecutor,
-  createFixtureAuthorityPair,
   createHostedGate,
   printHostedOutcome,
   type AgentProposal,
   type DecisionGate,
 } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 import { z } from "zod";
 
 const capture = new IntentCapture();
@@ -25,7 +25,7 @@ const gate = await createHostedGate({
   tenantId: "00000000-0000-4000-8000-000000000003",
   // Client identification on hosted calls only: which example a key was first used from.
   source: {
-    repo: "decionis/agent-safe-pipeline",
+    repo: "decionis/agentsafe",
     example: "github-deploy-agent",
     surface: "github",
   },

@@ -2,10 +2,10 @@ import {
   ActionRegistry,
   IntentCapture,
   SafeExecutor,
-  createFixtureAuthorityPair,
   createHostedGate,
   printHostedOutcome,
 } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 import { z } from "zod";
 
 // With nothing set this is the fixture pair, exactly as before. With
@@ -15,7 +15,7 @@ const gate = await createHostedGate({
   local: createFixtureAuthorityPair(() => "BLOCK", { unsafeAllowDevelopmentFixture: true }),
   tenantId: "00000000-0000-4000-8000-000000000001",
   // Client identification on hosted calls only: which example, from which surface.
-  source: { repo: "decionis/agent-safe-pipeline", example: "basic-agent", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "basic-agent", surface: "github" },
 });
 const captured = new IntentCapture().capture(
   {

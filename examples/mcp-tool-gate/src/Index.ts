@@ -1,8 +1,5 @@
-import {
-  createFixtureAuthorityPair,
-  createHostedGate,
-  type JsonObject,
-} from "@decionis/agent-safe-pipeline";
+import { createHostedGate, type JsonObject } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 import { McpGuard } from "@decionis/agentsafe";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -15,7 +12,7 @@ const gate = await createHostedGate({
   local: createFixtureAuthorityPair(() => "BLOCK", { unsafeAllowDevelopmentFixture: true }),
   tenantId: "00000000-0000-4000-8000-000000000004",
   // Client identification on hosted calls only: which example a key was first used from.
-  source: { repo: "decionis/agent-safe-pipeline", example: "mcp-tool-gate", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "mcp-tool-gate", surface: "github" },
 });
 
 const customerId = z.string().min(1).max(120);

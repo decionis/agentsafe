@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a suspected vulnerability. Use the [private GitHub vulnerability-reporting form](https://github.com/decionis/agent-safe-pipeline/security/advisories/new) or email the Decionis security contact at [security@decionis.com](mailto:security@decionis.com). Include the affected version, reproduction, impact, and any proposed remediation. Do not include real customer data or credentials; ask for a secure transfer method if sensitive evidence is essential.
+Do not open a public issue for a suspected vulnerability. Use the [private GitHub vulnerability-reporting form](https://github.com/decionis/agentsafe/security/advisories/new) or email the Decionis security contact at [security@decionis.com](mailto:security@decionis.com). Include the affected version, reproduction, impact, and any proposed remediation. Do not include real customer data or credentials; ask for a secure transfer method if sensitive evidence is essential.
 
 The accountable data and security owner for reports and the response targets below is [security@decionis.com](mailto:security@decionis.com).
 
@@ -31,9 +31,9 @@ Active exploitation, credential exposure, or material user risk may require fast
 
 ## Supported versions
 
-Before the first stable release, only the latest tagged `0.x` version receives security fixes.
+The latest `1.x` minor release receives security fixes. The `0.x` line has reached end of life.
 Consumers should pin exact versions and review release notes. Prerelease and end-of-life behavior is
-defined in the [maintenance and version-support policy](./MAINTENANCE.md).
+defined in the [maintenance and version-support policy](./docs/project/maintenance.md).
 
 ## Integration requirements
 

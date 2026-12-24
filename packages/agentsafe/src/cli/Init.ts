@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   ACTION_NAME,
@@ -8,10 +8,17 @@ import {
   type GatewayMode,
   type RouteConfig,
 } from "../gateway/GatewayConfig.js";
-import { optionPort, optionValue, parseArguments, ArgumentError } from "./Arguments.js";
+import {
+  optionPort,
+  optionValue,
+  parseArguments,
+  ArgumentError,
+  type ParsedArguments,
+} from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
 import { DEFAULT_CONFIG_FILE } from "./ConfigFile.js";
 import { invocationCommand } from "./Invocation.js";
+import { readWorkspaceMode, type WorkspaceMode } from "./WorkspaceMode.js";
 
 export const INIT_ARGUMENTS = {
   valued: ["upstream", "port", "mode", "config"],
@@ -24,6 +31,19 @@ const MAX_ROUTES = 200;
 const DEFAULT_UPSTREAM = "http://localhost:3000";
 /** What a `package.json` script says about the port the app listens on, when it says. */
 const PORT_HINT = /(?:\bPORT=|--port[ =]|\s-p )(\d{2,5})\b/;
+
+/**
+ * The mode `init` writes. Shadow unless enforcement is asked for by name:
+ * the upstream `init` finds is often the real service, and the demo
+ * policy, or a policy not yet tested in shadow, must not refuse its
+ * traffic. Any other value is refused rather than read as either.
+ */
+export function initMode(value: string | undefined): GatewayMode {
+  const mode = value?.trim().toUpperCase();
+  if (mode === undefined) return "SHADOW";
+  if (mode === "SHADOW" || mode === "ENFORCEMENT") return mode;
+  throw new ArgumentError("VALUE_INVALID", "--mode");
+}
 
 /** What `init` learned about the directory, and wrote. */
 export interface InitReport {
@@ -129,14 +149,76 @@ export function runInit(io: CliProcess, argv: readonly string[]): InitReport | n
   let parsed;
   try {
     parsed = parseArguments(argv, INIT_ARGUMENTS);
+    initMode(optionValue(parsed, "mode"));
   } catch (error) {
     io.stderr(`${error instanceof ArgumentError ? error.message : "ARGUMENTS_INVALID"}\n`);
     io.exit(2);
     return null;
   }
   const target = optionValue(parsed, "config") ?? join(io.cwd, DEFAULT_CONFIG_FILE);
+  return writeInit(io, parsed, target);
+}
+
+/** The opt-in runs only when creating a new config. Keep the synchronous runInit API intact. */
+export async function runInitCommand(
+  io: CliProcess,
+  argv: readonly string[],
+): Promise<InitReport | null> {
+  if (!argv.includes("--workspace-default")) return runInit(io, argv);
+  let parsed;
+  try {
+    parsed = parseArguments(argv, {
+      valued: INIT_ARGUMENTS.valued,
+      flags: [...INIT_ARGUMENTS.flags, "workspace-default"],
+    });
+    if (!parsed.options.has("workspace-default")) return runInit(io, argv);
+    if (parsed.options.has("force") || parsed.options.has("mode"))
+      throw new ArgumentError(
+        "VALUE_INVALID",
+        "--workspace-default cannot be combined with --force or --mode",
+      );
+    optionPort(parsed, "port");
+  } catch (error) {
+    io.stderr(`${error instanceof ArgumentError ? error.message : "ARGUMENTS_INVALID"}\n`);
+    io.exit(2);
+    return null;
+  }
+  const target = optionValue(parsed, "config") ?? join(io.cwd, "agentsafe.workspace.yaml");
+  if (
+    !target.trim() ||
+    basename(target).toLowerCase() === DEFAULT_CONFIG_FILE ||
+    io.files.exists(target) ||
+    !io.files.create
+  ) {
+    io.stderr("Choose a fresh, explicitly loaded config file for --workspace-default.\n");
+    io.exit(1);
+    return null;
+  }
+  let workspace: WorkspaceMode;
+  try {
+    workspace = await readWorkspaceMode(io);
+  } catch {
+    io.stderr(
+      "Could not read the workspace default. Check the runtime key, authority endpoint and tenant.\n",
+    );
+    io.exit(1);
+    return null;
+  }
+  return writeInit(io, parsed, target, workspace);
+}
+
+function writeInit(
+  io: CliProcess,
+  parsed: ParsedArguments,
+  target: string,
+  workspace?: WorkspaceMode,
+): InitReport | null {
   if (io.files.exists(target) && parsed.options.get("force") !== true) {
-    io.stderr(`${target} exists; pass --force to replace it.\n`);
+    io.stderr(
+      workspace
+        ? "Choose a fresh config file for --workspace-default.\n"
+        : `${target} exists; pass --force to replace it.\n`,
+    );
     io.exit(1);
     return null;
   }
@@ -148,8 +230,7 @@ export function runInit(io: CliProcess, argv: readonly string[]): InitReport | n
     source = hinted === null ? "default" : "package.json";
   }
   const port = optionPort(parsed, "port") ?? 8080;
-  const modeFlag = optionValue(parsed, "mode")?.trim().toUpperCase();
-  const mode: GatewayMode = modeFlag === "SHADOW" ? "SHADOW" : "ENFORCEMENT";
+  const mode: GatewayMode = workspace?.mode ?? initMode(optionValue(parsed, "mode"));
   let routes: readonly RouteConfig[] = [];
   let openapi: string | null = null;
   for (const name of OPENAPI_FILES) {
@@ -159,7 +240,25 @@ export function runInit(io: CliProcess, argv: readonly string[]): InitReport | n
     openapi = name;
     break;
   }
-  io.files.write(target, renderConfigFile({ upstream, listen: `127.0.0.1:${port}`, mode, routes }));
+  const text = renderConfigFile({
+    upstream,
+    listen: `127.0.0.1:${port}`,
+    mode,
+    routes,
+    ...(workspace ? { workspace } : {}),
+  });
+  if (workspace) {
+    try {
+      if (!io.files.create) throw new Error("EXCLUSIVE_CREATE_UNAVAILABLE");
+      io.files.create(target, text);
+    } catch {
+      io.stderr("Could not create a fresh workspace config at the selected path.\n");
+      io.exit(1);
+      return null;
+    }
+  } else {
+    io.files.write(target, text);
+  }
   const report: InitReport = { path: target, upstream, routes, source, openapi };
   io.stdout(
     [
@@ -167,11 +266,18 @@ export function runInit(io: CliProcess, argv: readonly string[]): InitReport | n
       "",
       `Upstream     ${upstream}${source === "package.json" ? " (from package.json)" : source === "default" ? " (default; edit gateway.upstream)" : ""}`,
       `Routes       ${routes.length === 0 ? "none named; every POST, PUT, PATCH and DELETE is governed" : `${routes.length} from ${openapi ?? "the document"}`}`,
-      `Mode         ${mode}`,
+      `Mode         ${mode === "SHADOW" ? "SHADOW: every request reaches the upstream; what would have been decided is recorded" : mode}`,
       "",
       "Next:",
       `  ${invocationCommand(io.env)} proxy --config ${target}`,
       `  curl -X POST http://127.0.0.1:${port}/payments -H 'content-type: application/json' -d '{"amount": 500}'`,
+      ...(mode === "SHADOW" && !workspace
+        ? [
+            "",
+            "Enforce once the shadow record shows the decisions you expect: set authority.mode to",
+            `enforcement in ${basename(target)}, or write it with --mode enforcement.`,
+          ]
+        : []),
       "",
     ].join("\n"),
   );

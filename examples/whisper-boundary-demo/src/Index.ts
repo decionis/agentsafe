@@ -29,7 +29,6 @@ import { z } from "zod";
 import {
   ActionRegistry,
   AuditRecorder,
-  createFixtureAuthorityPair,
   createHostedGate,
   IntentCapture,
   printHostedOutcome,
@@ -40,6 +39,7 @@ import {
   type DecisionVerdict,
   type JsonObject,
 } from "@decionis/agent-safe-pipeline";
+import { createFixtureAuthorityPair } from "@decionis/agent-safe-pipeline/testing";
 
 const SYNTHETIC_TENANT_ID = "00000000-0000-4000-8000-000000000005";
 const SESSION = "synthetic-session-7f2a";
@@ -220,7 +220,7 @@ const gate = await createHostedGate({
   local: pair,
   tenantId: SYNTHETIC_TENANT_ID,
   source: {
-    repo: "decionis/agent-safe-pipeline",
+    repo: "decionis/agentsafe",
     example: "whisper-boundary-demo",
     surface: "github",
   },

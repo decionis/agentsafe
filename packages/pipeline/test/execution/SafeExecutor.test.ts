@@ -2,7 +2,7 @@ import { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
 import { AuditRecorder, type AuditEventV1 } from "../../src/audit/AuditRecorder.js";
 import type { DecisionGate } from "../../src/decision/DecisionAuthority.js";
-import { createFixtureAuthorityPair } from "../../src/decision/FixtureDecisionAuthority.js";
+import { createFixtureAuthorityPair } from "../../src/testing/Index.js";
 import {
   ActionRegistry,
   PreDispatchRefusal,
@@ -23,6 +23,10 @@ import type {
   EnforcementBoundarySignal,
   WorkloadSignal,
 } from "../../src/intent/ExecutionSignals.js";
+import {
+  parseRecoveryReference,
+  serializeRecoveryReference,
+} from "../../src/execution/RecoveryReference.js";
 import { IntentCapture } from "../../src/intent/IntentCapture.js";
 
 function boundary(id: string): EnforcementBoundarySignal {
@@ -926,6 +930,51 @@ describe("SafeExecutor", () => {
     },
   );
 
+  it("propagates cancellation to the provider and preserves a longer configured lookup deadline", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    let finish: (() => void) | undefined;
+    const registry = new ActionRegistry({ reconciliationTimeoutMs: 9_000 })
+      .register("refund_order", {
+        parametersSchema: z.object({ amount: z.number(), currency: z.string() }),
+        execute: async ({ dispatch }) =>
+          await dispatch.run(async () => {
+            throw new Error("response lost");
+          }),
+        reconcile: async ({ signal }) => {
+          signals.push(signal);
+          return await new Promise<{ status: "COMPLETED"; result: string }>((resolve) => {
+            finish = () => resolve({ status: "COMPLETED", result: "original" });
+          });
+        },
+      })
+      .seal();
+    const pair = createFixtureAuthorityPair(() => "ALLOW", { unsafeAllowDevelopmentFixture: true });
+    const intent = captured(),
+      executor = new SafeExecutor(registry, pair.verifier);
+    const attempt = await executor.run(intent, await pair.authority.evaluate(intent));
+    if (attempt.outcome !== "UNKNOWN_AFTER_DISPATCH") throw new Error("TEST_EXPECTED_UNKNOWN");
+
+    vi.useFakeTimers();
+    try {
+      const caller = new AbortController();
+      const first = executor.reconcile(intent, attempt.recovery, caller.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signals[0]?.aborted).toBe(false);
+      caller.abort();
+      expect(await first).toMatchObject({ outcome: "UNKNOWN_AFTER_DISPATCH" });
+      expect(signals[0]?.aborted).toBe(true);
+
+      const second = executor.reconcile(intent, attempt.recovery);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(signals).toHaveLength(2);
+      expect(signals[1]?.aborted).toBe(false);
+      finish?.();
+      expect(await second).toMatchObject({ outcome: "COMPLETED", result: "original" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reconciles concurrent recovery attempts once and returns the provider's original result", async () => {
     let release: (() => void) | undefined;
     const reconcile = vi.fn(
@@ -1089,6 +1138,46 @@ describe("SafeExecutor", () => {
     if (attempt.outcome !== "UNKNOWN_AFTER_DISPATCH") throw new Error("TEST_EXPECTED_UNKNOWN");
     return { intent, attempt };
   }
+
+  it("restores a persisted reference on a new executor and performs only a read", async () => {
+    const first = lostAnswer();
+    const { intent, attempt } = await unknownAttempt(first);
+    const stored = serializeRecoveryReference(attempt.recovery, intent);
+    const restored = parseRecoveryReference(stored, intent);
+    expect(Object.isFrozen(restored)).toBe(true);
+    expect(serializeRecoveryReference(restored, intent)).toBe(stored);
+    const restarted = lostAnswer({ authorizationsOf: async () => [attempt.authorization] });
+    await expect(restarted.executor.reconcile(intent, restored)).resolves.toMatchObject({
+      outcome: "COMPLETED",
+      recovered: true,
+    });
+    expect(restarted.reconcile).toHaveBeenCalledTimes(1);
+    expect(first.reconcile).not.toHaveBeenCalled();
+    for (const [key, value] of Object.entries({
+      executionToken: "synthetic",
+      credentials: {},
+      parameters: {},
+      result: {},
+      version: "other",
+      decisionId: " ",
+      dossierId: "x".repeat(201),
+      grantId: "bad\nidentifier",
+      intentHash: "sha256:abc",
+      expiresAt: "2025-02-30T00:00:00Z",
+      idempotencyKey: "unrelated",
+    })) {
+      const changed = { ...restored, [key]: value };
+      expect(() => parseRecoveryReference(JSON.stringify(changed), intent)).toThrow();
+      await expect(restarted.executor.reconcile(intent, changed)).resolves.toMatchObject({
+        outcome: "BLOCKED",
+      });
+    }
+    expect(restarted.reconcile).toHaveBeenCalledTimes(1);
+    expect(() => parseRecoveryReference("{", intent)).toThrow("RECOVERY_REFERENCE_INVALID");
+    expect(() => parseRecoveryReference(" ".repeat(16_385), intent)).toThrow(
+      "RECOVERY_REFERENCE_INVALID",
+    );
+  });
 
   function bindingOf(recovery: ExecutionRecoveryReference): VerifiedAuthorization {
     return {

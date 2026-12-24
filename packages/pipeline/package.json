@@ -1,6 +1,6 @@
 {
   "name": "@decionis/agent-safe-pipeline",
-  "version": "0.7.0",
+  "version": "1.2.0",
   "description": "Execution Authority for AI agents: agents propose, Decionis independently decides ALLOW / ESCALATE / BLOCK, Presence verifies human approval on escalation, and a SafeExecutor runs only on a single-use intent-bound grant. Every decision leaves a Decision Dossier.",
   "keywords": [
     "execution-authority",
@@ -38,13 +38,13 @@
   "author": "Decionis, Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git",
+    "url": "git+https://github.com/decionis/agentsafe.git",
     "directory": "packages/pipeline"
   },
   "bugs": {
-    "url": "https://github.com/decionis/agent-safe-pipeline/issues"
+    "url": "https://github.com/decionis/agentsafe/issues"
   },
-  "homepage": "https://github.com/decionis/agent-safe-pipeline/tree/master/packages/pipeline#readme",
+  "homepage": "https://github.com/decionis/agentsafe/tree/master/packages/pipeline#readme",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -53,12 +53,16 @@
     "LICENSE",
     "NOTICE"
   ],
-  "main": "./dist/Index.js",
-  "types": "./dist/Index.d.ts",
+  "main": "./dist/LegacyRoot.js",
+  "types": "./dist/LegacyRoot.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/Index.d.ts",
-      "import": "./dist/Index.js"
+      "production": {
+        "types": "./dist/Index.d.ts",
+        "import": "./dist/Index.js"
+      },
+      "types": "./dist/LegacyRoot.d.ts",
+      "import": "./dist/LegacyRoot.js"
     },
     "./testing": {
       "types": "./dist/testing/Index.d.ts",
@@ -98,8 +102,9 @@
     "@stryker-mutator/core": "10.0.0",
     "@stryker-mutator/vitest-runner": "10.0.0",
     "@vitest/coverage-v8": "^4.1.12",
+    "ajv": "8.20.0",
     "fast-check": "4.10.2",
-    "vite": "6.4.4",
+    "vite": "6.4.6",
     "vitest": "^4.1.12"
   },
   "publishConfig": {

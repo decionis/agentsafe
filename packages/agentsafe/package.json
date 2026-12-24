@@ -1,36 +1,41 @@
 {
   "name": "@decionis/agentsafe",
-  "version": "0.10.0",
-  "description": "The AgentSafe gateway and trusted executor: every action your AI agents and workflows take is authorized by Decionis before it commits, then runs once on a single-use grant, waits for a person, or is refused, with chained evidence of each.",
+  "version": "1.2.0",
+  "description": "Open-source runtime for Decionis Control: an HTTP gateway and MCP proxy in front of your AI agents' writes. Policy decides, people approve exceptions, every decision is recorded.",
   "keywords": [
-    "execution-authority",
     "ai-agents",
     "agentic-ai",
     "agent-security",
-    "trusted-executor",
     "authorization",
-    "policy-enforcement",
+    "delegated-authority",
     "human-in-the-loop",
-    "single-use-grant",
-    "intent-binding",
-    "least-privilege",
-    "fail-closed",
-    "shadow-mode",
+    "approval-workflow",
     "audit-trail",
-    "typescript",
-    "decionis"
+    "least-privilege",
+    "policy-enforcement",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "api-gateway",
+    "proxy",
+    "decionis",
+    "agentsafe",
+    "mcp-proxy",
+    "tool-calling",
+    "agent-governance",
+    "shadow-mode"
   ],
   "license": "Apache-2.0",
   "author": "Decionis, Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git",
+    "url": "git+https://github.com/decionis/agentsafe.git",
     "directory": "packages/agentsafe"
   },
   "bugs": {
-    "url": "https://github.com/decionis/agent-safe-pipeline/issues"
+    "url": "https://github.com/decionis/agentsafe/issues"
   },
-  "homepage": "https://github.com/decionis/agent-safe-pipeline/tree/master/packages/agentsafe#readme",
+  "homepage": "https://github.com/decionis/agentsafe/tree/master/packages/agentsafe#readme",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -47,6 +52,7 @@
       "import": "./dist/Index.js"
     }
   },
+  "mcpName": "com.decionis/agentsafe",
   "bin": {
     "agentsafe": "./dist/Cli.js"
   },
@@ -74,7 +80,7 @@
     "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^4.1.12",
-    "vite": "6.4.4",
+    "vite": "6.4.6",
     "vitest": "^4.1.12"
   },
   "publishConfig": {
