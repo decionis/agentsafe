@@ -23,6 +23,8 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   with no `--preset`, now naming the others. An unknown name is refused, listing the presets
   (`POLICY_PRESET_UNKNOWN`, exit `2`). Every verdict on the
   [presets page](./docs/quickstart/presets.md) is tested on the published kernel.
+  The `coding` SQL rules also read an HTTP request body's `sql` or `query`, so the preset decides
+  a SQL-over-HTTP API behind `agentsafe proxy` the same way as an MCP database tool.
 
 ## Library 1.3.0, runtime 1.3.0 — 2026-12-24
 
