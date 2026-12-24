@@ -17,6 +17,7 @@ jobs:
       contents: read
       id-token: write
       security-events: write
+    # OpenSSF checks the whole job before accepting its result. Every step must use an approved action.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
@@ -32,8 +33,6 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
-      - name: Show the score for this revision
-        run: jq -r '"OpenSSF Scorecard **\(.score)/10** · \(.date)"' results.json >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Scorecard artifact
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
