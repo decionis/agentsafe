@@ -1,11 +1,11 @@
 #!/bin/sh
 # Installs the AgentSafe runtime from the project's GitHub release assets.
 #
-#   curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/packaging/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/packaging/install.sh | sh
 #
 # What it does, and all it does: detects the OS and architecture, downloads
 # one release archive and the release's SHA256SUMS from
-# github.com/decionis/agent-safe-pipeline, refuses to continue unless the
+# github.com/decionis/agentsafe, refuses to continue unless the
 # archive's SHA-256 is the one the release lists, places the archive's
 # directory under <prefix>/lib/agentsafe/<version>, links
 # <prefix>/bin/agentsafe to the executable in it, and prints the version it
@@ -30,7 +30,7 @@
 #   AGENTSAFE_RELEASE_CA      a CA bundle a mirror's certificate chains to; the system store otherwise
 set -eu
 
-REPO="decionis/agent-safe-pipeline"
+REPO="decionis/agentsafe"
 BASE="${AGENTSAFE_RELEASE_BASE:-https://github.com/$REPO/releases/download}"
 API="https://api.github.com/repos/$REPO/releases?per_page=30"
 

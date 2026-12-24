@@ -10,10 +10,10 @@ $zip = Join-Path $output $name
 $tag = "decionis-cli-v$Version"
 $assets = @()
 if (!$Fixture) {
-  $assets = @(gh api --paginate 'repos/decionis/agent-safe-pipeline/releases?per_page=100' --jq ".[] | select(.tag_name == `"$tag`") | .assets[].name")
+  $assets = @(gh api --paginate 'repos/decionis/agentsafe/releases?per_page=100' --jq ".[] | select(.tag_name == `"$tag`") | .assets[].name")
 }
 if ($assets -contains $name) {
-  gh release download $tag --repo decionis/agent-safe-pipeline --pattern $name --dir $output
+  gh release download $tag --repo decionis/agentsafe --pattern $name --dir $output
 } else {
   $archive = Join-Path $recipe 'decionis.tgz'
   if ($Fixture) {

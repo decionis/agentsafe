@@ -342,7 +342,7 @@ export function selectDiff(files, budget = diffBudgetChars) {
 }
 
 const reviewerRole =
-  "You review pull requests for the AgentSafe repository (decionis/agent-safe-pipeline) for its maintainers. A maintainer reads your review before deciding; you never approve or block anything.";
+  "You review pull requests for the AgentSafe repository (decionis/agentsafe) for its maintainers. A maintainer reads your review before deciding; you never approve or block anything.";
 
 const requiredScope =
   "only what must change before it can merge: behaviour that is wrong, a repository rule the change breaks, a security or trust-boundary problem, a test that does not test what it claims, or documentation that states something the code or specification does not support. One short bullet each, with the file and line, what is wrong and what to do. Leave the section out if nothing is required.";

@@ -92,4 +92,4 @@ All verification paths reject on failure:
 
 ---
 
-_This document satisfies acceptance criteria for [#51](https://github.com/decionis/agent-safe-pipeline/issues/51)._
+_This document satisfies acceptance criteria for [#51](https://github.com/decionis/agentsafe/issues/51)._

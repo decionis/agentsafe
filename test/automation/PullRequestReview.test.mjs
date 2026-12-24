@@ -290,14 +290,14 @@ describe("the issues a pull request closes", () => {
     };
     const linked = await readLinkedIssues({
       api,
-      repository: "decionis/agent-safe-pipeline",
+      repository: "decionis/agentsafe",
       number: 7,
     });
     assert.deepEqual(calls, [
       {
         method: "POST",
         path: "/graphql",
-        variables: { owner: "decionis", name: "agent-safe-pipeline", number: 7 },
+        variables: { owner: "decionis", name: "agentsafe", number: 7 },
       },
     ]);
     assert.deepEqual(linked, [
@@ -314,7 +314,7 @@ describe("the issues a pull request closes", () => {
     await assert.rejects(
       readLinkedIssues({
         api: { request: async () => ({ errors: [{ message: "no" }] }) },
-        repository: "decionis/agent-safe-pipeline",
+        repository: "decionis/agentsafe",
         number: 7,
       }),
       /LINKED_ISSUES_QUERY_FAILED/,
@@ -642,7 +642,7 @@ describe("the reviewer", () => {
   const make = (api, reviewer) =>
     new PullRequestReviewer({
       api,
-      repository: "decionis/agent-safe-pipeline",
+      repository: "decionis/agentsafe",
       botLogin: BOT,
       reviewer,
       rules: "rules",
@@ -755,7 +755,7 @@ describe("the reviewer and the issues a pull request closes", () => {
   const make = (api, issuesApi) =>
     new PullRequestReviewer({
       api,
-      repository: "decionis/agent-safe-pipeline",
+      repository: "decionis/agentsafe",
       botLogin: BOT,
       reviewer: undefined,
       rules: "rules",

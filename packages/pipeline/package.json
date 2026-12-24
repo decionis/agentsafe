@@ -38,13 +38,13 @@
   "author": "Decionis, Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git",
+    "url": "git+https://github.com/decionis/agentsafe.git",
     "directory": "packages/pipeline"
   },
   "bugs": {
-    "url": "https://github.com/decionis/agent-safe-pipeline/issues"
+    "url": "https://github.com/decionis/agentsafe/issues"
   },
-  "homepage": "https://github.com/decionis/agent-safe-pipeline/tree/master/packages/pipeline#readme",
+  "homepage": "https://github.com/decionis/agentsafe/tree/master/packages/pipeline#readme",
   "type": "module",
   "sideEffects": false,
   "files": [

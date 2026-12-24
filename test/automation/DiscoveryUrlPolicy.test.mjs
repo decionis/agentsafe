@@ -16,7 +16,7 @@ function response(status, location) {
 describe("DiscoveryUrlPolicy", () => {
   it("accepts only the reviewed HTTPS origins", () => {
     assert.equal(
-      assertAllowedDiscoveryUrl("https://github.com/decionis/agent-safe-pipeline").hostname,
+      assertAllowedDiscoveryUrl("https://github.com/decionis/agentsafe").hostname,
       "github.com",
     );
     assert.equal(
@@ -40,9 +40,9 @@ describe("DiscoveryUrlPolicy", () => {
 
   it("rejects unsafe schemes, credentials, ports, and hosts", () => {
     const unsafeUrls = [
-      "http://github.com/decionis/agent-safe-pipeline",
-      "https://user:password@github.com/decionis/agent-safe-pipeline",
-      "https://github.com:444/decionis/agent-safe-pipeline",
+      "http://github.com/decionis/agentsafe",
+      "https://user:password@github.com/decionis/agentsafe",
+      "https://github.com:444/decionis/agentsafe",
       "https://github.com.example/",
       "https://www.decionis.com/research",
       "https://api.decionis.com/",
@@ -69,12 +69,12 @@ describe("DiscoveryUrlPolicy", () => {
     };
 
     await assert.rejects(
-      probeAllowedDiscoveryUrl("https://github.com/decionis/agent-safe-pipeline", "HEAD", {
+      probeAllowedDiscoveryUrl("https://github.com/decionis/agentsafe", "HEAD", {
         fetchImpl,
       }),
       /DISCOVERY_URL_MUST_USE_HTTPS/,
     );
-    assert.deepEqual(requested, ["https://github.com/decionis/agent-safe-pipeline"]);
+    assert.deepEqual(requested, ["https://github.com/decionis/agentsafe"]);
   });
 
   it("follows a bounded same-origin redirect", async () => {

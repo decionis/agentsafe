@@ -36,7 +36,7 @@ anyone can verify offline. It needs Node.js 22.14 or later, and everything runs 
    server. Do not guess: if the user has no server in mind, stop after the demo and tell them so.
 
 3. **Follow the guide's section on the user's own server**, in
-   <https://github.com/decionis/agent-safe-pipeline/blob/master/docs/authority/mcp-server.md>. It
+   <https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md>. It
    lists the server's tools into a profile, has the user sort them, and gives the client entry.
    While you follow it:
    - Work in a directory the user chooses, for example
@@ -58,4 +58,4 @@ anyone can verify offline. It needs Node.js 22.14 or later, and everything runs 
    naming the reason and exits with code 2: show that line to the user.
 
 Full documentation:
-[Govern an MCP server's tools](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/authority/mcp-server.md).
+[Govern an MCP server's tools](https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md).

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 export const TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
 /** The products a release ships as archives, each with a template of its name. */
 export const PRODUCTS = ["agentsafe", "govern"];
-export const RELEASE_BASE = "https://github.com/decionis/agent-safe-pipeline/releases/download";
+export const RELEASE_BASE = "https://github.com/decionis/agentsafe/releases/download";
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 /** A release tag: the repository's releases are tagged by the library's version, which the runtime's is not. */
 const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;

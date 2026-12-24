@@ -12,7 +12,7 @@ same formula as macOS.
 ## The installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/packaging/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/packaging/install.sh | sh
 ```
 
 [`packaging/install.sh`](../../packaging/install.sh) detects the OS and architecture, downloads
@@ -29,7 +29,7 @@ listing; `AGENTSAFE_RELEASE_TAG` names it for a mirror that has no listing.
 ## Packages, for operators who do not run scripts from the network
 
 Download the package and `SHA256SUMS` from the
-[release](https://github.com/decionis/agent-safe-pipeline/releases), verify, and install:
+[release](https://github.com/decionis/agentsafe/releases), verify, and install:
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
@@ -48,8 +48,9 @@ The package places:
 | `/usr/share/doc/agentsafe/`                 | LICENSE and NOTICE                                      |
 
 Every package is attested by the release workflow; `gh attestation verify <package> --repo
-decionis/agent-safe-pipeline` checks the provenance. Packages are not GPG-signed; the checksum
-file and the attestation are the integrity evidence.
+decionis/agentsafe` checks the provenance. Packages are not GPG-signed; the checksum
+file and the attestation are the integrity evidence. For 1.2.0 and earlier, attested before the repository moved from `decionis/agent-safe-pipeline`, use
+`--owner decionis` in place of `--repo decionis/agentsafe`.
 
 What the repository checks before any of this is published, on both Linux architectures: the
 `.deb` is installed on the Ubuntu runner and the `.rpm` in a Fedora container pinned by digest, the
@@ -93,13 +94,15 @@ evidence included.
 ## Homebrew on Linux
 
 ```bash
-brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline
+brew tap decionis/agent-safe https://github.com/decionis/agentsafe
 brew trust decionis/agent-safe
 brew install agentsafe
 ```
 
 Homebrew 5 and later load a formula from a third-party tap only after you trust the tap once;
 `brew trust` is the command, and an older Homebrew that does not have it does not need it.
+A tap made before 24 December 2026 points at the frozen `decionis/agent-safe-pipeline` archive;
+re-point it as [the macOS page](./macos.md#homebrew) shows.
 
 ## After installing
 
@@ -124,7 +127,7 @@ the [gateway pages](../gateway/http-interception.md) say what was bound and forw
 
 The same releases carry `govern`, the gate for CI steps, as one static binary per platform, with
 no package of its own: the installer,
-`curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/govern/install.sh | sh`,
+`curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh | sh`,
 verifies the archive against the release's `SHA256SUMS` the way the runtime's does and installs
 under `/usr/local` or `~/.local`; Homebrew on Linux has `brew install govern` from the same tap;
 `go install github.com/decionis/agent-safe-pipeline/govern/v2/cmd/govern@v2.2.0` builds the

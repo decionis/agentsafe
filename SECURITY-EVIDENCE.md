@@ -69,7 +69,7 @@ The following gates were observed failing on 2026-08-15 before their controls we
 This was a desk walkthrough of the roles in the [response workflow](./docs/vulnerability-response.md).
 It exposed a stale supported-version statement in `SECURITY.md`, corrected with this record.
 Human acknowledgement of the handoffs and independent maintainer review are outstanding.
-[Issue #606](https://github.com/decionis/agent-safe-pipeline/issues/606) tracks both and confirmation
+[Issue #606](https://github.com/decionis/agentsafe/issues/606) tracks both and confirmation
 of the proposed next exercise on 2027-12-20, or earlier after a material process change.
 
 ## Known gaps and external dependencies

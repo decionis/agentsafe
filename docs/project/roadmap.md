@@ -6,39 +6,39 @@ availability; priorities can change when security or compatibility work interven
 
 ## Released
 
-- [`v0.1.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.1.0) established immutable intent capture, independent ALLOW/ESCALATE/BLOCK decisions,
+- [`v0.1.0`](https://github.com/decionis/agentsafe/releases/tag/v0.1.0) established immutable intent capture, independent ALLOW/ESCALATE/BLOCK decisions,
   Presence evidence, single-use execution grants, and a sealed trusted action registry.
-- [`v0.1.2`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.1.2) added a verifiable release path with SBOM, license inventory, provenance, checksums, and
+- [`v0.1.2`](https://github.com/decionis/agentsafe/releases/tag/v0.1.2) added a verifiable release path with SBOM, license inventory, provenance, checksums, and
   clean-consumer installation.
-- [`v0.1.3`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.1.3) added signed release tags, reproducible package builds, citable release metadata, and a
+- [`v0.1.3`](https://github.com/decionis/agentsafe/releases/tag/v0.1.3) added signed release tags, reproducible package builds, citable release metadata, and a
   synthetic Decision Dossier conformance corpus.
-- [`v0.1.4`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.1.4) conformed the pipeline to the Decionis execution contract with a wire-contract harness
+- [`v0.1.4`](https://github.com/decionis/agentsafe/releases/tag/v0.1.4) conformed the pipeline to the Decionis execution contract with a wire-contract harness
   and packed-package public API comparison, isolated test-only authorization helpers behind the
   `@decionis/agent-safe-pipeline/testing` subpath, made shadow evaluation failure-isolated, bounded,
   and observational, modelled auditable provider outcomes, added local and managed Presence
   escalation demos, and housed the CommerceGate MCP (`@decionis/commerce`) in
-  `packages/commerce-mcp` ([tag v0.1.4](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.1.4)).
-- [`v0.2.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.2.0) made the runtime installable (`@decionis/agentsafe`: `agentsafe proxy`, the boundary
+  `packages/commerce-mcp` ([tag v0.1.4](https://github.com/decionis/agentsafe/releases/tag/v0.1.4)).
+- [`v0.2.0`](https://github.com/decionis/agentsafe/releases/tag/v0.2.0) made the runtime installable (`@decionis/agentsafe`: `agentsafe proxy`, the boundary
   test, Homebrew, Linux packages, an installer, the image, the Helm chart) and put the hosted gate
   in every example's run path: one variable, a key issued in the run, and each run ending with the
   signed Decision Dossier Decionis left.
-- [`v0.3.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.0) stated the provider's half as the Verifying Provider Profile, with implementations for
+- [`v0.3.0`](https://github.com/decionis/agentsafe/releases/tag/v0.3.0) stated the provider's half as the Verifying Provider Profile, with implementations for
   Envoy, Kong, Spring, .NET and Rust, made its effect receipt normative (`v0.2`, the Kong plugin
   signing it in the response phase and the executor comparing a receipt with its own observation),
   and added the Compromised Principal Test as a canonical example, a conformance vector and a
-  stated threat ([tag v0.3.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.0)).
-- [`v0.3.1`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.1) added transparent interception beside a workload in its observe phase (`agentsafe
+  stated threat ([tag v0.3.0](https://github.com/decionis/agentsafe/releases/tag/v0.3.0)).
+- [`v0.3.1`](https://github.com/decionis/agentsafe/releases/tag/v0.3.1) added transparent interception beside a workload in its observe phase (`agentsafe
 intercept`, the redirect as the `<version>-init` image, a Kubernetes Component and a Docker
   recipe), published the image to Docker Hub at one digest with GHCR, and recorded the three
-  publication sign-offs ([tag v0.3.1](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.1)).
-- [`v0.3.2`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.2) governs from the transparent interceptor what it first observed (TLS terminated under
+  publication sign-offs ([tag v0.3.1](https://github.com/decionis/agentsafe/releases/tag/v0.3.1)).
+- [`v0.3.2`](https://github.com/decionis/agentsafe/releases/tag/v0.3.2) governs from the transparent interceptor what it first observed (TLS terminated under
   an operator's authority for the destinations named, the gateway's lifecycle over each request,
   ADR 0005), prints the shadow report on its own cadence with the Compromised Principal Test
   observed in it, mints a provisional Decionis workspace from the command line
   (`agentsafe login --provision`), and runs the boundary test with Decionis deciding
   (`agentsafe test --hosted`), the first governed action for a workspace in one command
-  ([tag v0.3.2](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.2)).
-- [`v0.3.3`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.3) ships Govern, the workflow gate: one static binary for GitHub Actions, GitLab CI,
+  ([tag v0.3.2](https://github.com/decionis/agentsafe/releases/tag/v0.3.2)).
+- [`v0.3.3`](https://github.com/decionis/agentsafe/releases/tag/v0.3.3) ships Govern, the workflow gate: one static binary for GitHub Actions, GitLab CI,
   Jenkins and any other runner that captures a CI step as an execution intent, asks Decionis
   through `enforce-and-bind`, runs the command only on a claimed grant, holds an escalated step
   for a person, and finalizes the outcome into the Decision Dossier, with no local policy engine;
@@ -46,15 +46,15 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
   a Homebrew formula, a verifying installer, a signed `govern/v2.0.0` module tag, an action that
   downloads the archive its commit pins, `govern init` for a repository's starter files, and
   `decionis/govern@v2` as the Marketplace address
-  ([tag v0.3.3](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.3)).
-- [`v0.3.4`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.4) ships Govern 2.1.0: a Windows archive (`govern-<version>-windows-x64.zip`, built twice
+  ([tag v0.3.3](https://github.com/decionis/agentsafe/releases/tag/v0.3.3)).
+- [`v0.3.4`](https://github.com/decionis/agentsafe/releases/tag/v0.3.4) ships Govern 2.1.0: a Windows archive (`govern-<version>-windows-x64.zip`, built twice
   on a Windows runner and shipped only when identical, installed by the action there), PowerShell
   and `cmd` as shells the gate runs a step's command through with the arguments after `--` quoted
   for the shell in use, and govern's CycloneDX SBOM, read from the shipped executables' own build
   information and attested beside the archives. The library (0.3.4) and the runtime (0.2.4) carry
   no change of their own
-  ([tag v0.3.4](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.4)).
-- [`v0.3.5`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.5) gives the enforcement boundary an identity of its own — stable across a restart, a
+  ([tag v0.3.4](https://github.com/decionis/agentsafe/releases/tag/v0.3.4)).
+- [`v0.3.5`](https://github.com/decionis/agentsafe/releases/tag/v0.3.5) gives the enforcement boundary an identity of its own — stable across a restart, a
   rescheduling and a scale-out, derived from configuration and never from the machine — and binds
   it inside the intent hash, so a Decision Dossier establishes which boundary admitted an effect
   (`agentsafe identity`, ADR 0006). It carries what a runtime reported about the software that
@@ -66,58 +66,58 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
   on a host, in a container, in a pod and through the hosted runtime, while each binds its own
   runtime metadata; `agentsafe test` now runs six attacks that need an authority before they can be
   attempted, rather than describing them
-  ([tag v0.3.5](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.5)).
-- [`v0.3.6`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.6) (runtime 0.3.0) added the hosted gateway mode, shadow only with operator-only status,
+  ([tag v0.3.5](https://github.com/decionis/agentsafe/releases/tag/v0.3.5)).
+- [`v0.3.6`](https://github.com/decionis/agentsafe/releases/tag/v0.3.6) (runtime 0.3.0) added the hosted gateway mode, shadow only with operator-only status,
   and an authenticated relay for hosted connectors; the open host for the Decionis edge evaluator,
   with shared single use and signed usage reports; and a card purchase's grant held for the
   issuer's authorization and resumed with a Presence attestation
-  ([tag v0.3.6](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.6)).
-- [`v0.3.7`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.7) (runtime 0.4.0) routes a card hold to the cardholder's tap, keys holds by card and
+  ([tag v0.3.6](https://github.com/decionis/agentsafe/releases/tag/v0.3.6)).
+- [`v0.3.7`](https://github.com/decionis/agentsafe/releases/tag/v0.3.7) (runtime 0.4.0) routes a card hold to the cardholder's tap, keys holds by card and
   merchant and shares them across replicas, and evaluates an authorization with no hold at the
-  commit boundary ([tag v0.3.7](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.7)).
-- [`v0.3.8`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.8) (runtime 0.5.0) carries a producer's signed standing signal with a proposal
-  ([tag v0.3.8](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.3.8)).
-- [`v0.4.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.4.0) (runtime 0.6.0) makes one execution contract: every native executor implements
+  commit boundary ([tag v0.3.7](https://github.com/decionis/agentsafe/releases/tag/v0.3.7)).
+- [`v0.3.8`](https://github.com/decionis/agentsafe/releases/tag/v0.3.8) (runtime 0.5.0) carries a producer's signed standing signal with a proposal
+  ([tag v0.3.8](https://github.com/decionis/agentsafe/releases/tag/v0.3.8)).
+- [`v0.4.0`](https://github.com/decionis/agentsafe/releases/tag/v0.4.0) (runtime 0.6.0) makes one execution contract: every native executor implements
   `NativeExecutor` (`agent-safe.executors.native/1`) and runs through one runner with one
   single-use permit, and the library calls the authority's REST resources for grants, claims,
   receipts and reconciliations
-  ([tag v0.4.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.4.0)).
-- [`v0.4.1`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.4.1) puts the policy projection, the policy path Decionis decides an intent under, inside the
-  intent hash ([tag v0.4.1](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.4.1)).
-- [`v0.5.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.5.0) (runtime 0.7.0) lets an HTTP route select a published Decionis policy (`policyId`,
+  ([tag v0.4.0](https://github.com/decionis/agentsafe/releases/tag/v0.4.0)).
+- [`v0.4.1`](https://github.com/decionis/agentsafe/releases/tag/v0.4.1) puts the policy projection, the policy path Decionis decides an intent under, inside the
+  intent hash ([tag v0.4.1](https://github.com/decionis/agentsafe/releases/tag/v0.4.1)).
+- [`v0.5.0`](https://github.com/decionis/agentsafe/releases/tag/v0.5.0) (runtime 0.7.0) lets an HTTP route select a published Decionis policy (`policyId`,
   `policyVersion`), adds dedicated hosted enforcement, writes the action space as a document, and
   adds the [Changed Conditions Test](../changed-conditions-test.md), governed plans and
-  subject-bound sessions ([tag v0.5.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.5.0)).
-- [`v0.6.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.6.0) (runtime 0.8.0, Govern 2.1.1) puts cumulative limits on the payments a gateway
+  subject-bound sessions ([tag v0.5.0](https://github.com/decionis/agentsafe/releases/tag/v0.5.0)).
+- [`v0.6.0`](https://github.com/decionis/agentsafe/releases/tag/v0.6.0) (runtime 0.8.0, Govern 2.1.1) puts cumulative limits on the payments a gateway
   forwards, previewed read-only in shadow and counted once on a retry; durable holds any replica
   can resume; an acceptance run signed by the gateway it tested; the deployment fingerprint and
   action-space drift; and the gateway's read of the target a profiled write names
-  ([tag v0.6.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.6.0)).
-- [`v0.6.1`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.6.1) (runtime 0.9.0) adds a route that changes a vendor's bank details
+  ([tag v0.6.0](https://github.com/decionis/agentsafe/releases/tag/v0.6.0)).
+- [`v0.6.1`](https://github.com/decionis/agentsafe/releases/tag/v0.6.1) (runtime 0.9.0) adds a route that changes a vendor's bank details
   (`actionType: VENDOR_BANK_CHANGE`), which moves no money but holds later payments to that vendor
   under a Decionis cooling-off
-  ([tag v0.6.1](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.6.1)).
-- [`v0.7.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.7.0) (runtime 0.10.0, Govern 2.2.0) adds `governTool()` for the Vercel AI SDK, the OpenAI
+  ([tag v0.6.1](https://github.com/decionis/agentsafe/releases/tag/v0.6.1)).
+- [`v0.7.0`](https://github.com/decionis/agentsafe/releases/tag/v0.7.0) (runtime 0.10.0, Govern 2.2.0) adds `governTool()` for the Vercel AI SDK, the OpenAI
   Agents SDK and LangChain; the vendor-neutral Compromised Principal Test v1; `npx` as the first
   command; content guardrail verdicts bound into the intent; Stripe Issuing real-time
   authorization; confirmation and batches in the executor contract; the policy kernel as the
   default edge engine; and Govern's change record for a GitHub Actions job attempt
-  ([tag v0.7.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v0.7.0)).
-- [`v1.0.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.0.0) (library 1.0.0, runtime 1.0.0) is the first stable release, under the
+  ([tag v0.7.0](https://github.com/decionis/agentsafe/releases/tag/v0.7.0)).
+- [`v1.0.0`](https://github.com/decionis/agentsafe/releases/tag/v1.0.0) (library 1.0.0, runtime 1.0.0) is the first stable release, under the
   [1.0 compatibility promise](../../COMPATIBILITY.md#the-10-compatibility-promise): what every `1.x`
   release keeps, and how anything is deprecated before it changes. It adds XML and SOAP bodies a
   route can show policy ([XML bodies](../gateway/xml.md)) and the
   [legacy system example](../../examples/legacy)
-  ([tag v1.0.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.0.0)).
-- [`v1.1.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.1.0) (library 1.1.0, runtime 1.1.0) adds `agentsafe dossier`, which saves a signed Decision
+  ([tag v1.0.0](https://github.com/decionis/agentsafe/releases/tag/v1.0.0)).
+- [`v1.1.0`](https://github.com/decionis/agentsafe/releases/tag/v1.1.0) (library 1.1.0, runtime 1.1.0) adds `agentsafe dossier`, which saves a signed Decision
   Dossier and prints the command that checks it; `agentsafe mcp --demo`; approvals a person gives
   on their own device for MCP tool calls; an evidence file that outlives an MCP client's log; and
   the library's `/testing` entry point
-  ([tag v1.1.0](https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.1.0)).
-- [`v1.2.0`](https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.2.0) adds an explicit workspace-default option when a runtime-key holder creates a
+  ([tag v1.1.0](https://github.com/decionis/agentsafe/releases/tag/v1.1.0)).
+- [`v1.2.0`](https://github.com/decionis/agentsafe/releases/tag/v1.2.0) adds an explicit workspace-default option when a runtime-key holder creates a
   fresh self-run gateway config. [CLI reference](../reference/cli.md#agentsafe-init)
 
-See [GitHub Releases](https://github.com/decionis/agent-safe-pipeline/releases) and the
+See [GitHub Releases](https://github.com/decionis/agentsafe/releases) and the
 [release-verification guide](../../CONTRIBUTING.md#releases) for immutable artifacts and verification
 instructions.
 
@@ -127,9 +127,9 @@ Committed means accepted maintenance or security work that maintainers intend to
 not imply a release date.
 
 - Exercise the outstanding OpenSSF vulnerability-response handoffs and obtain independent review
-  ([#606](https://github.com/decionis/agent-safe-pipeline/issues/606)).
+  ([#606](https://github.com/decionis/agentsafe/issues/606)).
 - Turn the trusted executor into a bank security boundary in eight pull requests
-  ([#136](https://github.com/decionis/agent-safe-pipeline/issues/136)): the package promotion,
+  ([#136](https://github.com/decionis/agentsafe/issues/136)): the package promotion,
   verified host posture and secret handling, sealed egress with chained evidence, caller principals,
   a durable attempt journal with a halt switch and host ceilings, an adapter tree whose first family
   speaks the BEAP v0.1 vocabulary, a conformance-tested deployment kit, and incident-response
@@ -147,7 +147,7 @@ one arrives they stay in **Exploratory**, however small the work looks, because 
 surface the maintainers then keep working for every release.
 
 - **What counts as a request.** An issue or a
-  [Discussion](https://github.com/decionis/agent-safe-pipeline/discussions) opened by someone
+  [Discussion](https://github.com/decionis/agentsafe/discussions) opened by someone
   outside the maintainers ([governance](../../.github/GOVERNANCE.md)), or their comment on an existing one,
   that names the verifier, profile or channel and the deployment they would use it in. One such
   request is enough to move the item to **Committed next work**, linked to it.

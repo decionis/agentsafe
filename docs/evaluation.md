@@ -18,7 +18,7 @@ The reference implementation is one artefact in three forms:
   `latest` dist-tag is the supported release;
 - the matching GitHub release and its signed tag, with the tarball, SBOM, inventories, checksums,
   Sigstore bundles and provenance attached
-  ([releases](https://github.com/decionis/agent-safe-pipeline/releases));
+  ([releases](https://github.com/decionis/agentsafe/releases));
 - the archived, citable copy under the Zenodo concept DOI
   [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955).
 

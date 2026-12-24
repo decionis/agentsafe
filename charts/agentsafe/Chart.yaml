@@ -9,9 +9,9 @@ type: application
 version: 1.2.0
 appVersion: "1.2.0"
 kubeVersion: ">=1.27.0-0"
-home: https://github.com/decionis/agent-safe-pipeline
+home: https://github.com/decionis/agentsafe
 sources:
-  - https://github.com/decionis/agent-safe-pipeline
+  - https://github.com/decionis/agentsafe
 keywords:
   - execution-authority
   - ai-agents

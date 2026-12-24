@@ -1399,7 +1399,7 @@ jobs:
           GITSIGN_TOKEN_PROVIDER: github-actions
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -1430,7 +1430,7 @@ jobs:
           GOVERN_TAG: ${{ steps.release.outputs.govern_tag }}
           GOVERN_VERSION: ${{ steps.release.outputs.govern_version }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -1454,7 +1454,7 @@ jobs:
           VERIFIER_TAG: ${{ steps.release.outputs.verifier_go_tag }}
           VERIFIER_VERSION: ${{ steps.release.outputs.verifier_go_version }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -2084,7 +2084,7 @@ jobs:
             echo "  --custom-trusted-root trusted_root.jsonl"
             echo '```'
             echo
-            echo "The annotated release tag is keylessly signed by the protected deploy workflow. See [release tag signing](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/release-tag-signing.md) for identity-bound verification commands."
+            echo "The annotated release tag is keylessly signed by the protected deploy workflow. See [release tag signing](https://github.com/decionis/agentsafe/blob/master/docs/release-tag-signing.md) for identity-bound verification commands."
             echo
             echo "The CycloneDX SBOM was generated from the lockfile's pinned production dependency tree. Raw in-toto statements, their signed DSSE envelopes (\`.intoto.jsonl\`) and their Sigstore bundles are attached for mirrors and offline verification."
           } > "$RUNNER_TEMP/release-notes.md"

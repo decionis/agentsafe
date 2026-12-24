@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { extensionOf } from "./ArchiveExecutable.mjs";
 import { parseSums, TARGETS as FORMULA_TARGETS } from "./RenderHomebrewFormula.mjs";
 
-export const RELEASE_BASE = "https://github.com/decionis/agent-safe-pipeline/releases/download";
+export const RELEASE_BASE = "https://github.com/decionis/agentsafe/releases/download";
 /**
  * Every target a release archives govern for: the four the formula and the
  * installer serve, and Windows, whose archive the action and a download

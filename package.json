@@ -7,12 +7,12 @@
   "author": "Decionis, Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git"
+    "url": "git+https://github.com/decionis/agentsafe.git"
   },
   "bugs": {
-    "url": "https://github.com/decionis/agent-safe-pipeline/issues"
+    "url": "https://github.com/decionis/agentsafe/issues"
   },
-  "homepage": "https://github.com/decionis/agent-safe-pipeline#readme",
+  "homepage": "https://github.com/decionis/agentsafe#readme",
   "packageManager": "pnpm@9.15.3",
   "pnpm": {
     "auditConfig": {

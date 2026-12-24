@@ -8,7 +8,7 @@ says it needs real credentials. Each is a workspace package with its own README.
 Each demo runs offline in seconds and exits `0` only when every expectation holds:
 
 ```bash
-git clone https://github.com/decionis/agent-safe-pipeline.git
+git clone https://github.com/decionis/agentsafe.git
 cd agent-safe-pipeline
 pnpm install --frozen-lockfile
 

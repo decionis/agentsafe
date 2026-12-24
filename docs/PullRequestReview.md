@@ -101,10 +101,10 @@ not make it review itself.
 ## Configuration
 
 ```sh
-gh variable set AZURE_FOUNDRY_ENDPOINT --repo decionis/agent-safe-pipeline \
+gh variable set AZURE_FOUNDRY_ENDPOINT --repo decionis/agentsafe \
   --body "https://<resource>.services.ai.azure.com"
-gh secret set AZURE_OPENAI_API_KEY --repo decionis/agent-safe-pipeline
-gh variable set PR_REVIEW_ENABLED --repo decionis/agent-safe-pipeline --body "true"
+gh secret set AZURE_OPENAI_API_KEY --repo decionis/agentsafe
+gh variable set PR_REVIEW_ENABLED --repo decionis/agentsafe --body "true"
 ```
 
 These are the names Decionis's API uses for the same Azure resource; its key

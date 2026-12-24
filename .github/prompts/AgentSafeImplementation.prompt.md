@@ -8,7 +8,7 @@ description: "Put AgentSafe in front of an agent's writes: register native execu
 
 AgentSafe puts authorization in front of every write an agent makes. The agent sends its action to AgentSafe instead of the target. Decionis decides the exact action, and AgentSafe runs it once, holds it for a person, or refuses it. AgentSafe decides nothing itself, and the agent never receives a grant or a credential.
 
-Source and full docs: `https://github.com/decionis/agent-safe-pipeline`.
+Source and full docs: `https://github.com/decionis/agentsafe`.
 
 ## Pick the shape
 

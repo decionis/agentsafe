@@ -48,7 +48,7 @@ that history. Ongoing Commerce MCP contributions belong to Commerce.
 ## Public-repository policy
 
 This is the public, canonical reference implementation at
-<https://github.com/decionis/agent-safe-pipeline>. Do not mirror it: mirrors drift from the
+<https://github.com/decionis/agentsafe>. Do not mirror it: mirrors drift from the
 contract and lag security fixes. Verify any copy against the
 [signed release tags](./docs/release-tag-signing.md). Architecture, package source, synthetic
 policies and runnable examples belong here; production policy bundles, customer data, credentials,
@@ -57,11 +57,11 @@ server internals independently behind versioned contracts.
 
 ## Questions
 
-Ask questions in [Discussions Q&A](https://github.com/decionis/agent-safe-pipeline/discussions/categories/q-a):
+Ask questions in [Discussions Q&A](https://github.com/decionis/agentsafe/discussions/categories/q-a):
 how to adopt AgentSafe, whether it fits a workflow, what a term or a verdict means. Propose a feature
-in [Ideas](https://github.com/decionis/agent-safe-pipeline/discussions/categories/ideas), and show
+in [Ideas](https://github.com/decionis/agentsafe/discussions/categories/ideas), and show
 what you built in
-[Show and tell](https://github.com/decionis/agent-safe-pipeline/discussions/categories/show-and-tell);
+[Show and tell](https://github.com/decionis/agentsafe/discussions/categories/show-and-tell);
 each category opens a short form. Open an issue
 for a defect, a reproducible problem or a documentation gap; a question that turns out to be a
 defect moves to an issue. Report a suspected vulnerability privately, as [SECURITY.md](./SECURITY.md)
@@ -95,7 +95,7 @@ uses synthetic identifiers and reserved domains only. Commits are signed off lik
 
 ## Good first issues
 
-The [`good first issue`](https://github.com/decionis/agent-safe-pipeline/labels/good%20first%20issue)
+The [`good first issue`](https://github.com/decionis/agentsafe/labels/good%20first%20issue)
 label marks an issue a maintainer has scoped for someone new to the repository: it names the files
 to change and what a finished change looks like, it needs no access to the hosted Decionis service,
 and it does not change the trust boundary (intent capture, the gate, grant verification or the
@@ -141,7 +141,7 @@ gh workflow run deploy.yml --ref <branch> -f release_dry_run=true
 The package was bootstrapped from the signed v0.1.2 GitHub release tarball; its temporary npm token
 and GitHub environment secret were revoked and deleted. The one-time bootstrap workflow is no
 longer part of the repository. npm trusted publishing is bound to repository
-`decionis/agent-safe-pipeline` and workflow filename `deploy.yml` with publish permission.
+`decionis/agentsafe` and workflow filename `deploy.yml` with publish permission.
 
 `NPM_PUBLISH_ENABLED` is the repository-level release gate. When it is `true`, `deploy.yml`
 publishes the exact release tarball without a long-lived token, assigns prereleases to the `next`
@@ -153,7 +153,7 @@ To verify a release as an outsider, download all assets into an empty directory,
 
 ```sh
 gh attestation verify decionis-agent-safe-pipeline-<version>.tgz \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --bundle agent-safe-pipeline-<version>.provenance.sigstore.json \
   --custom-trusted-root trusted_root.jsonl
 ```

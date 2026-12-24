@@ -1,11 +1,11 @@
 #!/bin/sh
 # Installs govern, the workflow gate, from the project's GitHub release assets.
 #
-#   curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/govern/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh | sh
 #
 # What it does, and all it does: detects the OS and architecture, downloads
 # one release archive and the release's SHA256SUMS from
-# github.com/decionis/agent-safe-pipeline, refuses to continue unless the
+# github.com/decionis/agentsafe, refuses to continue unless the
 # archive's SHA-256 is the one the release lists, places the archive's
 # directory under <prefix>/lib/govern/<version>, links <prefix>/bin/govern
 # to the binary in it, and prints the version it now answers. The prefix is
@@ -31,7 +31,7 @@
 #   GOVERN_RELEASE_CA      a CA bundle a mirror's certificate chains to; the system store otherwise
 set -eu
 
-REPO="decionis/agent-safe-pipeline"
+REPO="decionis/agentsafe"
 BASE="${GOVERN_RELEASE_BASE:-https://github.com/$REPO/releases/download}"
 API="https://api.github.com/repos/$REPO/releases?per_page=30"
 

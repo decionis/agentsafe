@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repo = "decionis/agent-safe-pipeline";
+const repo = "decionis/agentsafe";
 const repoUrl = "https://github.com/" + repo;
 const read = (file) => readFileSync(file, "utf8");
 

@@ -87,7 +87,7 @@ for (const directory of exampleDirectories) {
     if (!examplesPage.includes(directory)) {
       drifted.push(`docs/examples.md does not name ${directory}`);
     }
-    const absolute = `https://github.com/decionis/agent-safe-pipeline/tree/master/${directory}`;
+    const absolute = `https://github.com/decionis/agentsafe/tree/master/${directory}`;
     if (!packageReadme.includes(absolute)) {
       drifted.push(`packages/pipeline/README.md does not link ${absolute}`);
     }
@@ -198,7 +198,7 @@ if (process.argv.includes("--check-links")) {
 
   const probe = async (url) => {
     const localPath = url.match(
-      /^https:\/\/github\.com\/decionis\/agent-safe-pipeline\/blob\/master\/(.+)$/,
+      /^https:\/\/github\.com\/decionis\/agentsafe\/blob\/master\/(.+)$/,
     )?.[1];
     if (localPath) {
       try {

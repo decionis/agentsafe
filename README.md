@@ -1,7 +1,7 @@
 # AgentSafe
 
-[![Continuous integration](https://github.com/decionis/agent-safe-pipeline/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/decionis/agent-safe-pipeline/actions/workflows/deploy.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/decionis/agent-safe-pipeline/badge)](https://scorecard.dev/viewer/?uri=github.com/decionis/agent-safe-pipeline)
+[![Continuous integration](https://github.com/decionis/agentsafe/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/decionis/agentsafe/actions/workflows/deploy.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/decionis/agentsafe/badge)](https://scorecard.dev/viewer/?uri=github.com/decionis/agentsafe)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14098/badge)](https://www.bestpractices.dev/projects/14098)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 
@@ -54,15 +54,15 @@ server, with no key:
 npx -y @decionis/agentsafe@1 mcp --demo
 ```
 
-<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused. The billing server receives only the read and the USD 50 refund. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/demo/mcp.gif" width="1000">
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused. The billing server receives only the read and the USD 50 refund. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/mcp.gif" width="1000">
 
 [MCP servers](#mcp-servers) adds it to Claude Code and puts it in front of your own server.
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/dark-narrow.svg">
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/light-narrow.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/dark.svg">
-  <img alt="An agent sends its request to agentsafe proxy, which asks Decionis. Allowed: forwarded once on a single-use grant. Escalated: held until a verified person approves, then forwarded once. Blocked: nothing reaches the API. With Decionis deciding, every outcome leaves a signed Decision Dossier." src="https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/docs/images/flow/light.svg">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/flow/dark-narrow.svg">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/flow/light-narrow.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/flow/dark.svg">
+  <img alt="An agent sends its request to agentsafe proxy, which asks Decionis. Allowed: forwarded once on a single-use grant. Escalated: held until a verified person approves, then forwarded once. Blocked: nothing reaches the API. With Decionis deciding, every outcome leaves a signed Decision Dossier." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/flow/light.svg">
 </picture>
 
 AgentSafe decides nothing itself. For each write it asks [Decionis](https://decionis.com) for a
@@ -215,7 +215,7 @@ implement yourself.
   SOC 2 criteria for your own audit), ISO 27001 certification is planned, and GDPR formalization
   is in progress.
 - **Contact:** report a vulnerability privately through
-  [GitHub's advisory form](https://github.com/decionis/agent-safe-pipeline/security/advisories/new)
+  [GitHub's advisory form](https://github.com/decionis/agentsafe/security/advisories/new)
   ([SECURITY.md](./SECURITY.md)); send a security questionnaire to
   [decionis.com/contact](https://decionis.com/contact).
 
@@ -238,7 +238,7 @@ behave the same in all of them.
 ## Status and license
 
 Stable under the [1.x compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise); the
-[latest release](https://github.com/decionis/agent-safe-pipeline/releases/latest) has its notes. Both packages are on
+[latest release](https://github.com/decionis/agentsafe/releases/latest) has its notes. Both packages are on
 npm, releases are archived under Zenodo concept DOI
 [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955), and the MCP proxy is in the
 official MCP Registry as `com.decionis/agentsafe`. [Telemetry](./docs/reference/telemetry.md) says
@@ -248,9 +248,9 @@ exactly what the runtime records and what it never sends. Apache-2.0: see [LICEN
 ## Get help
 
 - **Start:** the [Quickstart](./docs/quickstart/README.md), then [every page](./docs/README.md).
-- **Ask:** [Discussions Q&A](https://github.com/decionis/agent-safe-pipeline/discussions/categories/q-a)
-  for questions, [Ideas](https://github.com/decionis/agent-safe-pipeline/discussions/categories/ideas)
-  for proposals, [issues](https://github.com/decionis/agent-safe-pipeline/issues) for defects.
+- **Ask:** [Discussions Q&A](https://github.com/decionis/agentsafe/discussions/categories/q-a)
+  for questions, [Ideas](https://github.com/decionis/agentsafe/discussions/categories/ideas)
+  for proposals, [issues](https://github.com/decionis/agentsafe/issues) for defects.
 - **Talk to Decionis:** plans, hosted access and the edge evaluator at
   [decionis.com/contact](https://decionis.com/contact).
 - **Contribute:** [CONTRIBUTING.md](./CONTRIBUTING.md).
