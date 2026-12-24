@@ -3,7 +3,7 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Library 1.5.0, runtime 1.5.0 — 2026-12-24
+## Library 1.5.0, runtime 1.5.0 — 2026-12-25
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
 `agentsafe mcp --demo` plays an infrastructure agent and a support agent on their presets, beside
