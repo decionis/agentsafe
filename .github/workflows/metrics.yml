@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
       discussions: read
       issues: read
@@ -86,6 +87,36 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/CommunityLayers.mjs --dir metrics-branch/metrics | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Collect the latest OpenSSF Scorecard report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! scan=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scorecard.yml \
+            --branch "$DEFAULT_BRANCH" --status success --limit 1 --json databaseId,headSha,event \
+            --jq '.[] | select(.event == "push" or .event == "schedule") | "\(.databaseId) \(.headSha)"') || [[ -z "$scan" ]]; then
+            echo "::warning::No successful default-branch Scorecard run is available."
+            exit 0
+          fi
+          read -r run_id commit <<< "$scan"
+          report_dir="$RUNNER_TEMP/scorecard"
+          if ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name scorecard-results \
+            --dir "$report_dir" || [[ ! -s "$report_dir/results.json" ]]; then
+            echo "::warning::Run $run_id has no downloadable Scorecard JSON. Keeping the previous report."
+            exit 0
+          fi
+          report="$report_dir/results.json"
+          if ! jq -e --arg repo "github.com/$GITHUB_REPOSITORY" --arg commit "$commit" '
+            .repo.name == $repo and .repo.commit == $commit and
+            (.score | type == "number" and . >= 0 and . <= 10) and
+            (.date | type == "string" and length > 0)
+          ' "$report" > /dev/null; then
+            echo "::warning::The Scorecard result does not match run $run_id. Keeping the previous report."
+            exit 0
+          fi
+          jq . "$report" > metrics-branch/metrics/scorecard.json
       - name: Record
         shell: bash
         run: |
