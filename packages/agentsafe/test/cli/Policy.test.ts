@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runGatewayCommand } from "../../src/cli/Commands.js";
 import { DEFAULT_POLICY_DAYS, runPolicy } from "../../src/cli/Policy.js";
 import { newPolicyKeyPem, policySigningKey, starterPolicy } from "../../src/edge/PolicyBundle.js";
+import { POLICY_PRESETS, presetPolicy } from "../../src/edge/PolicyPresets.js";
 import { LOCAL_TENANT_ID } from "../../src/gateway/GatewayConfig.js";
 import { fakeProcess, type FakeProcess } from "../support/GatewayHarness.js";
 
@@ -61,6 +62,40 @@ describe("agentsafe policy init", () => {
     runPolicy(io, ["init", "--force"]);
     expect(io.exits).toEqual([1, 0]);
     expect(stored(io, "/work/policy.yaml")).toBe(starterPolicy());
+  });
+
+  it("names the other presets when none is chosen", () => {
+    const io = fakeProcess({ cwd: CWD });
+    runPolicy(io, ["init"]);
+    expect(io.out.join("")).toContain(
+      "Other presets: coding, infrastructure, support, strict (--preset <name>).",
+    );
+    expect(io.out.join("")).toContain(
+      "agentsafe mcp --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>",
+    );
+  });
+
+  it.each(POLICY_PRESETS)("writes the %s preset, which signs", (preset) => {
+    const io = fakeProcess({ cwd: CWD });
+    runPolicy(io, ["init", "--preset", preset]);
+    expect(io.exits).toEqual([0]);
+    expect(stored(io, "/work/policy.yaml")).toBe(presetPolicy(preset));
+    expect(io.out.join("")).toContain(`the ${preset} preset`);
+    expect(io.out.join("")).not.toContain("Other presets");
+    runPolicy(io, ["sign"]);
+    expect(io.exits).toEqual([0, 0]);
+  });
+
+  it("refuses a preset it does not have, naming the ones it has, and writes nothing", () => {
+    const io = fakeProcess({ cwd: CWD });
+    runPolicy(io, ["init", "--preset", "coding-mcp"]);
+    expect(io.exits).toEqual([2]);
+    expect(events(io.err)[0]).toEqual({
+      event: "POLICY_PRESET_UNKNOWN",
+      preset: "coding-mcp",
+      presets: ["coding", "infrastructure", "support", "payments", "strict"],
+    });
+    expect(io.stored.has("/work/policy.yaml")).toBe(false);
   });
 
   it("refuses an unknown option", () => {

@@ -3261,6 +3261,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/edge/PolicyPresets.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/Policy.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",

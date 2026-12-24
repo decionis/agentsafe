@@ -3,6 +3,18 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: `agentsafe policy init --preset <name>` writes a policy for the writes developers fear
+  handing an agent, in the standard Decionis rule format. `coding` covers database, GitHub and
+  shell tools: a `DROP TABLE`, a `DELETE` with no `WHERE`, a force push to `main` and `rm -rf ~`
+  are refused, and a scoped `DELETE`, a merge and a publish wait for a person. `infrastructure`
+  covers kubectl, terraform, helm and cloud CLIs, `support` covers Slack, email and tickets, and
+  `strict` allows reads only. `payments` is the 1.3.0 starter, which `policy init` still writes
+  with no `--preset`, now naming the others. An unknown name is refused, listing the presets
+  (`POLICY_PRESET_UNKNOWN`, exit `2`). Every verdict on the
+  [presets page](./docs/quickstart/presets.md) is tested on the published kernel.
+
 ## Library 1.3.0, runtime 1.3.0 — 2026-12-24
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):

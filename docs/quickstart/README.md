@@ -14,7 +14,8 @@ The path has three steps, and this page walks them in order:
    [see your first own action recorded](#see-your-first-own-action-recorded).
 
 To enforce rules you write yourself, still with no account, sign them and give the gateway the
-bundle: [Enforce your own policy](./localpolicy.md).
+bundle: [Enforce your own policy](./localpolicy.md), starting from a [preset](./presets.md) for a
+coding agent, infrastructure, support tools or payments.
 
 ## Get the command
 
