@@ -23,6 +23,10 @@ on:
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["OpenSSF Scorecard"]
+    branches: [master]
+    types: [completed]
 
 # The token's write is the one job's, to push the metrics branch; the workflow
 # as a whole reads. A top-level write is what the OpenSSF Scorecard's
@@ -37,6 +41,11 @@ concurrency:
 jobs:
   collect:
     name: Collect and record
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.id == github.event.repository.id &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -74,6 +83,7 @@ jobs:
             git checkout -q --orphan metrics
           fi
       - name: Collect
+        if: github.event_name != 'workflow_run'
         env:
           METRICS_GITHUB_TOKEN: ${{ secrets.METRICS_GITHUB_TOKEN }}
         shell: bash
@@ -81,6 +91,7 @@ jobs:
           set -euo pipefail
           node scripts/CollectRepoMetrics.mjs --dir metrics-branch/metrics | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Count the community's layers
+        if: github.event_name != 'workflow_run'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         shell: bash
@@ -116,6 +127,7 @@ jobs:
             echo "::warning::The Scorecard result does not match run $run_id. Keeping the previous report."
             exit 0
           fi
+          mkdir -p metrics-branch/metrics
           jq . "$report" > metrics-branch/metrics/scorecard.json
       - name: Record
         shell: bash
