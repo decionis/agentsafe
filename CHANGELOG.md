@@ -3,7 +3,15 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.4.0, runtime 1.4.0 — 2026-12-24
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise)
+for developers whose agents touch code, databases and infrastructure rather than payments:
+`agentsafe policy init --preset <name>` starts from rules for a coding agent, infrastructure, support
+or reads only, and `agentsafe mcp --demo --scenario coding` shows the coding preset deciding a
+repository and a database. Nothing changes for an adopter who uses neither: `policy init` with no
+`--preset` and `mcp --demo` with no `--scenario` behave as in 1.3.0. The library is unchanged
+apart from its version.
 
 - Runtime: `agentsafe mcp --demo --scenario coding` plays a coding agent instead of a billing one:
   a synthetic repository and database in the process, decided by the `coding` preset on the policy
