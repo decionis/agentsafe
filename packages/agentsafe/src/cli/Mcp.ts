@@ -67,11 +67,14 @@ import type { CliFiles, CliProcess } from "./CliProcess.js";
 import { readCredentials } from "./Credentials.js";
 import { invocationCommand } from "./Invocation.js";
 import {
-  DEMO_PROFILE,
-  DEMO_READS,
-  DemoBillingServer,
+  DEMO_SCENARIOS,
+  DemoServer,
   demoExclusiveOption,
+  demoScenario,
+  isDemoScenario,
   runDemoSession,
+  startDemoPolicy,
+  type DemoScenarioName,
 } from "./McpDemo.js";
 
 export const MCP_ARGUMENTS = {
@@ -87,6 +90,7 @@ export const MCP_ARGUMENTS = {
     "evidence-file",
     "policy-bundle",
     "trust-jwks",
+    "scenario",
   ],
   flags: ["discover", "demo", "presence-managed"],
 } as const;
@@ -155,7 +159,7 @@ export interface McpDependencies {
   /** The transport under the guarded egress to a `--upstream` server; `node:http(s)` when absent. */
   readonly upstreamFetch?: typeof fetch;
   /** The built-in server `--demo` fronts; a new one when absent. */
-  readonly demoServer?: () => DemoBillingServer;
+  readonly demoServer?: () => DemoServer;
   /** Builds the kernel your own policy is decided by; `@decionis/policy-kernel` when absent. */
   readonly loadKernel?: (trustAnchors: KernelJwks) => EdgeEngine;
 }
@@ -472,7 +476,7 @@ export async function runMcp(
       refuse("MCP_DEMO_EXCLUSIVE", {
         option,
         detail:
-          "--demo brings its own server, profile and authority; it takes --mode and --actor only",
+          "--demo brings its own server, profile and authority; it takes --mode, --actor and --scenario only",
       });
       return;
     }
@@ -483,6 +487,18 @@ export async function runMcp(
       return;
     }
   }
+  const scenarioName = optionValue(parsed, "scenario");
+  if (scenarioName !== undefined) {
+    if (!demoRun) {
+      refuse("MCP_SCENARIO_WITHOUT_DEMO", { detail: "--scenario chooses what --demo plays" });
+      return;
+    }
+    if (!isDemoScenario(scenarioName)) {
+      refuse("MCP_SCENARIO_UNKNOWN", { scenario: scenarioName, scenarios: DEMO_SCENARIOS });
+      return;
+    }
+  }
+  const scenario = demoScenario(scenarioName as DemoScenarioName | undefined);
   const [command, ...commandArgs] = parsed.positionals;
   const upstreamRaw = optionValue(parsed, "upstream");
   if (!demoRun && command === undefined && upstreamRaw === undefined) {
@@ -597,17 +613,17 @@ export async function runMcp(
       mode,
       runtime: packageVersion(),
       command: invocationCommand(io.env),
-      server: dependencies.demoServer?.() ?? new DemoBillingServer(),
+      server: dependencies.demoServer?.() ?? new DemoServer(scenario),
       serve: async (served, agent, server) =>
         await runMcp(served, argv, { ...dependencies, agent, demoServer: () => server }),
     });
     return;
   }
-  const reads = new Set(demoRun ? DEMO_READS : optionValues(parsed, "read"));
+  const reads = new Set(demoRun ? scenario.reads : optionValues(parsed, "read"));
   let profile: McpToolProfile | null = null;
   const profileFile = optionValue(parsed, "profile");
   if (demoRun) {
-    profile = McpToolProfile.parse(DEMO_PROFILE);
+    profile = McpToolProfile.parse(scenario.profile);
   } else if (!discover) {
     if (profileFile === undefined) {
       refuse("MCP_PROFILE_REQUIRED", { detail: "--profile <agent-safe.profile.mcp/1 file>" });
@@ -686,6 +702,23 @@ export async function runMcp(
       });
       return;
     }
+  } else if (demoRun && scenario.name === "coding") {
+    // The coding scenario decides on the coding preset, signed for this run.
+    try {
+      own = await startDemoPolicy({
+        mode,
+        record: (record) => link(JSON.parse(JSON.stringify(record)) as Record<string, unknown>),
+        ...(dependencies.loadKernel === undefined ? {} : { loadKernel: dependencies.loadKernel }),
+      });
+    } catch (error) {
+      if (!(error instanceof OwnPolicyRefused)) throw error;
+      refuse("MCP_POLICY_INVALID", {
+        setting: "--scenario coding",
+        reason: error.reason,
+        ...(error.detail === null ? {} : { detail: error.detail }),
+      });
+      return;
+    }
   }
 
   // The evidence lines, kept in a file of the operator's as well as on stderr,
@@ -735,7 +768,7 @@ export async function runMcp(
   let upstreamEgress: GuardedFetch | null = null;
   if (demoRun) {
     // The built-in synthetic server, in this process.
-    upstream = (dependencies.demoServer?.() ?? new DemoBillingServer()).client;
+    upstream = (dependencies.demoServer?.() ?? new DemoServer(scenario)).client;
   } else if (upstreamUrl !== null) {
     // A streamable-HTTP server, through the guarded egress sealed to its one origin.
     upstreamEgress = new GuardedFetch({

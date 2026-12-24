@@ -155,7 +155,7 @@ start is exit `2`; the upstream server exiting, being unreachable or turning `in
 (`MCP_UPSTREAM_PROTOCOL`), is exit `1`; the agent closing stdin, `SIGTERM` or `SIGINT` is exit `0`,
 after the calls in flight have answered.
 
-### `agentsafe mcp --demo [--mode <m>] [--actor <id>]`
+### `agentsafe mcp --demo [--scenario <billing|coding>] [--mode <m>] [--actor <id>]`
 
 The MCP server with nothing to set up: a built-in synthetic billing MCP server runs in the same
 process, behind the same proxy, guard and evidence chain, governed by the profile in
@@ -163,8 +163,24 @@ process, behind the same proxy, guard and evidence chain, governed by the profil
 `refund_payment` is governed, `get_payment` is a read, and `delete_customer` is in neither, so it is
 hidden and refused. The local demo authority always decides, whatever key or login the machine
 holds, and `NODE_ENV=production` refuses it (`MCP_AUTHORITY_REQUIRED`). `--mode` defaults to
-`ENFORCEMENT`; `--mode SHADOW` and `--actor` are accepted. Any other option, or a server command
-after `--`, is refused with `MCP_DEMO_EXCLUSIVE`, naming the option, exit `2`.
+`ENFORCEMENT`; `--mode SHADOW`, `--actor` and `--scenario` are accepted. Any other option, or a
+server command after `--`, is refused with `MCP_DEMO_EXCLUSIVE`, naming the option, exit `2`.
+
+`--scenario coding` plays a coding agent instead: a built-in synthetic repository and database
+(`synthetic-devtools (built into agentsafe mcp --demo --scenario coding; nothing real)`), where
+`create_pull_request` and `execute_sql` are governed, `get_file_contents` is a read, and
+`delete_repository` is in neither. The [`coding` preset](../quickstart/presets.md#coding) decides,
+exactly as `policy init --preset coding` writes it, signed with a key made for the run and held in
+memory, on the policy kernel in this process (`"authority": "local/policy"`); the demo authority is
+not started. In a terminal it reads a file, runs `SELECT count(*) FROM users` (allowed), opens a
+draft pull request (allowed), runs a `DELETE` with a `WHERE` (stopped for a person's approval, which
+`agentsafe mcp` cannot take on your own policy yet), runs `DROP TABLE users` (refused) and calls
+`delete_repository` (hidden and refused). For a client, the entry is `agentsafe-coding-demo` with
+`--scenario coding` added to the arguments. `--scenario` without `--demo` is refused
+(`MCP_SCENARIO_WITHOUT_DEMO`), and another name is refused listing the scenarios
+(`MCP_SCENARIO_UNKNOWN`), exit `2`. The single executable does not carry the kernel and refuses the
+coding scenario (`MCP_POLICY_INVALID`, `setting` `--scenario coding`); `--scenario billing`, the
+default, runs anywhere.
 
 When an MCP client starts it (stdout is not a terminal), it serves MCP on stdio like any
 `agentsafe mcp`, and the `MCP_CALL` and evidence lines go to stderr. `MCP_STARTED` says

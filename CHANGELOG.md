@@ -5,6 +5,15 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime: `agentsafe mcp --demo --scenario coding` plays a coding agent instead of a billing one:
+  a synthetic repository and database in the process, decided by the `coding` preset on the policy
+  kernel, signed with a key made for the run. A `SELECT` and a draft pull request are allowed, a
+  `DELETE` with a `WHERE` stops for a person, `DROP TABLE users` is refused and
+  `delete_repository`, in neither the profile nor the reads, stays hidden. Started by an MCP client,
+  it serves those tools (`claude mcp add agentsafe-coding-demo -- npx -y @decionis/agentsafe mcp
+--demo --scenario coding`). `--demo` with no `--scenario` is the billing demo, unchanged.
+  `--scenario` without `--demo` is `MCP_SCENARIO_WITHOUT_DEMO`; an unknown name is
+  `MCP_SCENARIO_UNKNOWN`.
 - Runtime: `agentsafe policy init --preset <name>` writes a policy for the writes developers fear
   handing an agent, in the standard Decionis rule format. `coding` covers database, GitHub and
   shell tools: a `DROP TABLE`, a `DELETE` with no `WHERE`, a force push to `main` and `rm -rf ~`

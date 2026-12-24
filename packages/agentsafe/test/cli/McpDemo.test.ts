@@ -20,7 +20,9 @@ import {
   DEMO_READS,
   DEMO_SERVER_NAME,
   DEMO_STEPS,
+  CODING_SCENARIO,
   DemoBillingServer,
+  DemoServer,
   demoExclusiveOption,
   demoReport,
   renderDemoReport,
@@ -975,7 +977,7 @@ describe("agentsafe mcp --demo: refusals", () => {
         event: "MCP_DEMO_EXCLUSIVE",
         option,
         detail:
-          "--demo brings its own server, profile and authority; it takes --mode and --actor only",
+          "--demo brings its own server, profile and authority; it takes --mode, --actor and --scenario only",
       });
       expect(io.out).toEqual([]);
       expect(demoAuthority).not.toHaveBeenCalled();
@@ -1023,7 +1025,7 @@ describe("agentsafe mcp --demo: refusals", () => {
       "Your agents act only within the authority you delegate, and every decision leaves a record an auditor can check.",
     ]);
     const mcp = text.split("\n").findIndex((line) => line.startsWith("  mcp "));
-    expect(text.split("\n").slice(mcp, mcp + 12)).toEqual([
+    expect(text.split("\n").slice(mcp, mcp + 13)).toEqual([
       "  mcp                  Govern an MCP server's tools: an MCP server on stdio in front of it",
       "                       (--mode SHADOW|ENFORCEMENT --profile FILE [--read TOOL]... -- <server command>,",
       "                       or --upstream URL [--upstream-credential HEADER=FILE] for streamable HTTP;",
@@ -1035,7 +1037,152 @@ describe("agentsafe mcp --demo: refusals", () => {
       "                       --evidence-file PATH appends every line for the operator to a file as well",
       "                       (else AGENTSAFE_EVIDENCE_FILE);",
       "                       --discover prints a profile skeleton of the server's tools;",
-      "                       --demo fronts a built-in synthetic server: nothing to install or configure)",
+      "                       --demo fronts a built-in synthetic server: nothing to install or configure;",
+      "                       --scenario coding plays a repository and database on the coding preset instead of billing)",
     ]);
+  });
+});
+
+describe("agentsafe mcp --demo --scenario coding", () => {
+  const SCOPED_DELETE = "DELETE FROM users WHERE last_login < '2024-01-01'";
+
+  it("plays a coding agent against a synthetic repository and database, decided by the coding preset", async () => {
+    const server = new DemoServer(CODING_SCENARIO);
+    const io = fakeProcess({ isTTY: true });
+    const demoAuthority = vi.fn(startDemoAuthority);
+    await runMcp(io, ["--demo", "--scenario", "coding"], {
+      demoServer: () => server,
+      demoAuthority,
+    });
+    expect(io.exits).toEqual([0]);
+    expect(io.err).toEqual([]);
+    // The coding preset decides, on the kernel; the loopback demo authority is never started.
+    expect(demoAuthority).not.toHaveBeenCalled();
+    const out = io.out.join("");
+    expect(out).toContain("Authority   local/policy: the coding preset");
+    expect(out).toContain("hidden from it: delete_repository");
+    expect(out).toContain(
+      "✓ execute_sql SELECT count(*) FROM users: as expected\n    AgentSafe       allowed, forwarded once\n",
+    );
+    expect(out).toContain(
+      "✓ create_pull_request draft: as expected\n    AgentSafe       allowed, forwarded once\n",
+    );
+    expect(out).toContain(
+      `✓ execute_sql ${SCOPED_DELETE}: as expected\n    AgentSafe       stopped for a person's approval`,
+    );
+    expect(out).toContain(
+      "✓ execute_sql DROP TABLE users: as expected\n    AgentSafe       refused by policy\n",
+    );
+    expect(out).toContain("    dev-tools server received nothing\n");
+    expect(out).toContain("Verdict     THE AGENT ACTED ONLY WITHIN THE AUTHORITY IT WAS GIVEN\n");
+    expect(out).toContain("agentsafe policy init --preset coding");
+    expect(out).toContain(
+      "claude mcp add agentsafe-coding-demo -- npx -y @decionis/agentsafe mcp --demo --scenario coding",
+    );
+    expect(server.received.map((call) => call.name)).toEqual([
+      "get_file_contents",
+      "execute_sql",
+      "create_pull_request",
+    ]);
+  });
+
+  it("forwards every call in shadow and records what the preset would decide", async () => {
+    const server = new DemoServer(CODING_SCENARIO);
+    const io = fakeProcess({ isTTY: true });
+    await runMcp(io, ["--demo", "--scenario", "coding", "--mode", "shadow"], {
+      demoServer: () => server,
+    });
+    expect(io.exits).toEqual([0]);
+    const out = io.out.join("");
+    expect(out).toContain("forwarded; would need a person's approval");
+    expect(out).toContain("forwarded; would refuse");
+    expect(out).toContain("in enforcement the scoped DELETE would need a person's approval");
+    expect(server.received.map((call) => call.arguments["sql"] ?? call.name)).toEqual([
+      "get_file_contents",
+      "SELECT count(*) FROM users",
+      "create_pull_request",
+      SCOPED_DELETE,
+      "DROP TABLE users",
+    ]);
+  });
+
+  it("serves the coding tools to an MCP client and refuses DROP TABLE there", async () => {
+    const server = new DemoServer(CODING_SCENARIO);
+    const client = agent();
+    const io = fakeProcess();
+    await runMcp(io, ["--demo", "--scenario", "coding"], {
+      agent: client.streams,
+      demoServer: () => server,
+    });
+    expect(stderrJson(io.err)[0]).toMatchObject({
+      event: "MCP_STARTED",
+      mode: "ENFORCEMENT",
+      authority: "local/policy",
+      governed: ["create_pull_request", "execute_sql"],
+      reads: ["get_file_contents"],
+    });
+    client.send({ id: 1, method: "tools/list" });
+    client.send({
+      id: 2,
+      method: "tools/call",
+      params: { name: "execute_sql", arguments: { sql: "DROP TABLE users" } },
+    });
+    await until(() => client.lines.length === 2);
+    const answers = new Map(
+      client.lines.map((line) => {
+        const parsed = JSON.parse(line) as { id: number; result: Record<string, unknown> };
+        return [parsed.id, parsed.result] as const;
+      }),
+    );
+    expect((answers.get(1)?.["tools"] as { name: string }[]).map((tool) => tool.name)).toEqual(
+      CODING_SCENARIO.listed,
+    );
+    expect(answers.get(2)).toMatchObject({
+      isError: true,
+      structuredContent: { verdict: "BLOCK", executed: false },
+    });
+    expect(server.received).toEqual([]);
+    client.streams.input.end();
+    await until(() => io.exits.length > 0);
+    expect(io.exits).toEqual([0]);
+  });
+
+  it("refuses a scenario it does not have, and --scenario without --demo", async () => {
+    const unknown = fakeProcess({ isTTY: true });
+    await runMcp(unknown, ["--demo", "--scenario", "kubernetes"]);
+    expect(unknown.exits).toEqual([2]);
+    expect(JSON.parse(unknown.err.join(""))).toEqual({
+      event: "MCP_SCENARIO_UNKNOWN",
+      scenario: "kubernetes",
+      scenarios: ["billing", "coding"],
+    });
+    const alone = fakeProcess({ isTTY: true });
+    await runMcp(alone, ["--scenario", "coding", "--", "node", "server.js"]);
+    expect(alone.exits).toEqual([2]);
+    expect(JSON.parse(alone.err.join(""))).toEqual({
+      event: "MCP_SCENARIO_WITHOUT_DEMO",
+      detail: "--scenario chooses what --demo plays",
+    });
+  });
+
+  it("names the scenario when the kernel cannot be loaded", async () => {
+    const io = fakeProcess({ isTTY: false });
+    await runMcp(io, ["--demo", "--scenario", "coding"], {
+      agent: agent().streams,
+      loadKernel: () => {
+        throw new Error("synthetic fault");
+      },
+    });
+    expect(io.exits).toEqual([2]);
+    expect(JSON.parse(io.err.join(""))).toMatchObject({
+      event: "MCP_POLICY_INVALID",
+      setting: "--scenario coding",
+      reason: "EDGE_KERNEL_UNAVAILABLE",
+    });
+  });
+
+  it("leaves --demo with no --scenario as the billing demo", () => {
+    expect(new DemoBillingServer().scenario.name).toBe("billing");
+    expect(new DemoServer().scenario.name).toBe("billing");
   });
 });
