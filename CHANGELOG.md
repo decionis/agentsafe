@@ -3,7 +3,22 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.3.0, runtime 1.3.0 — 2026-12-24
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+it enforces your own signed policy with no Decionis account (`agentsafe policy init`, `agentsafe
+policy sign`, `--policy-bundle`), answers its holds on the same machine (`agentsafe approve`,
+`agentsafe deny`), and adds the `evm` adapter family. It is the first release from
+`decionis/agentsafe`. Most adopters upgrade with no change. Two defaults change so that the demo
+authority's synthetic policy never enforces in front of a real service; read the entries below if
+you do either of these:
+
+- run `agentsafe proxy` (or `run`, `gateway`, `intercept --govern`) in enforcement with no
+  Decionis key in front of an upstream that is not loopback; or
+- rely on `agentsafe init` writing `authority.mode: enforcement` when no `--mode` is given.
+
+The local doubles' and the demo's reason codes now match what Decionis returns; verdicts are
+unchanged.
 
 - The repository moved from `decionis/agent-safe-pipeline` to `decionis/agentsafe`. Links, package
   metadata, the release-signing identity and the Homebrew tap URL name the new repository. The old
