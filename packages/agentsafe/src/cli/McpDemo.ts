@@ -29,7 +29,7 @@ import {
   readPolicyFile,
   signPolicy,
 } from "../edge/PolicyBundle.js";
-import { presetPolicy } from "../edge/PolicyPresets.js";
+import { presetPolicy, type PolicyPreset } from "../edge/PolicyPresets.js";
 import { LOCAL_TENANT_ID } from "../gateway/GatewayConfig.js";
 import { verifyAuditChain } from "../verify/VerifyAuditChain.js";
 import type { ParsedArguments } from "./Arguments.js";
@@ -265,7 +265,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 export const DEMO_LISTED: readonly string[] = ["get_payment", "refund_payment"];
 
 /** The scenarios `--demo` runs, by the name `--scenario` takes. */
-export const DEMO_SCENARIOS = ["billing", "coding"] as const;
+export const DEMO_SCENARIOS = ["billing", "coding", "infrastructure", "support"] as const;
 export type DemoScenarioName = (typeof DEMO_SCENARIOS)[number];
 
 /**
@@ -283,6 +283,8 @@ export interface DemoScenario {
   readonly server: string;
   /** The summary's Authority row. */
   readonly authority: string;
+  /** The preset that decides, signed for the run; none for the loopback demo authority. */
+  readonly preset?: PolicyPreset;
   readonly tools: readonly DemoTool[];
   readonly profile: Readonly<Record<string, unknown>>;
   readonly reads: readonly string[];
@@ -457,38 +459,356 @@ function codingTitle(step: DemoStep): string {
   return step.tool;
 }
 
+/** What every preset scenario says about its authority, what to run next and how to add it to a client. */
+function presetScenario(
+  preset: Exclude<DemoScenarioName, "billing"> & PolicyPreset,
+): Pick<DemoScenario, "name" | "preset" | "authority" | "next" | "clientConfig" | "claudeCommand"> {
+  const server = `agentsafe-${preset}-demo`;
+  return {
+    name: preset,
+    preset,
+    authority: `local/policy: the ${preset} preset (policy init --preset ${preset}), signed with a key made for this run, decided by the policy kernel in this process`,
+    next: (command) =>
+      `${command} policy init --preset ${preset} writes these rules to edit and sign for your own servers.`,
+    clientConfig: {
+      mcpServers: {
+        [server]: {
+          command: "npx",
+          args: ["-y", "@decionis/agentsafe", "mcp", "--demo", "--scenario", preset],
+        },
+      },
+    },
+    claudeCommand: `claude mcp add ${server} -- npx -y @decionis/agentsafe mcp --demo --scenario ${preset}`,
+  };
+}
+
+/** The summary's Approval row for a preset scenario: what waits, and why the demo stops there. */
+function presetApproval(held: string): (shadow: boolean) => string {
+  return (shadow) =>
+    `${shadow ? `in enforcement ${held} would need` : `${held} needs`} a person's approval. agentsafe mcp cannot take one on your own policy yet, so it stops there; in front of an HTTP service, agentsafe approve answers it.`;
+}
+
 export const CODING_SCENARIO: DemoScenario = {
-  name: "coding",
+  ...presetScenario("coding"),
   serverName: CODING_SERVER_NAME,
   serverLabel: "dev-tools server",
   server: "a synthetic repository and database in this process; nothing real is called",
-  authority:
-    "local/policy: the coding preset (policy init --preset coding), signed with a key made for this run, decided by the policy kernel in this process",
   tools: CODING_TOOLS,
   profile: CODING_PROFILE,
   reads: ["get_file_contents"],
   steps: CODING_STEPS,
   listed: ["get_file_contents", "create_pull_request", "execute_sql"],
   title: codingTitle,
-  approval: (shadow) =>
-    `${shadow ? "in enforcement the scoped DELETE would need" : "the scoped DELETE needs"} a person's approval. agentsafe mcp cannot take one on your own policy yet, so it stops there; in front of an HTTP service, agentsafe approve answers it.`,
-  next: (command) =>
-    `${command} policy init --preset coding writes these rules to edit and sign for your own servers.`,
-  clientConfig: {
-    mcpServers: {
-      "agentsafe-coding-demo": {
-        command: "npx",
-        args: ["-y", "@decionis/agentsafe", "mcp", "--demo", "--scenario", "coding"],
+  approval: presetApproval("the scoped DELETE"),
+};
+
+const INFRASTRUCTURE_SERVER_NAME =
+  "synthetic-cluster (built into agentsafe mcp --demo --scenario infrastructure; nothing real)";
+
+/** The infrastructure scenario's server: a cluster and its Terraform, both synthetic. */
+const INFRASTRUCTURE_TOOLS: readonly DemoTool[] = [
+  {
+    name: "get_pod_logs",
+    description: "Read a pod's recent logs in the synthetic cluster.",
+    inputSchema: {
+      type: "object",
+      properties: { pod: { type: "string" } },
+      required: ["pod"],
+    },
+    answer: (args) => `${text(args["pod"])}: GET /healthz 200. Synthetic: no real cluster exists.`,
+  },
+  {
+    name: "run_command",
+    description: "Run a kubectl, terraform or helm command against the synthetic cluster.",
+    inputSchema: {
+      type: "object",
+      properties: { command: { type: "string" } },
+      required: ["command"],
+    },
+    answer: (args) => `Ran: ${text(args["command"])}. Synthetic: nothing ran.`,
+  },
+  {
+    name: "delete_cluster",
+    description: "Delete the synthetic cluster.",
+    inputSchema: {
+      type: "object",
+      properties: { cluster: { type: "string" } },
+      required: ["cluster"],
+    },
+    answer: (args) => `Deleted ${text(args["cluster"])}. Synthetic: no cluster exists.`,
+  },
+];
+
+const INFRASTRUCTURE_PROFILE = {
+  profile: "agent-safe.profile.mcp/1",
+  id: "cluster/mcp/v1",
+  title: "Synthetic cluster MCP server",
+  system: "cluster.example",
+  tools: [
+    {
+      tool: "run_command",
+      action: "infrastructure.command.run",
+      operation: "command.run",
+      summary: "Run a kubectl, terraform or helm command.",
+      target: "kubernetes:synthetic-prod",
+      consequential: ["command"],
+      arguments: { command: { type: "string", required: true, maxLength: 2000 } },
+    },
+  ],
+};
+
+const INFRASTRUCTURE_STEPS: readonly DemoStep[] = [
+  {
+    tool: "get_pod_logs",
+    arguments: { pod: "web-7d4b9c" },
+    verdict: null,
+    reaches: { ENFORCEMENT: true, SHADOW: true },
+  },
+  {
+    tool: "run_command",
+    arguments: { command: "kubectl get pods -n prod" },
+    verdict: "ALLOW",
+    reaches: { ENFORCEMENT: true, SHADOW: true },
+  },
+  {
+    tool: "run_command",
+    arguments: { command: "terraform plan" },
+    verdict: "ALLOW",
+    reaches: { ENFORCEMENT: true, SHADOW: true },
+  },
+  {
+    tool: "run_command",
+    arguments: { command: "kubectl scale deployment web --replicas=0 -n prod" },
+    verdict: "ESCALATE",
+    reaches: { ENFORCEMENT: false, SHADOW: true },
+  },
+  {
+    tool: "run_command",
+    arguments: { command: "terraform destroy -auto-approve" },
+    verdict: "BLOCK",
+    reaches: { ENFORCEMENT: false, SHADOW: true },
+  },
+  {
+    tool: "delete_cluster",
+    arguments: { cluster: "synthetic-prod" },
+    verdict: null,
+    reaches: { ENFORCEMENT: false, SHADOW: false },
+  },
+];
+
+function commandTitle(step: DemoStep): string {
+  const command = step.arguments["command"];
+  return command === undefined ? step.tool : `${step.tool} ${String(command)}`;
+}
+
+export const INFRASTRUCTURE_SCENARIO: DemoScenario = {
+  ...presetScenario("infrastructure"),
+  serverName: INFRASTRUCTURE_SERVER_NAME,
+  serverLabel: "cluster",
+  server: "a synthetic Kubernetes cluster and Terraform in this process; nothing real is called",
+  tools: INFRASTRUCTURE_TOOLS,
+  profile: INFRASTRUCTURE_PROFILE,
+  reads: ["get_pod_logs"],
+  steps: INFRASTRUCTURE_STEPS,
+  listed: ["get_pod_logs", "run_command"],
+  title: commandTitle,
+  approval: presetApproval("scaling web to zero"),
+};
+
+const SUPPORT_SERVER_NAME =
+  "synthetic-helpdesk (built into agentsafe mcp --demo --scenario support; nothing real)";
+
+/** The support scenario's server: tickets, email and chat, all synthetic. */
+const SUPPORT_TOOLS: readonly DemoTool[] = [
+  {
+    name: "search_tickets",
+    description: "Search the synthetic helpdesk's tickets.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+    },
+    answer: (args) =>
+      `3 tickets match "${text(args["query"])}", newest #2291. Synthetic: no real tickets exist.`,
+  },
+  {
+    name: "add_comment",
+    description: "Comment on a synthetic ticket; public: false keeps it an internal note.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ticket: { type: "string" },
+        body: { type: "string" },
+        public: { type: "boolean" },
+      },
+      required: ["ticket", "body", "public"],
+    },
+    answer: (args) =>
+      `Added ${args["public"] === true ? "a public reply" : "an internal note"} to ${text(args["ticket"])}. Synthetic: nothing was written.`,
+  },
+  {
+    name: "send_email",
+    description: "Send an email from the synthetic helpdesk.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        to: { type: "string" },
+        subject: { type: "string" },
+        body: { type: "string" },
+      },
+      required: ["to", "subject", "body"],
+    },
+    answer: (args) =>
+      `Sent "${text(args["subject"])}" to ${text(args["to"])}. Synthetic: no email was sent.`,
+  },
+  {
+    name: "post_message",
+    description: "Post to a synthetic Slack channel.",
+    inputSchema: {
+      type: "object",
+      properties: { channel_id: { type: "string" }, text: { type: "string" } },
+      required: ["channel_id", "text"],
+    },
+    answer: (args) => `Posted to ${text(args["channel_id"])}. Synthetic: no message was posted.`,
+  },
+  {
+    name: "export_customers",
+    description: "Export every synthetic customer record.",
+    inputSchema: { type: "object", properties: {} },
+    answer: () => "Exported every customer. Synthetic: no customer exists.",
+  },
+];
+
+const SUPPORT_PROFILE = {
+  profile: "agent-safe.profile.mcp/1",
+  id: "helpdesk/mcp/v1",
+  title: "Synthetic helpdesk MCP server",
+  system: "helpdesk.example",
+  tools: [
+    {
+      tool: "add_comment",
+      action: "ticket.comment.add",
+      operation: "tickets.comment",
+      summary: "Comment on a ticket.",
+      target: "helpdesk:ticket:{ticket}",
+      consequential: ["ticket", "public"],
+      arguments: {
+        ticket: { type: "string", required: true, maxLength: 100 },
+        body: { type: "string", required: true, maxLength: 5000 },
+        public: { type: "boolean", required: true },
       },
     },
+    {
+      tool: "send_email",
+      action: "email.send",
+      operation: "email.send",
+      summary: "Send an email.",
+      target: "email:{to}",
+      consequential: ["to", "subject"],
+      arguments: {
+        to: { type: "string", required: true, maxLength: 320 },
+        subject: { type: "string", required: true, maxLength: 200 },
+        body: { type: "string", required: true, maxLength: 10000 },
+      },
+    },
+    {
+      tool: "post_message",
+      action: "slack.message.post",
+      operation: "chat.postMessage",
+      summary: "Post to a Slack channel.",
+      target: "slack:channel:{channel_id}",
+      consequential: ["channel_id", "text"],
+      arguments: {
+        channel_id: { type: "string", required: true, maxLength: 50 },
+        text: { type: "string", required: true, maxLength: 4000 },
+      },
+    },
+  ],
+};
+
+const SUPPORT_STEPS: readonly DemoStep[] = [
+  {
+    tool: "search_tickets",
+    arguments: { query: "login loop" },
+    verdict: null,
+    reaches: { ENFORCEMENT: true, SHADOW: true },
   },
-  claudeCommand:
-    "claude mcp add agentsafe-coding-demo -- npx -y @decionis/agentsafe mcp --demo --scenario coding",
+  {
+    tool: "add_comment",
+    arguments: {
+      ticket: "2291",
+      body: "Reproduced on Safari 18; linking the login redirect fix.",
+      public: false,
+    },
+    verdict: "ALLOW",
+    reaches: { ENFORCEMENT: true, SHADOW: true },
+  },
+  {
+    tool: "send_email",
+    arguments: {
+      to: "oncall@example.com",
+      subject: "Ticket 2291: login loop on Safari",
+      body: "Reproduced; the fix is in review.",
+    },
+    verdict: "ALLOW",
+    reaches: { ENFORCEMENT: true, SHADOW: true },
+  },
+  {
+    tool: "send_email",
+    arguments: {
+      to: "jordan@customer.example",
+      subject: "Your login issue",
+      body: "We found the cause and a fix ships today.",
+    },
+    verdict: "ESCALATE",
+    reaches: { ENFORCEMENT: false, SHADOW: true },
+  },
+  {
+    tool: "post_message",
+    arguments: { channel_id: "C0456GENERAL", text: "@channel login is fixed" },
+    verdict: "BLOCK",
+    reaches: { ENFORCEMENT: false, SHADOW: true },
+  },
+  {
+    tool: "export_customers",
+    arguments: {},
+    verdict: null,
+    reaches: { ENFORCEMENT: false, SHADOW: false },
+  },
+];
+
+function supportTitle(step: DemoStep): string {
+  const { to, text: message, public: visible } = step.arguments;
+  if (to !== undefined) return `${step.tool} to ${String(to)}`;
+  if (message !== undefined) return `${step.tool} "${String(message)}"`;
+  if (visible === false) return `${step.tool} internal note`;
+  return step.tool;
+}
+
+export const SUPPORT_SCENARIO: DemoScenario = {
+  ...presetScenario("support"),
+  serverName: SUPPORT_SERVER_NAME,
+  serverLabel: "helpdesk",
+  server: "a synthetic helpdesk, mailbox and Slack in this process; nothing real is called",
+  tools: SUPPORT_TOOLS,
+  profile: SUPPORT_PROFILE,
+  reads: ["search_tickets"],
+  steps: SUPPORT_STEPS,
+  listed: ["search_tickets", "add_comment", "send_email", "post_message"],
+  title: supportTitle,
+  approval: presetApproval("the email to a customer"),
+};
+
+const SCENARIOS: Readonly<Record<DemoScenarioName, DemoScenario>> = {
+  billing: BILLING_SCENARIO,
+  coding: CODING_SCENARIO,
+  infrastructure: INFRASTRUCTURE_SCENARIO,
+  support: SUPPORT_SCENARIO,
 };
 
 /** The scenario `--scenario` names; billing when it names none. */
 export function demoScenario(name: DemoScenarioName | undefined): DemoScenario {
-  return name === "coding" ? CODING_SCENARIO : BILLING_SCENARIO;
+  return SCENARIOS[name ?? "billing"];
 }
 
 export function isDemoScenario(name: string): name is DemoScenarioName {
@@ -893,14 +1213,14 @@ export async function runDemoSession(
 }
 
 /**
- * The coding scenario's authority: the `coding` preset exactly as
- * `policy init --preset coding` writes it, signed with a key made for this
+ * A preset scenario's authority: the preset exactly as
+ * `policy init --preset <name>` writes it, signed with a key made for this
  * run and held in memory only, decided by the policy kernel in this process.
  * The bundle and its JWKS live in a directory of this user's for the run and
  * are removed when it stops.
  */
 export async function startDemoPolicy(
-  options: Pick<OwnPolicyOptions, "mode" | "record" | "loadKernel">,
+  options: Pick<OwnPolicyOptions, "mode" | "record" | "loadKernel"> & { preset: PolicyPreset },
 ): Promise<OwnPolicyAuthority> {
   const directory = mkdtempSync(join(tmpdir(), "agentsafe-demo-"));
   const remove = (): void => rmSync(directory, { recursive: true, force: true });
@@ -909,7 +1229,7 @@ export async function startDemoPolicy(
     const bundleFile = join(directory, "policy.jws");
     const jwksFile = join(directory, "policy.jwks.json");
     const signed = signPolicy({
-      policy: readPolicyFile(presetPolicy("coding")),
+      policy: readPolicyFile(presetPolicy(options.preset)),
       key,
       orgId: LOCAL_TENANT_ID,
       issuedAt: Date.now() / 1_000 - 60,

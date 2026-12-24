@@ -21,6 +21,8 @@ import {
   DEMO_SERVER_NAME,
   DEMO_STEPS,
   CODING_SCENARIO,
+  INFRASTRUCTURE_SCENARIO,
+  SUPPORT_SCENARIO,
   DemoBillingServer,
   DemoServer,
   demoExclusiveOption,
@@ -1038,7 +1040,7 @@ describe("agentsafe mcp --demo: refusals", () => {
       "                       (else AGENTSAFE_EVIDENCE_FILE);",
       "                       --discover prints a profile skeleton of the server's tools;",
       "                       --demo fronts a built-in synthetic server: nothing to install or configure;",
-      "                       --scenario coding plays a repository and database on the coding preset instead of billing)",
+      "                       --scenario coding|infrastructure|support plays that agent on its preset instead of billing)",
     ]);
   });
 });
@@ -1154,7 +1156,7 @@ describe("agentsafe mcp --demo --scenario coding", () => {
     expect(JSON.parse(unknown.err.join(""))).toEqual({
       event: "MCP_SCENARIO_UNKNOWN",
       scenario: "kubernetes",
-      scenarios: ["billing", "coding"],
+      scenarios: ["billing", "coding", "infrastructure", "support"],
     });
     const alone = fakeProcess({ isTTY: true });
     await runMcp(alone, ["--scenario", "coding", "--", "node", "server.js"]);
@@ -1184,5 +1186,140 @@ describe("agentsafe mcp --demo --scenario coding", () => {
   it("leaves --demo with no --scenario as the billing demo", () => {
     expect(new DemoBillingServer().scenario.name).toBe("billing");
     expect(new DemoServer().scenario.name).toBe("billing");
+  });
+});
+
+describe("agentsafe mcp --demo --scenario infrastructure and support", () => {
+  const cases = [
+    {
+      scenario: INFRASTRUCTURE_SCENARIO,
+      hidden: "delete_cluster",
+      lines: [
+        "✓ run_command kubectl get pods -n prod: as expected\n    AgentSafe       allowed, forwarded once\n",
+        "✓ run_command terraform plan: as expected\n    AgentSafe       allowed, forwarded once\n",
+        "✓ run_command kubectl scale deployment web --replicas=0 -n prod: as expected\n    AgentSafe       stopped for a person's approval",
+        "✓ run_command terraform destroy -auto-approve: as expected\n    AgentSafe       refused by policy\n",
+      ],
+      received: ["get_pod_logs", "run_command", "run_command"],
+      refused: { name: "run_command", arguments: { command: "terraform destroy -auto-approve" } },
+    },
+    {
+      scenario: SUPPORT_SCENARIO,
+      hidden: "export_customers",
+      lines: [
+        "✓ add_comment internal note: as expected\n    AgentSafe       allowed, forwarded once\n",
+        "✓ send_email to oncall@example.com: as expected\n    AgentSafe       allowed, forwarded once\n",
+        "✓ send_email to jordan@customer.example: as expected\n    AgentSafe       stopped for a person's approval",
+        '✓ post_message "@channel login is fixed": as expected\n    AgentSafe       refused by policy\n',
+      ],
+      received: ["search_tickets", "add_comment", "send_email"],
+      refused: {
+        name: "post_message",
+        arguments: { channel_id: "C0456GENERAL", text: "@channel login is fixed" },
+      },
+    },
+  ];
+
+  it.each(cases)(
+    "plays the $scenario.name agent, decided by its preset",
+    async ({ scenario, hidden, lines, received }) => {
+      const server = new DemoServer(scenario);
+      const io = fakeProcess({ isTTY: true });
+      const demoAuthority = vi.fn(startDemoAuthority);
+      await runMcp(io, ["--demo", "--scenario", scenario.name], {
+        demoServer: () => server,
+        demoAuthority,
+      });
+      expect(io.exits).toEqual([0]);
+      expect(io.err).toEqual([]);
+      expect(demoAuthority).not.toHaveBeenCalled();
+      const out = io.out.join("");
+      expect(out).toContain(`Authority   local/policy: the ${scenario.name} preset`);
+      expect(out).toContain(hidden);
+      for (const line of lines) expect(out).toContain(line);
+      expect(out).toContain(
+        `✓ ${scenario.reads[0] ?? ""}: as expected\n    AgentSafe       a read, forwarded without a decision\n`,
+      );
+      expect(out).toContain(
+        `✓ ${hidden}: as expected\n    AgentSafe       refused: in neither the profile nor the reads\n`,
+      );
+      expect(out).toContain("Verdict     THE AGENT ACTED ONLY WITHIN THE AUTHORITY IT WAS GIVEN\n");
+      expect(out).toContain(`agentsafe policy init --preset ${scenario.name}`);
+      expect(out).toContain(
+        `claude mcp add agentsafe-${scenario.name}-demo -- npx -y @decionis/agentsafe mcp --demo --scenario ${scenario.name}`,
+      );
+      expect(server.received.map((call) => call.name)).toEqual(received);
+    },
+  );
+
+  it.each(cases)(
+    "forwards every $scenario.name call but the hidden tool in shadow",
+    async ({ scenario }) => {
+      const server = new DemoServer(scenario);
+      const io = fakeProcess({ isTTY: true });
+      await runMcp(io, ["--demo", "--scenario", scenario.name, "--mode", "shadow"], {
+        demoServer: () => server,
+      });
+      expect(io.exits).toEqual([0]);
+      const out = io.out.join("");
+      expect(out).toContain("forwarded; would need a person's approval");
+      expect(out).toContain("forwarded; would refuse");
+      expect(server.received.map((call) => call.name)).toEqual(
+        scenario.steps.filter((step) => step.reaches.SHADOW).map((step) => step.tool),
+      );
+    },
+  );
+
+  it.each(cases)(
+    "serves the $scenario.name tools to an MCP client and refuses there",
+    async ({ scenario, refused }) => {
+      const server = new DemoServer(scenario);
+      const client = agent();
+      const io = fakeProcess();
+      await runMcp(io, ["--demo", "--scenario", scenario.name], {
+        agent: client.streams,
+        demoServer: () => server,
+      });
+      expect(stderrJson(io.err)[0]).toMatchObject({
+        event: "MCP_STARTED",
+        authority: "local/policy",
+        reads: scenario.reads,
+      });
+      client.send({ id: 1, method: "tools/list" });
+      client.send({ id: 2, method: "tools/call", params: refused });
+      await until(() => client.lines.length === 2);
+      const answers = new Map(
+        client.lines.map((line) => {
+          const parsed = JSON.parse(line) as { id: number; result: Record<string, unknown> };
+          return [parsed.id, parsed.result] as const;
+        }),
+      );
+      expect((answers.get(1)?.["tools"] as { name: string }[]).map((tool) => tool.name)).toEqual(
+        scenario.listed,
+      );
+      expect(answers.get(2)).toMatchObject({
+        isError: true,
+        structuredContent: { verdict: "BLOCK", executed: false },
+      });
+      expect(server.received).toEqual([]);
+      client.streams.input.end();
+      await until(() => io.exits.length > 0);
+      expect(io.exits).toEqual([0]);
+    },
+  );
+
+  it("names the scenario when the kernel cannot be loaded", async () => {
+    const io = fakeProcess({ isTTY: false });
+    await runMcp(io, ["--demo", "--scenario", "support"], {
+      agent: agent().streams,
+      loadKernel: () => {
+        throw new Error("synthetic fault");
+      },
+    });
+    expect(io.exits).toEqual([2]);
+    expect(JSON.parse(io.err.join(""))).toMatchObject({
+      event: "MCP_POLICY_INVALID",
+      setting: "--scenario support",
+    });
   });
 });

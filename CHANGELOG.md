@@ -3,6 +3,16 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: `agentsafe mcp --demo --scenario infrastructure` and `--scenario support` play two more
+  agents on their presets, beside `coding` and `billing`. `infrastructure` fronts a synthetic
+  cluster: `kubectl get pods` and `terraform plan` are allowed, scaling a deployment to zero waits
+  for a person and `terraform destroy` is refused. `support` fronts a synthetic helpdesk: an
+  internal note and an email to on-call are allowed, an email to a customer waits for a person and
+  an `@channel` post is refused. Each adds to a client as `agentsafe-<scenario>-demo`.
+  `MCP_SCENARIO_UNKNOWN` now lists the four scenarios.
+
 ## Library 1.4.0, runtime 1.4.0 — 2026-12-24
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise)

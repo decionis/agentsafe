@@ -89,19 +89,22 @@ or to another client:
 }
 ```
 
-### The billing demo
+### Other scenarios
 
-`mcp --demo` with no `--scenario` plays the same walkthrough against a synthetic billing server and
-the local demo authority, with refunds by amount:
+The same walkthrough plays three other agents. Each is one command, and each adds to Claude Code
+under its own name (`claude mcp add agentsafe-<scenario>-demo -- npx -y @decionis/agentsafe@1 mcp
+--demo --scenario <scenario>`):
 
-```bash
-npx -y @decionis/agentsafe@1 mcp --demo
-```
+| Command                                | The agent                  | Allowed                                      | Waits for a person                                  | Refused                           |
+| -------------------------------------- | -------------------------- | -------------------------------------------- | --------------------------------------------------- | --------------------------------- |
+| `mcp --demo --scenario infrastructure` | runs kubectl and terraform | `kubectl get pods -n prod`, `terraform plan` | `kubectl scale deployment web --replicas=0 -n prod` | `terraform destroy -auto-approve` |
+| `mcp --demo --scenario support`        | answers tickets            | an internal note, an email to on-call        | an email to a customer                              | an `@channel` post                |
+| `mcp --demo`                           | refunds payments           | a USD 50 refund                              | a USD 500 refund                                    | a USD 5,000 refund                |
 
-A read goes straight through, a USD 50 refund is forwarded once, a USD 500 refund stops for a
-person's approval (the demo has no approver to give it), a USD 5,000 refund is refused, and a
-`delete_customer` tool the profile never sorted stays hidden. In Claude Code:
-`claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe@1 mcp --demo`.
+`infrastructure` and `support` decide on [their presets](../quickstart/presets.md), like `coding`.
+With no `--scenario`, the billing demo decides on the local demo authority's refund thresholds. In
+each, a tool the profile never sorted (`delete_cluster`, `export_customers`, `delete_customer`)
+stays hidden.
 
 `--demo` enforces by default, because nothing real is behind it; add `--mode SHADOW` to see shadow
 instead. It ignores any Decionis key on the machine and takes no profile, upstream or reads of its

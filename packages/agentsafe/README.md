@@ -125,8 +125,9 @@ walkthrough instead; started by a client, it is an MCP server and waits for the 
 and a `SELECT` go through, a draft pull request is opened, a `DELETE` with a `WHERE` stops for a
 person's approval (nobody can give it in the demo), `DROP TABLE users` is refused, and a tool nobody
 sorted stays hidden. The `coding` preset decides, on the policy kernel in the process; write it for
-your own servers with `agentsafe policy init --preset coding`. `mcp --demo` alone is a billing
-server, with refunds by amount.
+your own servers with `agentsafe policy init --preset coding`. `--scenario infrastructure` plays
+kubectl and terraform, `--scenario support` tickets, email and Slack, and `mcp --demo` alone is a
+billing server, with refunds by amount.
 
 To govern your own server, follow
 [Govern an MCP server's tools](https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md): the profile, each client's
