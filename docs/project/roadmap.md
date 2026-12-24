@@ -119,6 +119,9 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
 - [`v1.3.0`](https://github.com/decionis/agentsafe/releases/tag/v1.3.0) enforces your own signed policy with no Decionis account and answers its holds on the
   same machine ([Enforce your own policy](../quickstart/localpolicy.md)), and adds the `evm` adapter
   family ([EVM transactions](../evm/README.md)).
+- [`v1.4.0`](https://github.com/decionis/agentsafe/releases/tag/v1.4.0) starts a policy from rules for a coding agent, infrastructure, support or reads
+  only ([Policy presets](../quickstart/presets.md)), and `mcp --demo --scenario coding` shows the
+  coding preset deciding a repository and a database ([MCP server](../authority/mcp-server.md#try-it-in-one-command)).
 
 See [GitHub Releases](https://github.com/decionis/agentsafe/releases) and the
 [release-verification guide](../../CONTRIBUTING.md#releases) for immutable artifacts and verification
