@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@decionis/agent-safe-pipeline.svg)](https://www.npmjs.com/package/@decionis/agent-safe-pipeline)
 [![Continuous integration](https://github.com/decionis/agentsafe/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/decionis/agentsafe/actions/workflows/deploy.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/decionis/agentsafe/badge)](https://scorecard.dev/viewer/?uri=github.com/decionis/agentsafe)
+[![OpenSSF Scorecard](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdecionis%2Fagentsafe%2Fmetrics%2Fmetrics%2Fscorecard.json&query=%24.score&suffix=%2F10&label=OpenSSF%20Scorecard&color=blue)](https://github.com/decionis/agentsafe/blob/metrics/metrics/scorecard.json)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14098/badge)](https://www.bestpractices.dev/projects/14098)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/decionis/agentsafe/blob/master/LICENSE)
 
