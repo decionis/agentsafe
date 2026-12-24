@@ -13,6 +13,13 @@ agentsafe policy sign policy.yaml
 agentsafe mcp --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
 ```
 
+To watch a preset decide before writing anything, `mcp --demo` plays an agent against a synthetic
+server on the `coding`, `infrastructure` or `support` preset, with no key and no network:
+
+```bash
+npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure
+```
+
 Both `agentsafe mcp` and `agentsafe proxy` start in shadow: every call runs and the decision is
 recorded. Read the decisions, change the rules, sign again, and add `--mode enforcement` when they
 look right.

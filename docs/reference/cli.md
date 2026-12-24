@@ -155,7 +155,7 @@ start is exit `2`; the upstream server exiting, being unreachable or turning `in
 (`MCP_UPSTREAM_PROTOCOL`), is exit `1`; the agent closing stdin, `SIGTERM` or `SIGINT` is exit `0`,
 after the calls in flight have answered.
 
-### `agentsafe mcp --demo [--scenario <billing|coding>] [--mode <m>] [--actor <id>]`
+### `agentsafe mcp --demo [--scenario <billing|coding|infrastructure|support>] [--mode <m>] [--actor <id>]`
 
 The MCP server with nothing to set up: a built-in synthetic billing MCP server runs in the same
 process, behind the same proxy, guard and evidence chain, governed by the profile in
@@ -176,11 +176,22 @@ not started. In a terminal it reads a file, runs `SELECT count(*) FROM users` (a
 draft pull request (allowed), runs a `DELETE` with a `WHERE` (stopped for a person's approval, which
 `agentsafe mcp` cannot take on your own policy yet), runs `DROP TABLE users` (refused) and calls
 `delete_repository` (hidden and refused). For a client, the entry is `agentsafe-coding-demo` with
-`--scenario coding` added to the arguments. `--scenario` without `--demo` is refused
-(`MCP_SCENARIO_WITHOUT_DEMO`), and another name is refused listing the scenarios
-(`MCP_SCENARIO_UNKNOWN`), exit `2`. The single executable does not carry the kernel and refuses the
-coding scenario (`MCP_POLICY_INVALID`, `setting` `--scenario coding`); `--scenario billing`, the
-default, runs anywhere.
+`--scenario coding` added to the arguments.
+
+`--scenario infrastructure` and `--scenario support` work the same way on their presets.
+`infrastructure` fronts a synthetic cluster: `get_pod_logs` is a read, `run_command` is governed and
+`delete_cluster` is in neither; `kubectl get pods -n prod` and `terraform plan` are allowed,
+`kubectl scale deployment web --replicas=0 -n prod` stops for a person's approval and
+`terraform destroy -auto-approve` is refused. `support` fronts a synthetic helpdesk:
+`search_tickets` is a read, `add_comment`, `send_email` and `post_message` are governed and
+`export_customers` is in neither; an internal note and an email to `oncall@example.com` are allowed,
+an email to a customer stops for a person's approval and an `@channel` post is refused. Their client
+entries are `agentsafe-infrastructure-demo` and `agentsafe-support-demo`.
+
+`--scenario` without `--demo` is refused (`MCP_SCENARIO_WITHOUT_DEMO`), and another name is refused
+listing the scenarios (`MCP_SCENARIO_UNKNOWN`), exit `2`. The single executable does not carry the
+kernel and refuses the preset scenarios (`MCP_POLICY_INVALID`, `setting` `--scenario <name>`);
+`--scenario billing`, the default, runs anywhere.
 
 When an MCP client starts it (stdout is not a terminal), it serves MCP on stdio like any
 `agentsafe mcp`, and the `MCP_CALL` and evidence lines go to stderr. `MCP_STARTED` says

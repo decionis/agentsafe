@@ -56,8 +56,9 @@ npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
 The rules deciding it are the `coding` preset, which `policy init --preset coding` writes for your
-own servers ([presets](./docs/quickstart/presets.md)). `mcp --demo` alone plays the same walkthrough
-with refunds:
+own servers ([presets](./docs/quickstart/presets.md)). `--scenario infrastructure` plays an agent
+running kubectl and terraform, `--scenario support` one answering tickets, email and Slack, and
+`mcp --demo` alone plays the same walkthrough with refunds:
 
 <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused. The billing server receives only the read and the USD 50 refund. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/mcp.gif" width="1000">
 
@@ -169,7 +170,8 @@ claude mcp add agentsafe-coding-demo -- \
 Run in a terminal, the same command plays a walkthrough; started by a client, it is an MCP server
 and waits for the client. A file read and a `SELECT` go through, a draft pull request is opened, a
 `DELETE` with a `WHERE` waits for a person, `DROP TABLE users` is refused, and a
-`delete_repository` tool nobody sorted stays hidden. Without `--scenario coding` it is a billing
+`delete_repository` tool nobody sorted stays hidden. `--scenario infrastructure` and
+`--scenario support` play a cluster and a helpdesk instead, and with no `--scenario` it is a billing
 server, with refunds by amount.
 [Govern an MCP server's tools](./docs/authority/mcp-server.md) puts it in front of your own server.
 

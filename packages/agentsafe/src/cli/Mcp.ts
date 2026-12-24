@@ -702,10 +702,11 @@ export async function runMcp(
       });
       return;
     }
-  } else if (demoRun && scenario.name === "coding") {
-    // The coding scenario decides on the coding preset, signed for this run.
+  } else if (demoRun && scenario.preset !== undefined) {
+    // A preset scenario decides on its preset, signed for this run.
     try {
       own = await startDemoPolicy({
+        preset: scenario.preset,
         mode,
         record: (record) => link(JSON.parse(JSON.stringify(record)) as Record<string, unknown>),
         ...(dependencies.loadKernel === undefined ? {} : { loadKernel: dependencies.loadKernel }),
@@ -713,7 +714,7 @@ export async function runMcp(
     } catch (error) {
       if (!(error instanceof OwnPolicyRefused)) throw error;
       refuse("MCP_POLICY_INVALID", {
-        setting: "--scenario coding",
+        setting: `--scenario ${scenario.name}`,
         reason: error.reason,
         ...(error.detail === null ? {} : { detail: error.detail }),
       });
