@@ -116,6 +116,9 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
   ([tag v1.1.0](https://github.com/decionis/agentsafe/releases/tag/v1.1.0)).
 - [`v1.2.0`](https://github.com/decionis/agentsafe/releases/tag/v1.2.0) adds an explicit workspace-default option when a runtime-key holder creates a
   fresh self-run gateway config. [CLI reference](../reference/cli.md#agentsafe-init)
+- [`v1.3.0`](https://github.com/decionis/agentsafe/releases/tag/v1.3.0) enforces your own signed policy with no Decionis account and answers its holds on the
+  same machine ([Enforce your own policy](../quickstart/localpolicy.md)), and adds the `evm` adapter
+  family ([EVM transactions](../evm/README.md)).
 
 See [GitHub Releases](https://github.com/decionis/agentsafe/releases) and the
 [release-verification guide](../../CONTRIBUTING.md#releases) for immutable artifacts and verification
