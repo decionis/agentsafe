@@ -101,7 +101,7 @@ agentsafe proxy \
 ```
 
 ```text
-AgentSafe 1.4.0
+AgentSafe 1.5.0
 
 Gateway      http://127.0.0.1:8080
 Upstream     http://localhost:4100

@@ -1,6 +1,6 @@
 {
   "name": "@decionis/agentsafe",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Open-source runtime for Decionis Control: an HTTP gateway and MCP proxy in front of your AI agents' writes. Policy decides, people approve exceptions, every decision is recorded.",
   "keywords": [
     "ai-agents",

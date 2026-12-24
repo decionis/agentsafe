@@ -3,7 +3,13 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.5.0, runtime 1.5.0 — 2026-12-24
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+`agentsafe mcp --demo` plays an infrastructure agent and a support agent on their presets, beside
+the coding and billing ones, so each preset can be watched deciding with one command. Nothing
+changes for an adopter who does not run the demo. The library is unchanged apart from its version
+and its README's Scorecard badge.
 
 - Runtime: `agentsafe mcp --demo --scenario infrastructure` and `--scenario support` play two more
   agents on their presets, beside `coding` and `billing`. `infrastructure` fronts a synthetic
