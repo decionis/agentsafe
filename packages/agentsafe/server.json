@@ -3,9 +3,9 @@
   "name": "com.decionis/agentsafe",
   "title": "AgentSafe",
   "description": "Governs a streamable-HTTP MCP server's tools by policy; each governed call is recorded.",
-  "websiteUrl": "https://github.com/decionis/agent-safe-pipeline/blob/master/docs/authority/mcp-server.md",
+  "websiteUrl": "https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md",
   "repository": {
-    "url": "https://github.com/decionis/agent-safe-pipeline",
+    "url": "https://github.com/decionis/agentsafe",
     "source": "github",
     "subfolder": "packages/agentsafe"
   },

@@ -92,12 +92,12 @@ escalation resolver for both Presence shapes, and a sealed handler seam.
 It is not a hosted service, not the authority (that is Decionis Control, the hosted service it is
 the open-source runtime for, or your own
 implementation of the two interfaces in
-[OPEN-CORE.md](https://github.com/decionis/agent-safe-pipeline/blob/master/OPEN-CORE.md)), and not
+[OPEN-CORE.md](https://github.com/decionis/agentsafe/blob/master/OPEN-CORE.md)), and not
 a substitute for the controls the host owns: executor isolation, agent egress denial, credential
 scoping
-([THREAT-MODEL.md](https://github.com/decionis/agent-safe-pipeline/blob/master/THREAT-MODEL.md),
+([THREAT-MODEL.md](https://github.com/decionis/agentsafe/blob/master/THREAT-MODEL.md),
 "Accepted risks"). The Kubernetes manifest in the repository's
-[deployment kit](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/README.md) is
+[deployment kit](https://github.com/decionis/agentsafe/blob/master/deploy/README.md) is
 where those controls are written down.
 
 ## The wire contract
@@ -196,7 +196,7 @@ The answer, in enforcement:
 ```
 
 `outcome` is one of the executor's four
-([execution outcomes](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/execution-outcomes.md)):
+([execution outcomes](https://github.com/decionis/agentsafe/blob/master/docs/execution-outcomes.md)):
 `COMPLETED`, `BLOCKED`, `FAILED_BEFORE_DISPATCH`, `UNKNOWN_AFTER_DISPATCH`, or `ESCALATE_PENDING`
 while a person has yet to answer. A `BLOCK` comes back with `executed: false`, no `authorization`,
 and the reason codes. An `ESCALATE` comes back the same way, plus an `escalation` object when the
@@ -218,12 +218,12 @@ parameter, or a credential. An observed effect that is not the authorised one le
 `COMPLETED`, because the handler returned, and says the rest in this block with `EFFECT_MISMATCH`
 among the reason codes; what the executor then does about it is
 `EXECUTOR_ON_EFFECT_MISMATCH`. The states and the mismatch behaviour are in
-[execution outcomes](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/execution-outcomes.md).
+[execution outcomes](https://github.com/decionis/agentsafe/blob/master/docs/execution-outcomes.md).
 
 In shadow, `mode` is `SHADOW`, `outcome` is the observation status (`OBSERVED`, `UNAVAILABLE`,
 `TIMED_OUT`, `INVALID`), `executed` is always `false`, and `authorization` is always `null`. The
 production action, if there is one, runs in the caller as it did before
-([shadow mode](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/shadow-mode.md)).
+([shadow mode](https://github.com/decionis/agentsafe/blob/master/docs/shadow-mode.md)).
 
 ### `POST /v1/reconciliations`
 
@@ -410,7 +410,7 @@ the edge or is exceeded, or a report is overdue; no licence condition ever stops
 decision. Without the variable, or without the module, nothing changes: Decionis decides, as it
 always has. How a deployment runs it, how bundles refresh, what expiry does, replicas, usage reports
 and air-gapped operation are in
-[the edge evaluator](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/edge-evaluator.md).
+[the edge evaluator](https://github.com/decionis/agentsafe/blob/master/docs/edge-evaluator.md).
 
 ## Principals
 
@@ -844,7 +844,7 @@ host-specific checks, the fetch lock among them because a test process is its ow
 records each waiver as `POSTURE_WAIVED` on the security stream. It never waives `ROOT_UID`,
 `SA_TOKEN_PRESENT`, or `TLS_REJECT_DISABLED`, and it is refused under `NODE_ENV=production`. The checks say what the process can see; the container runtime, Pod
 Security Admission, and the network policy in the
-[deployment kit](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/README.md)
+[deployment kit](https://github.com/decionis/agentsafe/blob/master/deploy/README.md)
 are what make the posture true.
 
 ## Evidence and metrics
@@ -860,7 +860,7 @@ non-zero on any break; `verifyAuditChain(lines)` is the same walk as a function.
 recording `CHAIN_RESUMED`; a crash between two checkpoints leaves a visible sequence gap rather
 than a seamless chain. The envelope, the verifier's findings, and what the chain does not prove
 are in
-[docs/executor-evidence.md](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/executor-evidence.md).
+[docs/executor-evidence.md](https://github.com/decionis/agentsafe/blob/master/docs/executor-evidence.md).
 
 Counters with fixed label names count proposals by verdict, executions by outcome, refusals at
 the door by method, egress refusals by code, secret rotations by name, posture drift by check,
@@ -934,11 +934,11 @@ verified with a key the bundle carried would prove nothing, so the verifier will
 too late.
 
 The six playbooks, per incident class, are in
-[incident response](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/incident-response.md),
+[incident response](https://github.com/decionis/agentsafe/blob/master/docs/incident-response.md),
 with command-bearing copies under
-[`deploy/incident/`](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/incident)
+[`deploy/incident/`](https://github.com/decionis/agentsafe/blob/master/deploy/incident)
 and alerting rules as data, applied by nothing, in
-[`deploy/alerts/TrustedExecutor.yaml`](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/alerts/TrustedExecutor.yaml).
+[`deploy/alerts/TrustedExecutor.yaml`](https://github.com/decionis/agentsafe/blob/master/deploy/alerts/TrustedExecutor.yaml).
 
 ## The seam
 
@@ -995,9 +995,9 @@ The reference transport maps the provider's answer without inferring anything:
 An adopter with their own core replaces the transport and keeps everything else, because the
 profile's arithmetic, the projection, the comparison and the evidence belong to the adapter rather
 than the transport. What the executor implements of the profile, and what it does not claim, is in
-[BEAP conformance](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/beap-conformance.md);
+[BEAP conformance](https://github.com/decionis/agentsafe/blob/master/docs/beap-conformance.md);
 the confirmation states and the mismatch behaviour are in
-[execution outcomes](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/execution-outcomes.md).
+[execution outcomes](https://github.com/decionis/agentsafe/blob/master/docs/execution-outcomes.md).
 
 ### The cards family
 
@@ -1108,7 +1108,7 @@ allowed to read the application and the mounts under `/var/run/agent-safe`, to r
 `/var/lib/agent-safe` (the evidence chains' journal, which it writes and reads back after a
 restart), and to spawn nothing. The image holds no configuration and starts
 `agentsafe serve` with the reference forwarding handler. The
-[deployment kit](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/README.md) has
+[deployment kit](https://github.com/decionis/agentsafe/blob/master/deploy/README.md) has
 the manifests that supply the configuration, the posture and the two zones' network policies, the
 runbook from shadow to enforcement, and how to take the image the release workflow publishes and verify it instead of
 building your own.

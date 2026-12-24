@@ -14,8 +14,8 @@ authors:
 version: 1.2.0
 date-released: 2026-12-22
 license: Apache-2.0
-repository-code: https://github.com/decionis/agent-safe-pipeline
-url: https://github.com/decionis/agent-safe-pipeline
+repository-code: https://github.com/decionis/agentsafe
+url: https://github.com/decionis/agentsafe
 abstract: >-
   A runnable reference architecture in which AI agents propose actions but
   cannot authorize their own execution. The release includes an independently

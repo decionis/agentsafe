@@ -38,13 +38,13 @@ describe("Commerce source ownership", () => {
       const document = await read(`${directory}/README.md`);
       assert.ok(
         document.includes(
-          `https://github.com/decionis/agent-safe-pipeline/tree/${sourceCommit}/${historical}`,
+          `https://github.com/decionis/agentsafe/tree/${sourceCommit}/${historical}`,
         ),
         `${directory} must link the published source commit`,
       );
       assert.ok(
         document.includes(
-          `https://github.com/decionis/agent-safe-pipeline/blob/${sourceCommit}/${historical}/LICENSE`,
+          `https://github.com/decionis/agentsafe/blob/${sourceCommit}/${historical}/LICENSE`,
         ),
         `${directory} must retain access to the released license`,
       );

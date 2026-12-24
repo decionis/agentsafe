@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkIssue, checkMaintenance } from "../../scripts/CheckMaintenance.mjs";
 
-const remote = "https://github.com/decionis/agent-safe-pipeline";
+const remote = "https://github.com/decionis/agentsafe";
 const input = {
   workspace: "1.2.0",
   library: "1.2.0",

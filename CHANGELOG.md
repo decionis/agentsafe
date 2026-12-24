@@ -5,6 +5,13 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- The repository moved from `decionis/agent-safe-pipeline` to `decionis/agentsafe`. Links, package
+  metadata, the release-signing identity and the Homebrew tap URL name the new repository. The old
+  name is a read-only archive. It keeps commits pinned by `decionis/govern` v2, Go module versions
+  under the old path and the v1.2.0 downloads working; it does not redirect. If you tapped before
+  the move, re-point the tap ([macOS install](./docs/install/macos.md#homebrew)). Tags up to v1.2.0
+  verify against the old signing identity ([release tag signing](./docs/release-tag-signing.md)).
+  Package names, the CLI, images and JSON Schema `$id`s are unchanged.
 - Runtime: `agentsafe approve <hold-id>` and `agentsafe deny <hold-id>` answer an ESCALATE your
   own policy raised in front of an HTTP service, on the machine the gateway runs on. The gateway
   holds the request under a `hold_id`; an approval issues a single-use grant bound to exactly that

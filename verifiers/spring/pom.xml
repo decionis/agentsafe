@@ -11,7 +11,7 @@
 
   <name>Verifying Provider Profile for Spring</name>
   <description>An independent Java implementation of the Verifying Provider Profile (agent-safe.verifying-provider/1), with a servlet filter for Spring; the same class serves an Apigee Java callout.</description>
-  <url>https://github.com/decionis/agent-safe-pipeline/tree/master/verifiers/spring</url>
+  <url>https://github.com/decionis/agentsafe/tree/master/verifiers/spring</url>
   <licenses>
     <license>
       <name>Apache-2.0</name>
@@ -28,12 +28,12 @@
   </developers>
   <issueManagement>
     <system>GitHub Issues</system>
-    <url>https://github.com/decionis/agent-safe-pipeline/issues</url>
+    <url>https://github.com/decionis/agentsafe/issues</url>
   </issueManagement>
   <scm>
-    <connection>scm:git:https://github.com/decionis/agent-safe-pipeline.git</connection>
-    <developerConnection>scm:git:https://github.com/decionis/agent-safe-pipeline.git</developerConnection>
-    <url>https://github.com/decionis/agent-safe-pipeline/tree/master/verifiers/spring</url>
+    <connection>scm:git:https://github.com/decionis/agentsafe.git</connection>
+    <developerConnection>scm:git:https://github.com/decionis/agentsafe.git</developerConnection>
+    <url>https://github.com/decionis/agentsafe/tree/master/verifiers/spring</url>
   </scm>
 
   <properties>

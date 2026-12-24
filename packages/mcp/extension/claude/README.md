@@ -8,9 +8,9 @@ The Claude Desktop wrapper is `@decionis/commercegate-claude-extension`. It bund
 The wrapper source at the published MCP `v0.1.6` release is pinned to commit
 `087b591a19464ecfe0f8b33cac113cc6757944e6`:
 
-- [Released source](https://github.com/decionis/agent-safe-pipeline/tree/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension)
-- [Released README](https://github.com/decionis/agent-safe-pipeline/blob/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension/README.md)
-- [Released license](https://github.com/decionis/agent-safe-pipeline/blob/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension/LICENSE)
+- [Released source](https://github.com/decionis/agentsafe/tree/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension)
+- [Released README](https://github.com/decionis/agentsafe/blob/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension/README.md)
+- [Released license](https://github.com/decionis/agentsafe/blob/087b591a19464ecfe0f8b33cac113cc6757944e6/packages/commerce-mcp-claude-extension/LICENSE)
 - [GitHub MCP listing](https://github.com/mcp/com.decionis/commerce-gate)
 - [Commerce Gate documentation](https://commerce.decionis.com/mcp)
 

@@ -38,7 +38,7 @@ ways at a synthetic target: directly, through the gateway in shadow, and through
 enforcement.
 
 ```bash
-brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline && brew trust decionis/agent-safe && brew install agentsafe
+brew tap decionis/agent-safe https://github.com/decionis/agentsafe && brew trust decionis/agent-safe && brew install agentsafe
 agentsafe test
 ```
 
@@ -50,7 +50,7 @@ refused is the action. [What the test is and is not](./architecture/decisions/00
 **2. The infrastructure demo.** The test end to end, as a self-checking proof:
 
 ```bash
-git clone https://github.com/decionis/agent-safe-pipeline.git && cd agent-safe-pipeline
+git clone https://github.com/decionis/agentsafe.git && cd agent-safe-pipeline
 pnpm install --frozen-lockfile
 pnpm --filter @decionis/agent-safe-example-infra-scale demo
 ```
@@ -116,9 +116,9 @@ sufficient the moment the proposer is not a person.
   Jejelowo, Festus, "The Execution Verifiability Gap", Decionis Research, 2026,
   <https://decionis.com/research/execution-verifiability-gap>.
 - A run that does not do what this page says is a bug here, not a property of your system:
-  [open an issue](https://github.com/decionis/agent-safe-pipeline/issues) with
+  [open an issue](https://github.com/decionis/agentsafe/issues) with
   `agentsafe test --json`, or use the
-  [security policy](https://github.com/decionis/agent-safe-pipeline/security/policy) if it
+  [security policy](https://github.com/decionis/agentsafe/security/policy) if it
   touches security. A claim on this page that you can show to be wrong is corrected the same way.
 
 This page names no vendor and compares no product. It describes a failure mode and a test for it;

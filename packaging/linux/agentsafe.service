@@ -13,7 +13,7 @@
 #   systemctl enable --now agentsafe
 [Unit]
 Description=AgentSafe execution-authority gateway
-Documentation=https://github.com/decionis/agent-safe-pipeline/blob/master/docs/install/linux.md
+Documentation=https://github.com/decionis/agentsafe/blob/master/docs/install/linux.md
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/agentsafe/agentsafe.yaml

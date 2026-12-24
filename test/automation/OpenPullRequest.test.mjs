@@ -28,7 +28,7 @@ class FakeApiClient {
   }
 }
 
-const repository = "decionis/agent-safe-pipeline";
+const repository = "decionis/agentsafe";
 const expectedAuthorLogin = "ocularminds";
 const defaultBranch = "master";
 
@@ -75,7 +75,7 @@ describe("PullRequestBot", () => {
         };
       }
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/99" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/99" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -105,7 +105,7 @@ describe("PullRequestBot", () => {
       if (path.includes("/compare/")) return comparison([expectedAuthorLogin], [message]);
       if (path.endsWith("/actions/runs")) return { workflow_runs: [] };
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/102" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/102" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -129,7 +129,7 @@ describe("PullRequestBot", () => {
       if (path.includes("/compare/")) return comparison();
       if (path.endsWith("/actions/runs")) return { workflow_runs: [] };
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/100" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/100" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -147,7 +147,7 @@ describe("PullRequestBot", () => {
       if (path.includes("/compare/")) return comparison();
       if (path.endsWith("/actions/runs")) return { workflow_runs: [] };
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/101" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/101" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -203,9 +203,7 @@ describe("PullRequestBot", () => {
       if (path.endsWith("/pulls") && method === "GET") {
         // The lookup asks GitHub for open pull requests only.
         assert.equal(options?.query?.state, "open");
-        return [
-          { state: "open", html_url: "https://github.com/decionis/agent-safe-pipeline/pull/24" },
-        ];
+        return [{ state: "open", html_url: "https://github.com/decionis/agentsafe/pull/24" }];
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -230,7 +228,7 @@ describe("PullRequestBot", () => {
       if (path.includes("/compare/")) return comparison();
       if (path.includes("/actions/runs")) return { workflow_runs: [] };
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/126" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/126" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });
@@ -267,7 +265,7 @@ describe("PullRequestBot", () => {
       }
       if (path.endsWith("/actions/runs")) return { workflow_runs: [] };
       if (path.endsWith("/pulls") && method === "POST") {
-        return { html_url: "https://github.com/decionis/agent-safe-pipeline/pull/237" };
+        return { html_url: "https://github.com/decionis/agentsafe/pull/237" };
       }
       throw new Error("Unexpected request: " + method + " " + path);
     });

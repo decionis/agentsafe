@@ -14,7 +14,7 @@ client, Docker, Kubernetes and managed-cloud setup. The `gateway.mode`, `gateway
 - **Pin the image by digest.** `image.digest` in the chart, or `ghcr.io/decionis/agentsafe@sha256:...`
   on a host; `latest` never. The release notes carry the digest, which is the same on
   `docker.io/decionis/agentsafe`, and
-  `gh attestation verify oci://ghcr.io/decionis/agentsafe@<digest> --repo decionis/agent-safe-pipeline`
+  `gh attestation verify oci://ghcr.io/decionis/agentsafe@<digest> --repo decionis/agentsafe`
   checks who built it. Mirror the image into your own registry first.
 - **Enforcement, fail closed.** `gateway.mode: enforcement`, `gateway.failurePolicy: FailClosed`.
   Fail open is a per-service decision written in the values, and every ungoverned forward it

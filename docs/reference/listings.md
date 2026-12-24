@@ -25,7 +25,7 @@ it, and a maintainer can run it by hand with a tag (for example `v0.7.1`) to lis
 is already out. A version the registry already lists is left alone, and a listed version never
 changes, so an entry edited after a release is listed only with the next version. The hosted form
 is listed where a listing can name a per-tenant address. It is also listed on
-[mcpservers.org](https://mcpservers.org/servers/decionis/agent-safe-pipeline).
+[mcpservers.org](https://mcpservers.org/servers/decionis/agentsafe).
 
 `agentsafe mcp` has no tools of its own, so a directory that starts a server to read its tools
 (Glama does) runs it in front of the synthetic billing server in

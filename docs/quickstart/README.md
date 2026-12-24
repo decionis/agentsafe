@@ -348,7 +348,7 @@ Requirements: Node.js 22.14 or later and pnpm 9.
 
 ```bash
 git clone \
-  https://github.com/decionis/agent-safe-pipeline.git
+  https://github.com/decionis/agentsafe.git
 cd agent-safe-pipeline
 pnpm install --frozen-lockfile
 pnpm --filter @decionis/agent-safe-pipeline build

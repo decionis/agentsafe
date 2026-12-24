@@ -110,7 +110,7 @@ someone resolves it.
 
 - **Delegated asks.** It does not ask under a cross-company delegation. The gateway asks for its own
   organization. Asking as a grantee under another organization's delegation is tracked in
-  [#637](https://github.com/decionis/agent-safe-pipeline/issues/637).
+  [#637](https://github.com/decionis/agentsafe/issues/637).
 - **Calldata decoding.** It decodes nothing beyond the three ERC-20 writes. A swap, a bridge, a
   multicall, a `permit` signature or a Permit2 approval is a `CONTRACT_CALL`, judged by its target
   and selector.

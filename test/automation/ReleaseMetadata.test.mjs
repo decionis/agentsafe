@@ -22,7 +22,7 @@ function config(overrides = {}) {
   return {
     $schema: "./zenodo-release.schema.json",
     schema_version: "1.0",
-    repository: "decionis/agent-safe-pipeline",
+    repository: "decionis/agentsafe",
     package_name: "@decionis/agent-safe-pipeline",
     creators: [creator],
     zenodo: {
@@ -53,8 +53,8 @@ authors:
 version: ${version}
 date-released: 2026-09-05
 license: Apache-2.0
-repository-code: https://github.com/decionis/agent-safe-pipeline
-url: https://github.com/decionis/agent-safe-pipeline
+repository-code: https://github.com/decionis/agentsafe
+url: https://github.com/decionis/agentsafe
 abstract: A test release.
 keywords:
   - execution authority

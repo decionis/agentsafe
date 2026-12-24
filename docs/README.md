@@ -133,10 +133,10 @@ Both packages are published on npm, `@next` for prereleases:
 Archived releases are citable under Zenodo concept DOI
 [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955); see the
 [release-metadata contract](./zenodo-release-metadata.md). Every push also runs
-[CodeQL](https://github.com/decionis/agent-safe-pipeline/actions/workflows/codeql.yml) and
-[secret scanning](https://github.com/decionis/agent-safe-pipeline/actions/workflows/secrets.yml).
+[CodeQL](https://github.com/decionis/agentsafe/actions/workflows/codeql.yml) and
+[secret scanning](https://github.com/decionis/agentsafe/actions/workflows/secrets.yml).
 The MCP proxy is listed on
-[mcpservers.org](https://mcpservers.org/servers/decionis/agent-safe-pipeline) and in the official
+[mcpservers.org](https://mcpservers.org/servers/decionis/agentsafe) and in the official
 MCP Registry as `com.decionis/agentsafe`.
 
 To change any of it, [CONTRIBUTING.md](../CONTRIBUTING.md) has the development loop, the rules and

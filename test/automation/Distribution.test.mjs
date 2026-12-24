@@ -24,7 +24,7 @@ describe("the installer", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /https:\/\/github\.com\/\$REPO\/releases\/download/);
     // The release is tagged by the library's version, not the runtime's: the
     // archive is fetched from the release the listing says carries it, and
@@ -398,16 +398,12 @@ describe("the workflow", () => {
     const links = [...page.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
     assert.ok(links.length >= 8);
     for (const link of links) {
-      assert.match(
-        link,
-        /^https:\/\/(github\.com\/decionis\/agent-safe-pipeline|decionis\.com)/,
-        link,
-      );
+      assert.match(link, /^https:\/\/(github\.com\/decionis\/agentsafe|decionis\.com)/, link);
     }
     for (const expectation of [
       "decionis/agentsafe:<version>     immutable",
       "ghcr.io/decionis/agentsafe",
-      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline",
+      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agentsafe",
       "oci://ghcr.io/decionis/charts/agentsafe",
       "GATEWAY_STOPPED",
       "TRADEMARKS.md",
@@ -444,7 +440,7 @@ describe("govern's distribution", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /"\$BASE\/\$tag\/\$archive"/);
     assert.match(script, /"\$BASE\/\$tag\/SHA256SUMS"/);
     assert.doesNotMatch(script, /\$BASE\/v\$version/);
@@ -555,7 +551,7 @@ describe("govern's distribution", () => {
     assert.match(tag.run, /gitsign verify-tag/);
     assert.equal(
       tag.env.EXPECTED_IDENTITY,
-      "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master",
+      "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master",
     );
     const create = releaseSteps.find((step) => step.name === "Create verified GitHub release");
     assert.match(create.run, /git push origin "refs\/tags\/\$GOVERN_TAG:refs\/tags\/\$GOVERN_TAG"/);

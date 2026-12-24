@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting it. A question about whether or how AgentSafe fits belongs in [Discussions Q&A](https://github.com/decionis/agent-safe-pipeline/discussions/categories/q-a); a suspected vulnerability belongs in the private [advisory form](https://github.com/decionis/agent-safe-pipeline/security/advisories/new), never here.
+        Thank you for reporting it. A question about whether or how AgentSafe fits belongs in [Discussions Q&A](https://github.com/decionis/agentsafe/discussions/categories/q-a); a suspected vulnerability belongs in the private [advisory form](https://github.com/decionis/agentsafe/security/advisories/new), never here.
   - type: textarea
     id: happened
     attributes:

@@ -1,5 +1,28 @@
 # Renaming the repository
 
+**Done on 24 December 2026.** The repository is `decionis/agentsafe`. A read-only archive with the
+full history and a copy of the v1.2.0 release sits at `decionis/agent-safe-pipeline`, because
+GitHub does not redirect a GitHub Actions `uses:` after a rename and `decionis/govern` v2 pins
+`decionis/agent-safe-pipeline/govern@<commit>`. The archive keeps those commits, the Go module
+versions published under the old path and the v1.2.0 downloads working. Because a repository exists
+at the old name, **the old name no longer redirects**: old links open the archive, and old issue and
+pull request links do not resolve.
+
+What stays under the old name on purpose:
+
+- **JSON Schema `$id`s** in `spec/` and `docs/metadata/`, and the constants that repeat them: they
+  are identifiers, not links, and a published v1 schema keeps its identity.
+- **Go module paths** (`govern/v2`, `verifiers/envoy`, `verifiers/kong`): a module moves to
+  `github.com/decionis/agentsafe/…` in the change that releases its next version, with its install
+  lines. Until then `go install` of the old path resolves from the archive, which holds every
+  version tagged before the move. A module released from here under the old path cannot be fetched.
+- `CHANGELOG.md` and the decision records, as written.
+
+Still to do by hand: the npm trusted publishers, the Best Practices project's repository URL, and a
+`decionis/govern` release whose `uses:` names `decionis/agentsafe`.
+
+The plan as it was written before the move follows.
+
 The repository is `decionis/agent-safe-pipeline`. The product is AgentSafe, the runtime is
 `@decionis/agentsafe` and the CLI is `agentsafe`. Moving the repository to `decionis/agentsafe`
 makes all four match. This page is the checklist for that move. It is not scheduled: the project

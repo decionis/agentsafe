@@ -67,7 +67,7 @@ that carries the change.
 
 Create an organization-owned GitHub App named **Decionis Bot** with:
 
-- Repository access: only `decionis/agent-safe-pipeline` and
+- Repository access: only `decionis/agentsafe` and
   `decionis/steward`
 - Actions: read
 - Contents: read
@@ -79,13 +79,13 @@ configure this repository:
 
 ```sh
 gh variable set PR_BOT_CLIENT_ID \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --body "<GitHub App client ID>"
 gh secret set PR_BOT_PRIVATE_KEY \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   < "/secure/path/decionis-bot.pem"
 gh variable set PR_BOT_ENABLED \
-  --repo decionis/agent-safe-pipeline \
+  --repo decionis/agentsafe \
   --body "true"
 ```
 
