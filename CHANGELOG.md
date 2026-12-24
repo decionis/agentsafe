@@ -5,6 +5,24 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Docs: `OPEN-CORE.md` splits free and Decionis by feature, in one table. Free in this repository
+  is what one team needs to put its agents' writes under a policy. Decionis is what an organisation
+  needs to govern many agents and their approvers. The README's "What it costs" is now "Open source
+  and Decionis" and names no quota.
+- Docs: the README says what AgentSafe is in its first line, shows the MCP demo's real walkthrough
+  as a recording beside the boundary test, and shows `governTool()` wrapping a Vercel AI SDK tool.
+  `docs/images/demo/mcp.tape` re-renders the recording with VHS.
+- Docs: `OPEN-CORE.md`, the READMEs and the edge-evaluator page now say what ships. The policy
+  kernel, `@decionis/policy-kernel`, is Apache-2.0 and installed with `@decionis/agentsafe`. It
+  decides in your process on a signed policy bundle. They said the edge evaluator was licensed
+  separately and that no open production engine existed; that is true only of the deprecated
+  `agentsafe` engine's module. The free tiers are also stated apart: `login --provision` decides in
+  shadow with no sign-up, and a free account enforces up to the free plan's allowance.
+- Docs: four reader guides left the repository root. `ONBOARDING.md` is now
+  `docs/onboarding.md`, `EVALUATION-PATH.md` is `docs/evaluation.md`, `ARCHITECTURE.md` is
+  `docs/architecture/README.md` and `DEPENDENCY-LICENSES.md` is `docs/project/licenses.md`. Their
+  content is unchanged. A link to an old path on GitHub stops resolving; the npm READMEs published
+  before this release still carry the old evaluation-path link.
 - Library: the local doubles answer with the reason codes Decionis gives a decision a policy rule
   made, in its order: `PROTOCOL_OUTCOME_APPROVE`, `POLICY_MATCHED`, `POLICY_ACTION_AUTO_APPROVE` for
   ALLOW; `PROTOCOL_OUTCOME_ESCALATE`, `POLICY_MATCHED`, `POLICY_ACTION_ESCALATE` for ESCALATE;
