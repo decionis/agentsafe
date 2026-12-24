@@ -33,13 +33,18 @@ alias agentsafe="npx -y @decionis/agentsafe@1"
 ## Write the policy
 
 ```bash
-agentsafe policy init
+agentsafe policy init --preset coding
 ```
 
-This writes `policy.yaml`: the demo's thresholds as four rules you can change. For a coding agent,
-infrastructure or support tools instead, start from a preset, such as
-`agentsafe policy init --preset coding` ([Policy presets](./presets.md)). Amounts are in minor units
-(cents), so `10000` is USD 100.00:
+This writes `policy.yaml` from the `coding` preset, for an agent with database, GitHub and shell
+tools: a `SELECT` is allowed, a `DELETE` or `UPDATE` with a `WHERE` waits for a person, and
+`DROP TABLE`, `TRUNCATE` or a `DELETE` with no `WHERE` is refused, whether the SQL comes as an MCP
+tool's `sql` or `query` argument or in an HTTP request body's. It also covers pull requests,
+pushes and shell commands. [Policy presets](./presets.md) lists every rule and the other presets:
+`infrastructure`, `support`, `strict` and `payments`.
+
+With no `--preset`, `policy init` writes `payments`, the demo's refund thresholds as four rules.
+Amounts are in minor units (cents), so `10000` is USD 100.00:
 
 | Rule                             | When                           | Action                 |
 | -------------------------------- | ------------------------------ | ---------------------- |

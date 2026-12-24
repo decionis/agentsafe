@@ -69,7 +69,13 @@ export function presetPolicy(preset: PolicyPreset): string {
 
 const TOOL = "context.mcp_tool";
 const PARAMETERS = "context.agent_safe.action.parameters";
-const SQL_FIELDS = [`${PARAMETERS}.sql`, `${PARAMETERS}.query`] as const;
+/** Where the SQL is: an MCP tool's `sql` or `query`, or an HTTP request body's (a SQL-over-HTTP API). */
+const SQL_FIELDS = [
+  `${PARAMETERS}.sql`,
+  `${PARAMETERS}.query`,
+  `${PARAMETERS}.body.sql`,
+  `${PARAMETERS}.body.query`,
+] as const;
 const COMMAND = `${PARAMETERS}.command`;
 const METHOD = `${PARAMETERS}.method`;
 
@@ -141,7 +147,7 @@ function rule(input: Rule): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** A pattern over the SQL a tool is given, as `sql` or `query`. */
+/** A pattern over the SQL, wherever it is given. */
 function sql(pattern: string): string[] {
   return SQL_FIELDS.map((field) => matches(field, pattern));
 }
@@ -159,7 +165,8 @@ function codingPolicy(): string {
   return (
     header("coding", [
       "For Claude Code, Cursor and other coding agents with database, GitHub and shell tools.",
-      "Database rules read the SQL a tool is given as `sql` or `query`; shell rules read `command`.",
+      "Database rules read the SQL a tool is given as `sql` or `query`, or an HTTP body's `sql` or",
+      "`query`; shell rules read `command`.",
       "They catch an agent's mistakes, not a crafted bypass: pair the database rules with a",
       "read-only database role for the queries they allow.",
     ]) +

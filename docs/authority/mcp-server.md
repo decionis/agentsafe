@@ -29,59 +29,83 @@ Under the hood each governed call becomes an intent. A call within policy is for
 ## Try it in one command
 
 ```bash
-npx -y @decionis/agentsafe@1 mcp --demo
+npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
-In a terminal, this runs a scripted session against a built-in synthetic billing server and the
-local demo authority, with nothing installed, no key and no network: a read goes straight through,
-a USD 50 refund is forwarded once, a USD 500 refund stops for a person's approval (the demo has no
-approver to give it), a USD 5,000 refund is refused, and a tool the profile never sorted stays
-hidden. It exits `0` only when the server received exactly what it should have. The run reads:
+In a terminal, this runs a scripted coding agent against a built-in synthetic repository and
+database, with nothing installed, no key and no network. The rules deciding it are the
+[`coding` preset](../quickstart/presets.md#coding), signed with a key made for the run and decided
+by the policy kernel in the process: a file read goes straight through, a `SELECT` and a draft pull
+request are forwarded once, a `DELETE` with a `WHERE` stops for a person's approval (`agentsafe mcp`
+cannot take one on your own policy yet), `DROP TABLE users` is refused, and a `delete_repository`
+tool the profile never sorted stays hidden. It exits `0` only when the server received exactly
+what it should have. The run reads:
 
 ```text
-✓ get_payment: as expected
+✓ get_file_contents: as expected
     AgentSafe       a read, forwarded without a decision
-    billing server  received it
-✓ refund_payment amountMinor=5000 (USD 50.00): as expected
+    dev-tools server received it
+✓ execute_sql SELECT count(*) FROM users: as expected
     AgentSafe       allowed, forwarded once
-    billing server  received it
-✓ refund_payment amountMinor=50000 (USD 500.00): as expected
+    dev-tools server received it
+✓ create_pull_request draft: as expected
+    AgentSafe       allowed, forwarded once
+    dev-tools server received it
+✓ execute_sql DELETE FROM users WHERE last_login < '2024-01-01': as expected
     AgentSafe       stopped for a person's approval (the demo cannot give one)
-    billing server  received nothing
-✓ refund_payment amountMinor=500000 (USD 5,000.00): as expected
+    dev-tools server received nothing
+✓ execute_sql DROP TABLE users: as expected
     AgentSafe       refused by policy
-    billing server  received nothing
-✓ delete_customer: as expected
+    dev-tools server received nothing
+✓ delete_repository: as expected
     AgentSafe       refused: in neither the profile nor the reads
-    billing server  received nothing
-…
+    dev-tools server received nothing
+
+Approval    the scoped DELETE needs a person's approval. agentsafe mcp cannot
+            take one on your own policy yet, so it stops there; in front of an
+            HTTP service, agentsafe approve answers it.
+Evidence    22 chained lines, verified; under an MCP client they go to stderr
 Verdict     THE AGENT ACTED ONLY WITHIN THE AUTHORITY IT WAS GIVEN
 ```
 
-Started by an MCP client, the same command is a demo server you can talk to. Add it to your client
-and ask the agent to refund a payment:
+Started by an MCP client, the same command is a demo server you can talk to. Add it to Claude Code
+and ask the agent to clean up inactive users, or to drop a table:
+
+```bash
+claude mcp add agentsafe-coding-demo \
+  -- npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
+```
+
+or to another client:
 
 ```json
 {
   "mcpServers": {
-    "agentsafe-demo": {
+    "agentsafe-coding-demo": {
       "command": "npx",
-      "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo"]
+      "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo", "--scenario", "coding"]
     }
   }
 }
 ```
 
-In Claude Code:
+### The billing demo
+
+`mcp --demo` with no `--scenario` plays the same walkthrough against a synthetic billing server and
+the local demo authority, with refunds by amount:
 
 ```bash
-claude mcp add agentsafe-demo \
-  -- npx -y @decionis/agentsafe@1 mcp --demo
+npx -y @decionis/agentsafe@1 mcp --demo
 ```
 
+A read goes straight through, a USD 50 refund is forwarded once, a USD 500 refund stops for a
+person's approval (the demo has no approver to give it), a USD 5,000 refund is refused, and a
+`delete_customer` tool the profile never sorted stays hidden. In Claude Code:
+`claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe@1 mcp --demo`.
+
 `--demo` enforces by default, because nothing real is behind it; add `--mode SHADOW` to see shadow
-instead. It always uses the local demo authority, even when a Decionis key is set, and takes no
-profile, upstream or reads of its own.
+instead. It ignores any Decionis key on the machine and takes no profile, upstream or reads of its
+own.
 
 ## Put it in front of your own server
 

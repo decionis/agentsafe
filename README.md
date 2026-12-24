@@ -47,12 +47,17 @@ something got through. The [Quickstart](./docs/quickstart/README.md#test-your-bo
 the output.
 
 **In front of an MCP server.** The same runtime stands between an agent and an MCP server's tools.
-In a terminal it plays a walkthrough against a synthetic billing server; in Claude Code it is that
-server, with no key:
+In a terminal it plays a coding agent against a synthetic repository and database: a `SELECT` and a
+draft pull request go through, a `DELETE` with a `WHERE` waits for a person, and `DROP TABLE users`
+is refused. In Claude Code it is that server, with no key:
 
 ```bash
-npx -y @decionis/agentsafe@1 mcp --demo
+npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
+
+The rules deciding it are the `coding` preset, which `policy init --preset coding` writes for your
+own servers ([presets](./docs/quickstart/presets.md)). `mcp --demo` alone plays the same walkthrough
+with refunds:
 
 <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused. The billing server receives only the read and the USD 50 refund. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/mcp.gif" width="1000">
 
@@ -157,13 +162,15 @@ every outcome offline.
 that changes something is decided before it is forwarded. Try it from Claude Code, with no key:
 
 ```bash
-claude mcp add agentsafe-demo -- \
-  npx -y @decionis/agentsafe@1 mcp --demo
+claude mcp add agentsafe-coding-demo -- \
+  npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
-Run in a terminal, the same `mcp --demo` plays a walkthrough; started by a client, it is an MCP
-server and waits for the client. A read goes through, a USD 50 refund is forwarded once, a USD 500
-refund waits for a person, a USD 5,000 refund is refused, and a tool nobody sorted stays hidden.
+Run in a terminal, the same command plays a walkthrough; started by a client, it is an MCP server
+and waits for the client. A file read and a `SELECT` go through, a draft pull request is opened, a
+`DELETE` with a `WHERE` waits for a person, `DROP TABLE users` is refused, and a
+`delete_repository` tool nobody sorted stays hidden. Without `--scenario coding` it is a billing
+server, with refunds by amount.
 [Govern an MCP server's tools](./docs/authority/mcp-server.md) puts it in front of your own server.
 
 ### Which package
@@ -180,7 +187,9 @@ refund waits for a person, a USD 5,000 refund is refused, and a tool nobody sort
 - **Free, in this repository (Apache-2.0):** the runtime, the library, the MCP proxy, shadow mode,
   the offline verifiers and the [policy kernel](./docs/edge-evaluator.md), the Decionis policy core
   as WebAssembly, which decides in your own process on a signed policy bundle. Write and sign your
-  own with `agentsafe policy init` and `policy sign` ([your own policy](./docs/quickstart/localpolicy.md)).
+  own with `agentsafe policy init` and `policy sign`, from a preset for a coding agent,
+  infrastructure, support tools or payments ([your own policy](./docs/quickstart/localpolicy.md),
+  [presets](./docs/quickstart/presets.md)).
   No account, and no count of your actions.
 - **Decionis:** what an organisation needs to govern many agents and the people who approve them:
   policy written and reviewed in one place, approvals by passkey or in Slack, Microsoft Teams

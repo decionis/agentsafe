@@ -147,6 +147,20 @@ describe("coding: database", () => {
     expect(await verdict("coding", sql(statement))).toBe(expected);
   });
 
+  it.each([
+    ["SELECT count(*) FROM users", "ALLOW"],
+    ["DELETE FROM users WHERE last_login < '2024-01-01'", "ESCALATE"],
+    ["DROP TABLE users", "BLOCK"],
+  ])("reads an HTTP body's query: %s → %s", async (statement, expected) => {
+    const post = {
+      action: "http.post",
+      target: "http:/query",
+      parameters: { method: "POST", path: "/query", body: { query: statement } },
+      context: {},
+    };
+    expect(await verdict("coding", post)).toBe(expected);
+  });
+
   it("reads the statement from `query` as well as `sql`", async () => {
     expect(await verdict("coding", tool("query", { query: "DROP DATABASE prod" }))).toBe("BLOCK");
     expect(await verdict("coding", tool("query", { query: "SELECT 1" }))).toBe("ALLOW");

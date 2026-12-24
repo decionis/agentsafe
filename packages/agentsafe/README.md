@@ -113,17 +113,20 @@ The [quickstart](https://github.com/decionis/agentsafe/blob/master/docs/quicksta
 
 `agentsafe mcp` stands in front of an MCP server: the agent sees the same tools, and each call that
 changes something is decided before it is forwarded. Try it from Claude Code against a built-in
-synthetic billing server, with no key and no network:
+synthetic repository and database, with no key and no network:
 
 ```bash
-claude mcp add agentsafe-demo -- \
-  npx -y @decionis/agentsafe@1 mcp --demo
+claude mcp add agentsafe-coding-demo -- \
+  npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
-Run in a terminal, `npx -y @decionis/agentsafe@1 mcp --demo` plays a scripted walkthrough instead;
-started by a client, it is an MCP server and waits for the client. A read goes through, a USD 50
-refund is forwarded once, a USD 500 refund stops for a person's approval (nobody can give it under
-the demo), a USD 5,000 refund is refused, and a tool nobody sorted stays hidden.
+Run in a terminal, `npx -y @decionis/agentsafe@1 mcp --demo --scenario coding` plays a scripted
+walkthrough instead; started by a client, it is an MCP server and waits for the client. A file read
+and a `SELECT` go through, a draft pull request is opened, a `DELETE` with a `WHERE` stops for a
+person's approval (nobody can give it in the demo), `DROP TABLE users` is refused, and a tool nobody
+sorted stays hidden. The `coding` preset decides, on the policy kernel in the process; write it for
+your own servers with `agentsafe policy init --preset coding`. `mcp --demo` alone is a billing
+server, with refunds by amount.
 
 To govern your own server, follow
 [Govern an MCP server's tools](https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md): the profile, each client's

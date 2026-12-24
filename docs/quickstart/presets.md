@@ -42,7 +42,8 @@ signs each preset and asks the published kernel about each call.
   queries it allows, a Kubernetes role without `delete namespace`.
 - **Tool names differ between MCP servers.** The presets name the tools of common servers (the
   GitHub MCP server's `create_pull_request`, `merge_pull_request` and `push_files`; `sql` or `query`
-  for a database tool; `command` for a shell tool). Run `agentsafe mcp --discover -- <server>` to
+  for a database tool, or in an HTTP request body for a SQL-over-HTTP API; `command` for a shell
+  tool). Run `agentsafe mcp --discover -- <server>` to
   list yours, and change the names in the rules to match.
 - **An ESCALATE through `agentsafe mcp` is not run yet.** With your own policy, the model is told
   the call needs a person and was not run. In front of an HTTP service,
