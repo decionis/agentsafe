@@ -32,14 +32,18 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
+      - name: Show the score for this revision
+        run: jq -r '"OpenSSF Scorecard **\(.score)/10** · \(.date)"' results.json >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Scorecard artifact
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: scorecard-results
-          path: results.sarif
+          path: |
+            results.sarif
+            results.json
           if-no-files-found: warn
-          retention-days: 5
+          retention-days: 14
       - name: Upload Scorecard results to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
