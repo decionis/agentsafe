@@ -422,11 +422,15 @@ when one is not, the gateway reports [action-space drift](../deployment-fingerpr
 A gateway that governs nothing has no action space to describe (`ACTION_MANIFEST_INVALID`); a
 configuration it cannot resolve is `ACTIONS_GATEWAY_CONFIG_INVALID`, naming the setting.
 
-### `agentsafe policy init [--out <file>] [--force]`
+### `agentsafe policy init [--preset <name>] [--out <file>] [--force]`
 
-Writes a starter policy, `policy.yaml` unless `--out` names another file: the demo's thresholds as
-rules (over 100000 minor units refused, over 10000 or a `DELETE` escalated, the rest allowed), with
-comments that say how to change them. An existing file is kept unless `--force` (`POLICY_FILE_EXISTS`,
+Writes a starter policy, `policy.yaml` unless `--out` names another file, with comments that say how
+to change it. `--preset` chooses it: `coding` (database, GitHub and shell tools), `infrastructure`
+(kubectl, terraform, helm and cloud CLIs), `support` (Slack, email and tickets), `payments` or
+`strict` ([Policy presets](../quickstart/presets.md)). With no `--preset` it writes `payments`, the
+demo's thresholds as rules (over 100000 minor units refused, over 10000 or a `DELETE` escalated, the
+rest allowed), and names the others. Another name is refused, listing the presets
+(`POLICY_PRESET_UNKNOWN`, exit `2`). An existing file is kept unless `--force` (`POLICY_FILE_EXISTS`,
 exit `1`). Nothing is sent. See [Enforce your own policy](../quickstart/localpolicy.md).
 
 ### `agentsafe policy sign [<file>] [--key <file>] [--out <file>] [--jwks <file>] [--days <n>] [--org <uuid>] [--json]`

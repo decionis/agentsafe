@@ -36,8 +36,10 @@ alias agentsafe="npx -y @decionis/agentsafe@1"
 agentsafe policy init
 ```
 
-This writes `policy.yaml`: the demo's thresholds as four rules you can change. Amounts are in minor
-units (cents), so `10000` is USD 100.00:
+This writes `policy.yaml`: the demo's thresholds as four rules you can change. For a coding agent,
+infrastructure or support tools instead, start from a preset, such as
+`agentsafe policy init --preset coding` ([Policy presets](./presets.md)). Amounts are in minor units
+(cents), so `10000` is USD 100.00:
 
 | Rule                             | When                           | Action                 |
 | -------------------------------- | ------------------------------ | ---------------------- |
