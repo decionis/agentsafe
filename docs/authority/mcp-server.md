@@ -543,12 +543,13 @@ hold lasts five minutes. See
 
 <img alt="The terminal runs a stand-in MCP client against npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. An execute_sql DELETE FROM users WHERE last_login before 2024 is not run: the model is told its hold id and to ask for agentsafe approve. npx -y @decionis/agentsafe@1 approve with that id, as reviewer, prints that it runs once when the agent makes the same call again. The agent makes the same call and it runs." src="../images/demo/mcpapprove.gif" width="900">
 
-**Without either**, and always under the local demo authority, nothing is held: the call stops, and
-no approval can resume it through this server. The model reads "Not run: this action needs a
-person's approval, and no approval can resume it through this server (ESCALATION_NOT_RESUMABLE).
-Do not retry it.", with `retry: "never"` and `hold.reasonCodes` ending in
-`PRESENCE_NOT_CONFIGURED`. `--demo` never turns it on: under the demo authority no one can
-approve.
+**Without either**, and always under the local demo authority (the billing demo, `mcp --demo`
+with no `--scenario`), nothing is held: the call stops, and no approval can resume it through this
+server. The model reads "Not run: this action needs a person's approval, and no approval can resume
+it through this server (ESCALATION_NOT_RESUMABLE). Do not retry it.", with `retry: "never"` and
+`hold.reasonCodes` ending in `PRESENCE_NOT_CONFIGURED`. `--demo` never turns managed escalation on:
+under the demo authority no one can approve. The `--scenario` demos decide on their presets
+instead, so served to a client they hold as your own policy does.
 
 ## When it will not start
 
