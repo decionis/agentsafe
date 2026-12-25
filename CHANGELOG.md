@@ -12,7 +12,7 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   states no actor; one whose `act` names no `sub` of 1 to 200 characters is refused
   (`JWT_ACTOR_INVALID`). An MCP hold is keyed by the actor too, so one agent's approved call does
   not run for another. [Agent identity from Keycard](./docs/gateway/keycard.md),
-  [`examples/keycard`](./examples/keycard).
+  [`examples/keycard`](./examples/keycard), which also runs against your own Zone.
 - Runtime: fixed. A held HTTP request that carried one of the gateway's own headers (the tenant
   key, a session or subject token, the gateway token, or the upstream credential header) could not
   be approved: the approval was refused `PAYLOAD_BINDING_MISMATCH`, since the intent covered those

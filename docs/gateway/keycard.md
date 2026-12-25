@@ -101,10 +101,43 @@ Approved by reviewer: … ran once (upstream 200).
 Six calls: policy decides five, and one waits for a person. That is how approval scales: people
 answer the exceptions, not every action.
 
+## Against your own Zone
+
+The same demo checks a token your Zone issued, against the keys the Zone publishes:
+
+```bash
+KEYCARD_ISSUER=https://<zone-id>.keycard.cloud \
+KEYCARD_AUDIENCE=<the Resource identifier> \
+KEYCARD_TOKEN=<an access token the Zone issued for that Resource> \
+  pnpm --filter @decionis/agent-safe-example-keycard demo
+```
+
+The policy names the agent in the token's `act` (or `KEYCARD_AGENT`). A token the demo signs
+itself, for `unknown-agent`, is refused before policy (`401`), since the Zone did not sign it. Run
+against a trial Zone on 2026-12-25, a Keycard token for the `release-assistant` application gave
+the six answers above, with that one at `401`. With `KEYCARD_AGENT` naming another agent, the
+same token's `SELECT` was refused by policy, and with another audience the gateway refused the token.
+
+## Delegation chains
+
+The gateway states the actor acting now: the outermost `act`, as RFC 8693 reads it and as
+[draft-jejelowo-oauth-delegated-grant-chains](https://datatracker.ietf.org/doc/draft-jejelowo-oauth-delegated-grant-chains/)
+(§3.1) names it. A token whose `act` nests earlier actors states only the outermost, so a policy
+cannot see who passed the work to that agent. Name only agents you would allow whoever delegated
+to them.
+
+A Keycard token and a delegated grant are different things. The token is what the gateway decides
+on: who acts, for whom. A delegated grant under that draft is what the authority issues after it
+decides: bound to one action and one executor, short-lived and claimed once, with every level of
+its chain bound to a link and checked. The gateway never treats a subject token as a grant.
+
 ## Limits
 
 - The gateway checks tokens offline, against the Zone's keys. A session Keycard revokes is
   accepted until its token expires, so keep token lifetimes short.
+- The token is checked when the call arrives, not again when a held call is approved. An approval
+  runs the held call within the hold's expiry, even if the token expired or was revoked in the
+  meantime.
 - A local approval is the operator's word (`verified: false`). For an approver verified on their
   own device, and for rules such as "the approver is not the person the agent acts for", decide in
   Decionis with [Presence](../human-approval.md).

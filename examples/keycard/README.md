@@ -39,6 +39,16 @@ subject:
   claim: sub
 ```
 
-and send the agent's Keycard access token in `AgentSafe-Subject-Token`. The policy and the calls are
-the demo's. [Agent identity from Keycard](../../docs/gateway/keycard.md) covers what is checked and
+and send the agent's Keycard access token in `AgentSafe-Subject-Token`. The demo does this for you
+against your own Zone:
+
+```bash
+KEYCARD_ISSUER=https://<zone-id>.keycard.cloud \
+KEYCARD_AUDIENCE=<the Resource identifier> \
+KEYCARD_TOKEN=<an access token the Zone issued for that Resource> \
+  pnpm --filter @decionis/agent-safe-example-keycard demo
+```
+
+The policy names the agent in the token's `act` (or `KEYCARD_AGENT`), and the `unknown-agent`
+call, signed by the demo's own key, is refused before policy (`401`). [Agent identity from Keycard](../../docs/gateway/keycard.md) covers what is checked and
 the limits.

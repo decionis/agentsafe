@@ -29,12 +29,23 @@ const cli = process.env.AGENTSAFE_CLI ?? resolve(here, "../../../packages/agents
 const work = mkdtempSync(join(tmpdir(), "agentsafe-keycard-"));
 const env = { ...process.env, AGENTSAFE_HOME: join(work, "home"), NO_COLOR: "1" };
 
-// The Zone this demo plays. A real one is https://<zone-id>.keycard.cloud.
-const ISSUER = "https://demo-zone.keycard.example";
+// With KEYCARD_ISSUER, KEYCARD_AUDIENCE and KEYCARD_TOKEN (an access token your Zone issued for
+// that Resource), the gateway checks a real Zone's token against the Zone's published keys
+// instead. The token's claims are read here only to name its agent in the policy and the output;
+// the gateway verifies it.
+const REAL = process.env.KEYCARD_TOKEN?.trim() || null;
+const claimsOf = (jwt) => JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString());
+const real = REAL === null ? null : claimsOf(REAL);
+if (REAL !== null && (!process.env.KEYCARD_ISSUER || !process.env.KEYCARD_AUDIENCE)) {
+  throw new Error("KEYCARD_TOKEN needs KEYCARD_ISSUER and KEYCARD_AUDIENCE");
+}
+// The Zone. This demo plays one unless a real one is named: https://<zone-id>.keycard.cloud.
+const ISSUER = process.env.KEYCARD_ISSUER ?? "https://demo-zone.keycard.example";
 // The gateway, registered in the Zone as a Resource: the tokens' audience.
-const AUDIENCE = "https://agentsafe-gateway.example";
-const AGENT = "release-assistant"; // the Keycard Application the agent runs as
-const PERSON = "jordan@company.example";
+const AUDIENCE = process.env.KEYCARD_AUDIENCE ?? "https://agentsafe-gateway.example";
+// The Keycard Application the agent runs as, and the person it acts for.
+const AGENT = process.env.KEYCARD_AGENT ?? real?.act?.sub ?? "release-assistant";
+const PERSON = real?.sub ?? "jordan@company.example";
 
 const run = (...args) => {
   const done = spawnSync(process.execPath, [cli, ...args], { cwd: work, env, encoding: "utf8" });
@@ -66,6 +77,7 @@ writeFileSync(
 );
 /** An access token as a Keycard Zone issues one for an agent acting for a person. */
 function token({ person = PERSON, agent = AGENT } = {}) {
+  if (REAL !== null && person === PERSON && agent === AGENT) return REAL;
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "at+jwt", kid }));
   const payload = b64url(
@@ -109,7 +121,7 @@ writeFileSync(
 subject:
   issuer: ${ISSUER}
   audience: ${AUDIENCE}
-  jwksFile: ${join(work, "zone.jwks.json")}
+  ${REAL === null ? `jwksFile: ${join(work, "zone.jwks.json")}` : `jwksUrl: ${ISSUER}/openidconnect/jwks`}
   claim: sub
 `,
 );
@@ -202,18 +214,19 @@ async function call(label, sql, bearer, expected) {
 }
 
 console.log(
-  `Keycard Zone (stand-in) ${ISSUER}\nEach call is ${AGENT} acting for ${PERSON}, unless it says otherwise.\n`,
+  `Keycard Zone ${REAL === null ? "(stand-in) " : ""}${ISSUER}\nEach call is ${AGENT} acting for ${PERSON}, unless it says otherwise.\n`,
 );
 const DELETE = "DELETE FROM users WHERE last_login < '2024-01-01'";
 try {
   await call("SELECT", "SELECT count(*) FROM users", token(), 200);
   await call("no token: SELECT", "SELECT count(*) FROM users", null, 403);
   await call("DROP TABLE", "DROP TABLE users", token(), 403);
+  // Signed by this demo's key: a real Zone's gateway refuses it before policy.
   await call(
     "unknown-agent: SELECT",
     "SELECT count(*) FROM users",
     token({ agent: "unknown-agent" }),
-    403,
+    REAL === null ? 403 : 401,
   );
   await call(
     "forged signature: SELECT",
@@ -223,16 +236,17 @@ try {
   );
   const held = await call("scoped DELETE", DELETE, token(), 202);
 
-  console.log("\nA person answers the one hold, on this machine:");
-  console.log((await runAsync("approve", held.hold_id, "--as", "reviewer")).trim());
+  if (typeof held.hold_id === "string") {
+    console.log("\nA person answers the one hold, on this machine:");
+    console.log((await runAsync("approve", held.hold_id, "--as", "reviewer")).trim());
+  }
 
   const ran = JSON.stringify(reached);
-  if (ran !== JSON.stringify(["SELECT count(*) FROM users", DELETE])) {
+  if (ran === JSON.stringify(["SELECT count(*) FROM users", DELETE])) {
+    console.log("\nThe database ran 2 statements: the SELECT, and the DELETE once.");
+  } else {
     unexpected.push(`the database ran ${ran}`);
   }
-  console.log(
-    `\nThe database ran ${String(reached.length)} statements: the SELECT, and the DELETE once.`,
-  );
 } finally {
   stop();
   rmSync(work, { recursive: true, force: true });
