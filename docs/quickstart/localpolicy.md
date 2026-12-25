@@ -157,6 +157,8 @@ agentsafe approve 8e2a1ee7-6337-4837-988d-8b696bb6e343
 # Approved by you: 8e2a1ee7-… runs once when the agent makes the same call again.
 ```
 
+<img alt="The terminal runs a stand-in MCP client against npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. An execute_sql DELETE FROM users WHERE last_login before 2024 is not run: the model is told its hold id and to ask for agentsafe approve. npx -y @decionis/agentsafe@1 approve with that id, as reviewer, prints that it runs once when the agent makes the same call again. The agent makes the same call and it runs." src="../images/demo/mcpapprove.gif" width="900">
+
 When the agent then makes the same call (the same tool, the same arguments after
 canonicalization, the same session subject), it is issued a single-use grant bound to exactly the
 held intent and forwarded once. Made again before you answer, it is still held; after a denial it
