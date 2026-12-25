@@ -56,11 +56,15 @@ npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
 The rules deciding it are the `coding` preset, which `policy init --preset coding` writes for your
-own servers ([presets](./docs/quickstart/presets.md)). `--scenario infrastructure` plays an agent
-running kubectl and terraform, `--scenario support` one answering tickets, email and Slack, and
-`mcp --demo` alone plays the same walkthrough with refunds:
+own servers ([presets](./docs/quickstart/presets.md)).
 
-<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused. The billing server receives only the read and the USD 50 refund. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/mcp.gif" width="1000">
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. A file read is forwarded without a decision, SELECT count(*) FROM users and a draft pull request are allowed and forwarded once, a DELETE with a WHERE stops for a person's approval, DROP TABLE users is refused by policy, and a hidden delete_repository tool is refused. The dev-tools server receives only the read, the SELECT and the pull request. Verdict: the agent acted only within the authority it was given." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/coding.gif" width="1000">
+
+`--scenario infrastructure` plays an agent running kubectl and terraform, and `--scenario support`
+one answering tickets, email and Slack, each on its own preset. `mcp --demo` alone plays the same
+walkthrough with refunds.
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure. Pod logs are read, kubectl get pods and terraform plan are allowed, scaling the web deployment to zero stops for a person's approval, terraform destroy is refused by policy, and a hidden delete_cluster tool is refused." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/infrastructure.gif" width="490"> <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario support. Tickets are searched, an internal note and an email to on-call are allowed, an email to a customer stops for a person's approval, an @channel Slack post is refused by policy, and a hidden export_customers tool is refused." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/demo/support.gif" width="490">
 
 [MCP servers](#mcp-servers) adds it to Claude Code and puts it in front of your own server.
 

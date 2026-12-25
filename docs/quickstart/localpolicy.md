@@ -106,6 +106,8 @@ In a configuration file, the same two settings are `authority.policyBundle` and
 `AGENTSAFE_AUTHORITY=edge`, `AGENTSAFE_EDGE_BUNDLE_SOURCE=file`, `AGENTSAFE_EDGE_BUNDLE_FILE` and
 `AGENTSAFE_EDGE_BUNDLE_JWKS_PATH`, with no `DECIONIS_API_KEY`.
 
+<img alt="The terminal runs agentsafe policy init --preset coding and agentsafe policy sign, then starts agentsafe proxy in enforcement on the signed policy in front of a SQL-over-HTTP endpoint. SELECT count(*) FROM users is answered 200 with agentsafe-decision ALLOW, forwarded; DROP TABLE users is answered 403 with agentsafe-state BLOCK, not forwarded." src="../images/demo/localpolicy.gif" width="900">
+
 ## Approve or deny a hold
 
 When your policy escalates a request, the gateway answers the caller `202` with
@@ -141,6 +143,8 @@ could too, so run the agent as another user, or in a container, when that separa
 
 Local approval answers your own policy only. With a Decionis key, escalations stay with Decionis,
 and the gateway refuses a local answer (`LOCAL_APPROVAL_REFUSED`).
+
+<img alt="The terminal posts DELETE FROM users WHERE last_login before 2024 to the gateway, which answers verdict ESCALATE, execution HELD and a hold_id. agentsafe approve with that hold id, as reviewer, runs it once (upstream 200); a second approval is refused with LOCAL_APPROVAL_ALREADY_DECIDED." src="../images/demo/approve.gif" width="900">
 
 ## When it refuses to start
 

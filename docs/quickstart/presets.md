@@ -78,6 +78,10 @@ For a coding agent with database, GitHub and shell tools.
 
 Anything else, such as a pull request that is not a draft or `make deploy`, waits for a person.
 
+`npx -y @decionis/agentsafe@1 mcp --demo --scenario coding` plays it:
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. A file read is forwarded without a decision, SELECT count(*) FROM users and a draft pull request are allowed and forwarded once, a DELETE with a WHERE stops for a person's approval, DROP TABLE users is refused by policy, and a hidden delete_repository tool is refused. The dev-tools server receives only the read, the SELECT and the pull request. Verdict: the agent acted only within the authority it was given." src="../images/demo/coding.gif" width="900">
+
 ## `infrastructure`
 
 For an agent that runs kubectl, terraform, helm and cloud CLIs through a shell tool (`command`) or
@@ -94,6 +98,10 @@ a Kubernetes MCP server.
 
 A read with a second command after it (`kubectl get pods; kubectl delete …`) is not a read.
 
+`npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure` plays it:
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure. Pod logs are read, kubectl get pods and terraform plan are allowed, scaling the web deployment to zero stops for a person's approval, terraform destroy is refused by policy, and a hidden delete_cluster tool is refused." src="../images/demo/infrastructure.gif" width="900">
+
 ## `support`
 
 For a support or operations agent with Slack, email and ticket tools. Replace `example.com` with
@@ -107,6 +115,10 @@ your domain and `C0123TRIAGE` with your triage channel's ID.
 | any other Slack post, any other email, a public reply                  | ESCALATE |
 | closing, merging or deleting a ticket                                  | ESCALATE |
 | `@channel`, `@everyone` or `@here`; a bulk export of contacts or users | BLOCK    |
+
+`npx -y @decionis/agentsafe@1 mcp --demo --scenario support` plays it:
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario support. Tickets are searched, an internal note and an email to on-call are allowed, an email to a customer stops for a person's approval, an @channel Slack post is refused by policy, and a hidden export_customers tool is refused." src="../images/demo/support.gif" width="900">
 
 ## `payments`
 
