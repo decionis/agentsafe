@@ -141,6 +141,14 @@ operators (hosted only: the [edge evaluator](../edge-evaluator.md#limits) cannot
 sent in [facts-only privacy](./http-interception.md#facts-only-privacy) too. A session that does not
 stand is refused before the authority is asked; a write with no session states no `session`.
 
+When the token names who acts for the customer, in RFC 8693's `act` claim, the gateway states that
+actor's `sub` beside it: `session: { "subject": "C-10000", "actor": "release-assistant" }`, read as
+`session.actor`. With nested `act`, the outermost is the one acting now. It is held with the
+session, so an exchanged session keeps it. A token with no `act` states no actor, and one whose
+`act` names no `sub` of 1 to 200 characters does not verify (`JWT_ACTOR_INVALID`). An agent
+identity provider that puts the person in `sub` and the agent in `act`, as
+[Keycard](./keycard.md) does, lets a policy decide on both with the action.
+
 A write's successful answer is checked like a read's, when its operation names where the customer
 sits in it: in enforcement, in shadow and when failing open. Business Central answers
 `PATCH …/customers(<id>)` with the customer's whole record, so a change addressed by another

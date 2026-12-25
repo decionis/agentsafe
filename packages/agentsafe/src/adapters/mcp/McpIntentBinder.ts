@@ -41,6 +41,8 @@ export interface McpTrustedContext {
    * by the model.
    */
   readonly subject?: string;
+  /** Who acts for that subject, from the same verified token: RFC 8693's `act.sub`. */
+  readonly actor?: string;
 }
 
 export interface BoundMcpInvocation {
@@ -123,8 +125,16 @@ export function bindMcpInvocation(
           ? {}
           : { claimed_principal: invocation.principal }
         : { claimed_principal: trusted.principal }),
-      // The session's subject, as the authority reads it: the fact session.subject.
-      ...(trusted.subject === undefined ? {} : { session: { subject: trusted.subject } }),
+      // The session's subject, as the authority reads it: the fact session.subject,
+      // and who acts for it, session.actor, when the token named one.
+      ...(trusted.subject === undefined
+        ? {}
+        : {
+            session: {
+              subject: trusted.subject,
+              ...(trusted.actor === undefined ? {} : { actor: trusted.actor }),
+            },
+          }),
     },
     idempotencyKey: invocation.idempotencyKey ?? trusted.idempotencyKey,
     correlationId: invocation.correlationId,

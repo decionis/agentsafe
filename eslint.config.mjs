@@ -31,6 +31,7 @@ export default [
       "packages/*/scripts/**/*.mjs",
       "govern/src/**/*.mjs",
       "govern/test/**/*.mjs",
+      "examples/**/*.mjs",
     ],
     languageOptions: { globals: globals.node },
   },

@@ -229,6 +229,13 @@ sessions SHOULD refuse a write whose operation names a subject when no session w
 MUST check a write's successful answer by its `response` pointer as step 4 checks a read's,
 withholding it on a refusal: the effect has happened, but no other subject's record is relayed.
 
+When the token the session was verified from names who acts for the subject (RFC 8693 `act`), a
+component MAY state the outermost actor's `sub` beside it, as
+`session: { "subject": <string>, "actor": <string> }`, so a policy reads the fact `session.actor`:
+the agent, where the subject is the person it acts for. It is the identity provider's statement
+too, and absent, never `null`, when the token named none. A component that states it MUST refuse a
+token whose `act` is not an object naming a `sub` string of 1 to 200 characters.
+
 ### 7.4 Coverage
 
 An operation with no subject is not scoped. A call a profile does not describe cannot be checked, so

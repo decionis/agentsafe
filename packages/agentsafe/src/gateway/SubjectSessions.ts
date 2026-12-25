@@ -21,6 +21,8 @@ export const MAX_SUBJECT_TOKEN_AGE_SECONDS = 3_600;
 /** A subject the gateway has pinned: who, until when, and a short digest that names the session in evidence. */
 export interface SubjectSession {
   readonly subject: string;
+  /** Who acts for the subject, when the token names one: RFC 8693's `act.sub`. */
+  readonly actor?: string;
   readonly expiresAt: number;
   /** `sha256:` and 12 hex characters of the token's digest; never the token. */
   readonly id: string;
@@ -30,9 +32,15 @@ export interface SubjectSession {
 export type SessionRefusal =
   "SUBJECT_SESSION_INVALID" | "SUBJECT_TOKEN_INVALID" | "SUBJECT_TOKEN_AMBIGUOUS";
 
-/** A verified subject token: the subject it names and when it expires, in epoch milliseconds. */
+/**
+ * A verified subject token: the subject it names, who acts for that subject
+ * when the token says (RFC 8693's `act` claim, as an agent platform issues
+ * for an agent acting for a person), and when it expires, in epoch
+ * milliseconds.
+ */
 export interface VerifiedSubject {
   readonly subject: string;
+  readonly actor?: string;
   readonly expiresAt: number;
 }
 
@@ -45,8 +53,12 @@ export interface SubjectTokenVerifier {
  * The operator's identity provider: a signature from its key set, its issuer
  * exactly, the gateway's audience, a token at most an hour old, and the
  * subject in the configured claim, a string or a number of at most 200
- * characters. Who the customer is, is the provider's statement; the gateway
- * only pins it.
+ * characters. When the token carries RFC 8693's `act` claim, its `sub` is the
+ * party acting for the subject, such as an agent acting for a person; an
+ * `act` that is not an object with a `sub` of 1 to 200 characters refuses the
+ * token, since a delegation that cannot be read is not one to pin. Who the
+ * customer is, and who acts for them, is the provider's statement; the
+ * gateway only pins it.
  */
 export class IssuerSubjectVerifier implements SubjectTokenVerifier {
   public constructor(
@@ -68,7 +80,29 @@ export class IssuerSubjectVerifier implements SubjectTokenVerifier {
     if (subject === null || subject.length === 0 || subject.length > 200) {
       throw new JwtError("JWT_SUBJECT_UNKNOWN");
     }
-    return { subject, expiresAt: Number(verified.claims.exp) * 1_000 };
+    const actor = IssuerSubjectVerifier.actorOf(verified.claims["act"]);
+    return {
+      subject,
+      ...(actor === undefined ? {} : { actor }),
+      expiresAt: Number(verified.claims.exp) * 1_000,
+    };
+  }
+
+  /**
+   * The current actor of RFC 8693 §4.1: the outermost `act`'s `sub`. Earlier
+   * actors nested inside it are the chain's history; the one acting now is
+   * the one the gateway pins.
+   */
+  private static actorOf(act: unknown): string | undefined {
+    if (act === undefined) return undefined;
+    const sub =
+      typeof act === "object" && act !== null && !Array.isArray(act)
+        ? (act as Record<string, unknown>)["sub"]
+        : undefined;
+    if (typeof sub !== "string" || sub.length === 0 || sub.length > 200) {
+      throw new JwtError("JWT_ACTOR_INVALID");
+    }
+    return sub;
   }
 }
 
@@ -189,6 +223,7 @@ export class SubjectSessions {
     const digest = SubjectSessions.digest(sessionToken);
     const session: SubjectSession = {
       subject: verified.subject,
+      ...(verified.actor === undefined ? {} : { actor: verified.actor }),
       expiresAt,
       id: `sha256:${digest.slice(0, 12)}`,
     };
@@ -236,6 +271,7 @@ export class SubjectSessions {
       if (verified.expiresAt <= this.options.clock()) return "SUBJECT_TOKEN_INVALID";
       return {
         subject: verified.subject,
+        ...(verified.actor === undefined ? {} : { actor: verified.actor }),
         expiresAt: verified.expiresAt,
         id: `sha256:${SubjectSessions.digest(token).slice(0, 12)}`,
       };

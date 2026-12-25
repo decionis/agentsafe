@@ -943,7 +943,11 @@ export class Gateway {
   ): Promise<McpSession | SessionRefusal> {
     const session = this.sessions === null ? null : await this.sessions.resolve(headers);
     if (session === null) return {};
-    return typeof session === "string" ? session : { subject: session.subject };
+    if (typeof session === "string") return session;
+    return {
+      subject: session.subject,
+      ...(session.actor === undefined ? {} : { actor: session.actor }),
+    };
   }
 
   /**
@@ -2465,14 +2469,21 @@ export class Gateway {
     };
   }
 
+  /**
+   * The intent binds the request as the gateway holds and forwards it: without
+   * the gateway's own credentials, which end here and are never sent on. A
+   * held request keeps none of them, so a digest that covered them would
+   * never match the request an approval releases.
+   */
   private captureIntent(
-    request: InterceptedRequest,
+    received: InterceptedRequest,
     action: string,
     session: SubjectSession | null,
     target: TargetPlan | null,
     retryOf: IndeterminateAttempt | null,
     guardrail?: GuardrailSignal,
   ): CapturedIntent {
+    const request = this.holdable(received);
     if (this.config.interception.privacy === "FACTS") {
       return this.captureFacts(request, action, session, target, retryOf, guardrail);
     }
@@ -2719,7 +2730,13 @@ export class Gateway {
   }
 
   private static sessionContext(session: SubjectSession | null): JsonObject {
-    return session === null ? {} : { session: { subject: session.subject } };
+    if (session === null) return {};
+    return {
+      session: {
+        subject: session.subject,
+        ...(session.actor === undefined ? {} : { actor: session.actor }),
+      },
+    };
   }
 
   /** The session a request presents, when the gateway pins subjects; null when it presents none. */
@@ -3663,7 +3680,7 @@ export class Gateway {
     const reader = this.reader;
     this.holder.hold(
       intentId,
-      request,
+      this.holdable(request),
       {},
       plan === null || effect === null || reader === null
         ? null

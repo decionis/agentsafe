@@ -77,6 +77,12 @@ pnpm --filter @decionis/agent-safe-example-changed-conditions demo
   `verify acceptance` against a gateway on loopback
   ([accept a deployment](./deployment/acceptance.md)).
 
+## Agent identity
+
+- [`examples/keycard`](../examples/keycard): a Keycard-shaped agent identity as the verified
+  principal: who acts and for whom, decided with the action on your own signed policy; five calls
+  decided, one held and approved ([agent identity from Keycard](./gateway/keycard.md)).
+
 ## Human approval
 
 - [`examples/local-escalation`](../examples/local-escalation): both Presence modes against loopback

@@ -3,6 +3,22 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: a subject token's `act` claim (RFC 8693) is stated to the policy as `session.actor`:
+  the outermost actor's `sub`, beside `session.subject`, on the HTTP gateway and on MCP served
+  through it. An agent identity such as Keycard's, with the person in `sub` and the agent
+  application in `act`, can now be decided on together with the action. A token with no `act`
+  states no actor; one whose `act` names no `sub` of 1 to 200 characters is refused
+  (`JWT_ACTOR_INVALID`). An MCP hold is keyed by the actor too, so one agent's approved call does
+  not run for another. [Agent identity from Keycard](./docs/gateway/keycard.md),
+  [`examples/keycard`](./examples/keycard), which also runs against your own Zone.
+- Runtime: fixed. A held HTTP request that carried one of the gateway's own headers (the tenant
+  key, a session or subject token, the gateway token, or the upstream credential header) could not
+  be approved: the approval was refused `PAYLOAD_BINDING_MISMATCH`, since the intent covered those
+  headers and the held copy, rightly, did not. The intent now covers the request without them, as
+  it is held and as it is forwarded, so its `request_sha256` changes for such a request.
+
 ## Library 1.6.0, runtime 1.6.0 — 2026-12-25
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
