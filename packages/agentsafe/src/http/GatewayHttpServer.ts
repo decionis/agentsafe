@@ -22,6 +22,7 @@ import type { InterceptedRequest } from "../gateway/InterceptedRequest.js";
 import { UPSTREAM_PROOF_HEADER } from "../gateway/UpstreamProof.js";
 import type { McpHttpAnswer, McpHttpFront } from "../adapters/mcp/McpHttpFront.js";
 import { MAX_MESSAGE_BYTES } from "../adapters/mcp/McpJsonRpc.js";
+import { JsonResponseBody } from "./JsonResponseBody.js";
 import { METRICS_CONTENT_TYPE, RESPONSE_HEADERS } from "./Routes.js";
 import type { TlsListener } from "./TlsListener.js";
 import type { TcpHostRelay } from "../http/TcpHostRelay.js";
@@ -646,6 +647,6 @@ export class GatewayHttpServer {
     // Stryker disable next-line ConditionalExpression: a reply is written once per request; the guard is defensive.
     if (response.headersSent) return;
     response.writeHead(status, { ...RESPONSE_HEADERS, ...headers });
-    response.end(JSON.stringify(body));
+    response.end(JsonResponseBody.encode(body));
   }
 }

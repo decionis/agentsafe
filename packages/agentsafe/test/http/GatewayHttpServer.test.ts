@@ -1,6 +1,6 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Gateway } from "../../src/gateway/Gateway.js";
 import { GatewayHttpServer, HSTS } from "../../src/http/GatewayHttpServer.js";
 import { TlsListener } from "../../src/http/TlsListener.js";
@@ -59,6 +59,21 @@ describe("the gateway listener", () => {
     expect((await fetch(`${origin}/_agentsafe/status`, { method: "POST" })).status).toBe(405);
     const health = await fetch(`${origin}/_agentsafe/healthz`);
     expect(health.headers.get("content-security-policy")).toContain("default-src 'none'");
+  });
+
+  it("preserves readiness details as JSON and escapes markup delimiters on the wire", async () => {
+    const body = { reason: "A & B", "min < max": "3 > 2" };
+    const probe = vi.spyOn(gateway, "readiness").mockReturnValueOnce({ ready: false, body });
+    try {
+      const response = await fetch(origin + "/_agentsafe/readyz");
+      expect(response.status).toBe(503);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      const wire = await response.text();
+      expect(wire).not.toMatch(/[<>&]/);
+      expect(JSON.parse(wire)).toEqual(body);
+    } finally {
+      probe.mockRestore();
+    }
   });
 
   it("guards the metrics route with the token it was given", async () => {

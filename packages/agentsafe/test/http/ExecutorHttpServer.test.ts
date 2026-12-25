@@ -491,6 +491,34 @@ describe("ExecutorHttpServer", () => {
     expect(limited.headers.get("retry-after")).toBeNull();
   });
 
+  it("preserves structured refusal data while escaping markup delimiters on the wire", async () => {
+    const body = { details: ["0 < 1 & 2 > 1", "3 > 2 & 1 < 2", "\\u003c"] };
+    propose.mockRejectedValueOnce(new ServiceError(409, "LIMIT", body, 30));
+    const response = await fetch(baseUrl + "/v1/actions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + CALLER_TOKEN },
+      body: "{}",
+    });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("retry-after")).toBe("30");
+    expect(response.headers.get("content-type")).toBe(RESPONSE_HEADERS["content-type"]);
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    const wire = await response.text();
+    expect(wire).not.toMatch(/[<>&]/);
+    expect(JSON.parse(wire)).toEqual(body);
+  });
+
+  it("preserves an empty response when the service returns no body", async () => {
+    propose.mockResolvedValueOnce(undefined);
+    const response = await fetch(baseUrl + "/v1/actions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + CALLER_TOKEN },
+      body: "{}",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("");
+  });
+
   it("answers readiness with 503 while halted, and liveness with 200 all the same", async () => {
     readiness.mockReturnValueOnce({
       ready: false,

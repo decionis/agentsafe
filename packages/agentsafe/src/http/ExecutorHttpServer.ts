@@ -16,6 +16,7 @@ import {
 import { peerIdentity, type PeerSocket } from "../identity/PeerIdentity.js";
 import { ServiceError } from "../service/ServiceError.js";
 import type { TrustedExecutorService } from "../service/TrustedExecutorService.js";
+import { JsonResponseBody } from "./JsonResponseBody.js";
 import { RequestContext } from "./RequestContext.js";
 import {
   CARD_AUTHORIZATION_RESULT_PATH,
@@ -283,7 +284,7 @@ export class ExecutorHttpServer {
     // Stryker disable next-line ConditionalExpression: a reply is written once per request; the guard is defensive.
     if (response.headersSent) return;
     response.writeHead(status, { ...RESPONSE_HEADERS, ...headers });
-    response.end(JSON.stringify(body));
+    response.end(JsonResponseBody.encode(body));
   }
 
   private static replyText(response: ServerResponse, text: string): void {

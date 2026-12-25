@@ -97,6 +97,7 @@ export default {
   // contained: an accepted report the deployment never earned.
   mutate: [
     "src/http/ExecutorHttpServer.ts",
+    "src/http/JsonResponseBody.ts",
     "src/identity/PrincipalRegistry.ts",
     "src/identity/Authenticator.ts",
     "src/egress/EgressPolicy.ts",
