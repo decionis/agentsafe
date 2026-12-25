@@ -15,7 +15,7 @@ AgentSafe is the execution gateway: an agent sends its action through AgentSafe,
 - Commit with a DCO sign-off: `git commit -s`.
 - Let the pre-commit hook run the whole gate (`pnpm precommit`); never bypass it.
 - Use Node 22.14 or later (`.nvmrc`) and pnpm 9.15.3.
-- Push a branch and open the pull request under your own account; another maintainer approves it. The pull request bot is paused (`PR_BOT_ENABLED=false`).
+- Push a branch and open the pull request under your own account; a maintainer other than the author approves it. The pull request bot is paused (`PR_BOT_ENABLED=false`).
 - Never commit keys, tokens or customer payloads.
 
 ## Naming
