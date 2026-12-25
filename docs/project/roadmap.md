@@ -124,6 +124,9 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
   coding preset deciding a repository and a database ([MCP server](../authority/mcp-server.md#try-it-in-one-command)).
 - [`v1.5.0`](https://github.com/decionis/agentsafe/releases/tag/v1.5.0) adds an infrastructure agent and a support agent to `mcp --demo`, each decided by
   its preset ([Other scenarios](../authority/mcp-server.md#other-scenarios)).
+- [`v1.6.0`](https://github.com/decionis/agentsafe/releases/tag/v1.6.0) answers a hold of your own policy in front of an MCP server with `agentsafe approve`
+  or `agentsafe deny`, on the same machine; the agent's same call then runs once
+  ([Through `agentsafe mcp`](../quickstart/localpolicy.md#through-agentsafe-mcp)).
 
 See [GitHub Releases](https://github.com/decionis/agentsafe/releases) and the
 [release-verification guide](../../CONTRIBUTING.md#releases) for immutable artifacts and verification

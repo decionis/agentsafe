@@ -541,6 +541,8 @@ call runs once, and after `agentsafe deny` it is refused. The same-call rules ab
 hold lasts five minutes. See
 [Through `agentsafe mcp`](../quickstart/localpolicy.md#through-agentsafe-mcp).
 
+<img alt="The terminal runs a stand-in MCP client against npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. An execute_sql DELETE FROM users WHERE last_login before 2024 is not run: the model is told its hold id and to ask for agentsafe approve. npx -y @decionis/agentsafe@1 approve with that id, as reviewer, prints that it runs once when the agent makes the same call again. The agent makes the same call and it runs." src="../images/demo/mcpapprove.gif" width="900">
+
 **Without either**, and always under the local demo authority, nothing is held: the call stops, and
 no approval can resume it through this server. The model reads "Not run: this action needs a
 person's approval, and no approval can resume it through this server (ESCALATION_NOT_RESUMABLE).
