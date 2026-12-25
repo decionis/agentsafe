@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import {
   FoundryReviewer,
   PullRequestReviewer,
-  clearMark,
+  nothingToFix,
   diffBudgetChars,
   fixturePathspecs,
   flagOf,
@@ -523,12 +523,13 @@ describe("the posted review", () => {
     assert.match(body, /_The review was cut off/);
 
     const clean = reviewBody({ headSha: SHA, checklist: [{ status: "ok", text: "x" }] });
-    assert.match(clean, /\*\*Repository checks\*\*\n\n- Nothing to fix\./);
+    assert.match(clean, /\*\*Repository checks\*\*\n\n- All pass\./);
+    assert.doesNotMatch(clean, /Nothing to fix/);
     const long = reviewBody({ headSha: SHA, checklist: [], findings: "y".repeat(70_000) });
     assert.ok(long.length < 65_536);
   });
 
-  it("marks a review 🔴 for a possible breach, ⚠️ when it flags the pull request, ✅ when it ran clean, and not at all otherwise", () => {
+  it("marks a review 🔴 for a possible breach and ⚠️ when it flags the pull request, and a clean one is a single line", () => {
     const ok = [{ status: "ok", text: "x" }];
     const note = [{ status: "note", text: "Documentation only." }];
     const check = [{ status: "check", text: "Please sign off 22222222." }];
@@ -557,14 +558,26 @@ describe("the posted review", () => {
     assert.equal(flagOf({ findings: undefined, checklist: check }), "attention");
     assert.equal(flagOf({ findings: undefined, checklist: note }), undefined);
 
+    // Clear: the whole review is the one line, without the mark, the intro,
+    // the thanks, the suggestions or the checklist's notes.
     const clear = reviewBody({
       headSha: SHA,
-      checklist: ok,
-      findings: "Thanks; nothing to change.",
+      checklist: note,
+      findings: "Thanks; nothing to change.\n\n**Optional**\n- Shorter title.",
+      omitted: [{ filename: "a.gif", reason: "no text diff from GitHub" }],
     });
-    assert.ok(
-      clear.startsWith(`${reviewMarker} sha=${SHA} -->\n${clearMark}\nAutomated first look`),
-    );
+    assert.equal(clear, `${reviewMarker} sha=${SHA} -->\n${nothingToFix}`);
+    assert.equal(nothingToFix, "Good job! Nothing to fix.");
+    // A partial review keeps its detail, with no mark.
+    for (const partial of [
+      { omitted: [{ filename: "big.ts", reason: "over the review's size budget" }] },
+      { notes: ["The review was cut off at its output limit."] },
+    ]) {
+      const body = reviewBody({ headSha: SHA, checklist: ok, findings: "Thanks.", ...partial });
+      assert.notEqual(body, `${reviewMarker} sha=${SHA} -->\n${nothingToFix}`);
+      assert.doesNotMatch(body, /🔴|⚠️|✅|Nothing to fix/);
+      assert.match(body, /Automated first look/);
+    }
     const flagged = reviewBody({ headSha: SHA, checklist: check, findings: "Thanks." });
     assert.ok(flagged.startsWith(`${reviewMarker} sha=${SHA} -->\n${flaggedMark}\n`));
     const risky = reviewBody({ headSha: SHA, checklist: ok, findings: security });
@@ -573,7 +586,6 @@ describe("the posted review", () => {
     assert.doesNotMatch(unreviewed, /🔴|⚠️|✅/);
     assert.match(securityMark, /^🔴 /);
     assert.match(flaggedMark, /^⚠️ /);
-    assert.match(clearMark, /^✅ /);
   });
 
   it("starts a follow-up at the findings, and repeats only the checks still open and new notes", () => {
@@ -587,7 +599,7 @@ describe("the posted review", () => {
       findings: nothingNew,
       previousReview,
     });
-    assert.equal(clean, `${reviewMarker} sha=${SHA} -->\n${clearMark}\n\n${nothingNew}`);
+    assert.equal(clean, `${reviewMarker} sha=${SHA} -->\n${nothingToFix}`);
 
     const open = reviewBody({
       headSha: SHA,
@@ -681,7 +693,10 @@ describe("the reviewer", () => {
     const outcome = await make(api, {
       review: async (build) => (
         requests.push(build("claude-opus-5-5")),
-        { stop_reason: "end_turn", content: [{ type: "text", text: "Thanks for this." }] }
+        {
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: "Thanks for this.\n\n**Open**\n- Confirm the hash." }],
+        }
       ),
     }).run(7);
     assert.deepEqual(outcome, { outcome: "reviewed", headSha: SHA, findings: true });
@@ -704,7 +719,8 @@ describe("the reviewer", () => {
       ["read", true],
     ]) {
       const api = new FakeGitHub({ pull: outside, permission });
-      await make(api, reviewerReturning({ stop_reason: "end_turn", content: [] })).run(7);
+      const required = { type: "text", text: "**Required**\n- Fix the link." };
+      await make(api, reviewerReturning({ stop_reason: "end_turn", content: [required] })).run(7);
       assert.equal(/closes no issue/.test(api.posted[0].body), noted, permission);
     }
   });
@@ -742,10 +758,7 @@ describe("the reviewer", () => {
     assert.match(request.messages[0].content, /Run the link check\./);
     assert.doesNotMatch(request.messages[0].content, /Fixed long ago|Looks good|decionis-review/);
     // Nothing new from the model, and the checklist's notes were already given.
-    assert.equal(
-      api.posted[0].body,
-      `${reviewMarker} sha=${SHA} -->\n${clearMark}\n\n${nothingNew}`,
-    );
+    assert.equal(api.posted[0].body, `${reviewMarker} sha=${SHA} -->\n${nothingToFix}`);
   });
 
   it("still posts the checklist when the code review is off, refused or fails", async () => {

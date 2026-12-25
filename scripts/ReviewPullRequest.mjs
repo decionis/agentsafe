@@ -497,8 +497,14 @@ export const securityMark =
 /** The mark a review opens with when it flags the pull request. */
 export const flaggedMark =
   "⚠️ **Needs attention**: something needs a fix or a check before this can merge.";
-/** The mark when the code review ran and flagged nothing. */
-export const clearMark = "✅ **Nothing flagged.**";
+/**
+ * The whole review when the code review ran in full and flagged nothing and no
+ * repository check needs fixing: no mark, no intro, no notes, no suggestions.
+ */
+export const nothingToFix = "Good job! Nothing to fix.";
+
+/** A file left out only because GitHub gives no text diff for it, such as an image. */
+const binaryOnly = (file) => file.reason === "no text diff from GitHub";
 
 const securitySection = /^\*\*Security\*\*/m;
 const flaggingSection = /^\*\*(?:Required|Open)\*\*/m;
@@ -522,13 +528,13 @@ export function flagOf({ findings, checklist }) {
 const marks = {
   security: securityMark,
   attention: flaggedMark,
-  clear: clearMark,
 };
 
 /**
- * The posted review. It opens with a mark: 🔴 for a possible breach or
- * injection, ⚠️ when it flags the pull request otherwise, ✅ when the code
- * review ran and flagged nothing, none when it did not run.
+ * The posted review. When the code review ran in full and nothing is flagged,
+ * it is only `nothingToFix`. Otherwise it opens with a mark: 🔴 for a possible
+ * breach or injection, ⚠️ when it flags the pull request otherwise, none when
+ * the code review did not run or ran on part of the change.
  * The first one on a pull request then says what it is. A follow-up (given the `previousReview` it follows) starts at the
  * findings, repeats a check only while it still needs fixing, a note only when
  * the previous review did not already say it, and leaves the repository
@@ -545,7 +551,12 @@ export function reviewBody({
   const followUp = previousReview !== undefined;
   const lines = [`${reviewMarker} sha=${headSha} -->`];
   const flag = flagOf({ findings, checklist });
-  if (flag !== undefined) lines.push(marks[flag]);
+  // Clear only counts when nothing went unread: a text file left out for size,
+  // a cut-off answer or a fallback is a partial review, so it keeps the detail.
+  if (flag === "clear" && omitted.every(binaryOnly) && notes.length === 0) {
+    return [...lines, nothingToFix].join("\n");
+  }
+  if (flag !== undefined && flag !== "clear") lines.push(marks[flag]);
   if (!followUp) {
     lines.push(
       `Automated first look at ${headSha.slice(0, 8)}. A maintainer still reviews it; this comment approves and blocks nothing.`,
@@ -565,7 +576,7 @@ export function reviewBody({
       ...attention.map((item) => `- ${item.status === "check" ? "" : "Note: "}${item.text}`),
     );
   } else if (!followUp) {
-    lines.push("", "**Repository checks**", "", "- Nothing to fix.");
+    lines.push("", "**Repository checks**", "", "- All pass.");
   }
   if (omitted.length) {
     lines.push(

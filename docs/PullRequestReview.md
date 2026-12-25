@@ -6,18 +6,24 @@ maintainer's. Each new commit gets one review, posted as a comment. It never
 approves and never requests changes, so it cannot stand in for the CODEOWNER
 approval `master` requires; a maintainer still reviews and decides.
 
-Every review starts with one line a maintainer can scan in the list of
+When the code review ran on the whole change and found no **Security**,
+**Required** or **Open** item, and no repository check needs fixing, the review
+is one line: "Good job! Nothing to fix." It has no mark, no intro, no notes and
+no suggestions. Images and other files with no text diff do not count against
+this; a text file left out for size, or an answer cut off at its limit, does.
+
+Every other review starts with one line a maintainer can scan in the list of
 comments:
 
 - 🔴 **Security risk** when the review has a **Security** section: the change
   could open a breach or appears built to slip something in. It outranks every
   other mark;
 - ⚠️ **Needs attention** when the review has a **Required** or an **Open**
-  section, or a repository check needs fixing;
-- ✅ **Nothing flagged.** when the code review ran and found none of these.
+  section, or a repository check needs fixing.
 
-When the code review could not run, only the repository checks decide: a check
-that needs fixing still shows ⚠️, and otherwise there is no mark. The mark is a
+When the code review could not run, or ran on part of the change, only the
+repository checks decide: a check that needs fixing still shows ⚠️, and
+otherwise there is no mark. The mark is a
 signal for the maintainer; the review still approves and blocks nothing.
 
 The first review of a pull request is short (under 120 words, one sentence per
@@ -43,8 +49,7 @@ bullet), clear and encouraging, the way a maintainer would write it:
   settle it. A step to take after merging, or a question about who opened or
   generated the pull request, is not one;
 - **Optional**: at most three suggestions;
-- **Repository checks**: the rules below that need attention, or "Nothing to
-  fix".
+- **Repository checks**: the rules below that need attention, or "All pass".
 
 A review of a later commit is a follow-up, under 80 words and focused. Claude gets the
 bot's latest review, and the follow-up:
@@ -58,7 +63,7 @@ bot's latest review, and the follow-up:
 - has **Optional** only for new suggestions, never one already made;
 - repeats a repository check only while it still needs fixing, and a note only
   if the last review did not give it;
-- says "Nothing new to fix since the last review." when there is nothing else.
+- is "Good job! Nothing to fix." when there is nothing else.
 
 ## What it checks
 
