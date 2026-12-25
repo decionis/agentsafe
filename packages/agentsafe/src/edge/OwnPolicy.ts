@@ -49,6 +49,8 @@ export interface OwnPolicyOptions {
 export interface OwnPolicyAuthority {
   readonly authority: DecisionAuthority;
   readonly verifier: AuthorizationVerifier;
+  /** Where this process's grants are issued; a local approval issues its grant here too. */
+  readonly grants: LocalGrants;
   readonly kids: readonly string[];
   stop(): void;
 }
@@ -126,5 +128,5 @@ export async function startOwnPolicy(options: OwnPolicyOptions): Promise<OwnPoli
     clock,
     record: options.record,
   });
-  return { authority, verifier, kids: anchors.kids, stop: () => bundles.stop() };
+  return { authority, verifier, grants, kids: anchors.kids, stop: () => bundles.stop() };
 }

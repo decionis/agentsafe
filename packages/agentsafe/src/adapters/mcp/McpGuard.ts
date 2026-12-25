@@ -92,8 +92,12 @@ export interface McpGuardOptions {
    * `none`: nobody can approve an `ESCALATE` in this deployment (your own
    * policy, with no Decionis key), and the model is told exactly that, with
    * no approval or resume to wait for. Not with `escalation`.
+   *
+   * `local`: an operator on this machine answers a hold (`agentsafe approve
+   * <hold id>`), with `escalation` resolving it; the model is told the hold
+   * id to pass on.
    */
-  readonly approver?: "none";
+  readonly approver?: "none" | "local";
   /** Links a hold's steps (`ESCALATION_HELD`, `ESCALATION_REFUSED`) to the operator's chain. */
   readonly link?: (fields: Readonly<Record<string, JsonValue>>) => void;
   /** When holds lapse against; `Date.now` when absent. */
@@ -150,8 +154,8 @@ export interface McpRefusalOutcome {
   readonly hold?: McpHoldState;
   /** The call resumed a held one rather than being decided afresh. */
   readonly resumed?: true;
-  /** `none`: nobody can approve this `ESCALATE` in this deployment. */
-  readonly approver?: "none";
+  /** `none`: nobody can approve this `ESCALATE` here; `local`: an operator on this machine can. */
+  readonly approver?: "none" | "local";
 }
 
 /**
@@ -167,6 +171,8 @@ export interface McpHoldState {
   readonly expiresAt: string | null;
   /** Where the person approves, when the escalation names a place. */
   readonly approvalUrl: string | null;
+  /** With a local approver: what `agentsafe approve` names this hold by. */
+  readonly holdId?: string;
 }
 
 /** What `decide` comes to: the tool's result, once, or a refusal a model can read. */
@@ -521,7 +527,8 @@ export class McpGuard {
       reason,
       retry: "after-approval",
       // Held, so there was an entry to hold.
-      hold: McpGuard.holdState(entry as McpHold, decision.reasonCodes),
+      hold: this.holdState(entry as McpHold, decision.reasonCodes),
+      ...(this.options.approver === "local" ? { approver: "local" as const } : {}),
     };
   }
 
@@ -547,8 +554,9 @@ export class McpGuard {
         intentHash,
         dossierId: open.decision.dossierId,
         retry: "after-approval",
-        hold: McpGuard.holdState(open, resolution.reasonCodes),
+        hold: this.holdState(open, resolution.reasonCodes),
         resumed: true,
+        ...(this.options.approver === "local" ? { approver: "local" as const } : {}),
       };
     }
     if (resolution.kind === "REFUSED") {
@@ -618,12 +626,13 @@ export class McpGuard {
     return at === null ? Number.POSITIVE_INFINITY : Date.parse(at);
   }
 
-  private static holdState(hold: McpHold, reasonCodes: readonly string[]): McpHoldState {
+  private holdState(hold: McpHold, reasonCodes: readonly string[]): McpHoldState {
     return {
       resumable: true,
       reasonCodes: [...reasonCodes],
       expiresAt: new Date(hold.expiresAt).toISOString(),
       approvalUrl: hold.handoff.mode === "DIRECT" ? hold.handoff.approval_url : null,
+      ...(this.options.approver === "local" ? { holdId: hold.captured.intent.intentId } : {}),
     };
   }
 

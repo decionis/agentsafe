@@ -1369,7 +1369,7 @@ describe("agentsafe mcp --policy-bundle: your own signed policy, with no key", (
         .map((part) => JSON.parse(part) as Record<string, unknown>),
     );
 
-  it("decides each verdict here: ALLOW runs once, BLOCK and ESCALATE run nothing", async () => {
+  it("decides each verdict here: ALLOW runs once, BLOCK runs nothing, ESCALATE waits for an operator", async () => {
     const { io, server, client } = await run([
       "--mode",
       "enforcement",
@@ -1381,7 +1381,7 @@ describe("agentsafe mcp --policy-bundle: your own signed policy, with no key", (
     expect(events(io).find((line) => line["event"] === "MCP_STARTED")).toMatchObject({
       mode: "ENFORCEMENT",
       authority: "local/policy",
-      escalation: "NONE",
+      escalation: "LOCAL",
     });
     client.send({ id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } });
     for (const [id, amountMinor] of [
@@ -1415,14 +1415,15 @@ describe("agentsafe mcp --policy-bundle: your own signed policy, with no key", (
       structuredContent: {
         verdict: "ESCALATE",
         executed: false,
-        retry: "never",
-        approver: "none",
-        hold: { resumable: false, approvalUrl: null, expiresAt: null },
+        retry: "after-approval",
+        approver: "local",
+        hold: { resumable: true, approvalUrl: null },
       },
     });
     const held = JSON.stringify(answers.get(4));
-    expect(held).toContain("nobody can approve it in this mode yet");
-    expect(held).not.toMatch(/Decionis|PRESENCE|same call again|resume it/i);
+    // An operator on this machine answers it; Decionis and Presence are never named.
+    expect(held).toMatch(/agentsafe approve [0-9a-f-]{36}/);
+    expect(held).not.toMatch(/Decionis|PRESENCE/i);
     expect(server.calls).toEqual([
       { name: "refund_payment", arguments: { paymentId: "p-2", amountMinor: 500 } },
     ]);
