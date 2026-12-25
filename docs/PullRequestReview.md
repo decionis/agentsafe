@@ -20,11 +20,11 @@ When the code review could not run, only the repository checks decide: a check
 that needs fixing still shows ⚠️, and otherwise there is no mark. The mark is a
 signal for the maintainer; the review still approves and blocks nothing.
 
-The first review of a pull request is short, clear and encouraging, the way a
-maintainer would write it:
+The first review of a pull request is short (under 120 words, one sentence per
+bullet), clear and encouraging, the way a maintainer would write it:
 
 - a line saying it is an automated first look that approves and blocks nothing,
-  then one sentence of thanks that names something the change does well (a
+  then one short sentence of thanks that names something the change does well (a
   neutral sentence about what it sets out to do when there is a Security
   finding);
 - **Security**: a change that leaks a secret or key, weakens or bypasses a
@@ -37,14 +37,16 @@ maintainer would write it:
   Required or Optional;
 - **Required**: only what must change before it can merge, each with the file
   and line;
-- **Open**: what the review could not settle from the diff and the rules, and
-  a maintainer or CI has to confirm, such as a value computed outside the
-  reference implementation, each with what would settle it;
+- **Open**: at most two things the review could not settle from the diff and
+  the rules that a maintainer or CI has to confirm before merging, such as a
+  value computed outside the reference implementation, each with what would
+  settle it. A step to take after merging, or a question about who opened or
+  generated the pull request, is not one;
 - **Optional**: at most three suggestions;
 - **Repository checks**: the rules below that need attention, or "Nothing to
   fix".
 
-A review of a later commit is a follow-up, shorter and focused. Claude gets the
+A review of a later commit is a follow-up, under 80 words and focused. Claude gets the
 bot's latest review, and the follow-up:
 
 - has no courtesy line and no thanks, and starts at the first section with
