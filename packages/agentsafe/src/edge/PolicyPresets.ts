@@ -584,7 +584,11 @@ function strictPolicy(): string {
 }
 
 /** Where SQL appears in database MCP tools, including Neon's `migration_sql`. */
-const DATABASE_SQL_FIELDS = [...SQL_FIELDS, `${PARAMETERS}.migration_sql`] as const;
+const DATABASE_SQL_FIELDS = [
+  `${PARAMETERS}.sql`,
+  `${PARAMETERS}.query`,
+  `${PARAMETERS}.migration_sql`,
+] as const;
 const DATABASE_SQL_TOOLS = [
   "execute_sql",
   "run_sql",
@@ -592,6 +596,14 @@ const DATABASE_SQL_TOOLS = [
   "query_logs",
   "query",
 ] as const;
+const DATABASE_MIGRATION_TOOLS = [
+  "apply_migration",
+  "prepare_database_migration",
+  "complete_database_migration",
+  "prepare_query_tuning",
+  "complete_query_tuning",
+] as const;
+const DATABASE_SQL_INSPECTED_TOOLS = [...DATABASE_SQL_TOOLS, ...DATABASE_MIGRATION_TOOLS] as const;
 
 function databaseSql(pattern: string): string[] {
   return DATABASE_SQL_FIELDS.map((field) => matches(field, pattern));
@@ -603,12 +615,23 @@ function databaseSqlBoth(first: string, second: string): string[] {
   );
 }
 
+function databaseSqlOnTools(
+  tools: readonly string[],
+  conditions: readonly string[],
+): { readonly all: readonly string[] } {
+  return {
+    all: [within(TOOL, tools), `{ any: [${conditions.join(", ")}] }`],
+  };
+}
+
 function databasePolicy(): string {
   return (
     header("database", [
       "For an agent using a hosted database MCP server such as Supabase or Neon.",
-      "SQL rules read `sql`, `query` and `migration_sql`; tool rules name Supabase and Neon",
-      "MCP tools. They catch an agent's mistakes, not a crafted bypass: pair this preset with",
+      "SQL rules inspect `sql`, `query` and `migration_sql` only on SQL and migration tools",
+      "(so non-SQL tools such as `search_docs` are unaffected). Array-valued SQL inputs such as",
+      "`run_sql_transaction`'s `sql_statements` are not regex-matched element by element, so",
+      "those tools always wait for a person. Pair this preset with",
       "a least-privilege or read-only database role for the queries it allows.",
     ]) +
     [
@@ -625,7 +648,10 @@ function databasePolicy(): string {
         name: "Refuse DROP TABLE, DROP DATABASE, DROP SCHEMA and TRUNCATE",
         action: "AUTO_REJECT",
         priority: 900,
-        when: { any: databaseSql("\\b(drop\\s+(table|database|schema)|truncate)\\b") },
+        when: databaseSqlOnTools(
+          DATABASE_SQL_INSPECTED_TOOLS,
+          databaseSql("\\b(drop\\s+(table|database|schema)|truncate)\\b"),
+        ),
       }),
       rule({
         comment: "A DELETE or UPDATE with a WHERE waits for a person; one without is refused.",
@@ -633,14 +659,17 @@ function databasePolicy(): string {
         name: "A person approves a DELETE or UPDATE that has a WHERE clause",
         action: "ESCALATE",
         priority: 850,
-        when: { any: databaseSqlBoth(SQL_WRITE, "\\bwhere\\b") },
+        when: databaseSqlOnTools(
+          DATABASE_SQL_INSPECTED_TOOLS,
+          databaseSqlBoth(SQL_WRITE, "\\bwhere\\b"),
+        ),
       }),
       rule({
         id: "db-refuse-unscoped-write",
         name: "Refuse a DELETE or UPDATE with no WHERE clause",
         action: "AUTO_REJECT",
         priority: 800,
-        when: { any: databaseSql(SQL_WRITE) },
+        when: databaseSqlOnTools(DATABASE_SQL_INSPECTED_TOOLS, databaseSql(SQL_WRITE)),
       }),
       rule({
         comment: "Migrations, branches, project settings and credential reads wait for a person.",
@@ -648,13 +677,7 @@ function databasePolicy(): string {
         name: "A person approves applying or preparing a migration or query tuning",
         action: "ESCALATE",
         priority: 780,
-        when: within(TOOL, [
-          "apply_migration",
-          "prepare_database_migration",
-          "complete_database_migration",
-          "prepare_query_tuning",
-          "complete_query_tuning",
-        ]),
+        when: within(TOOL, DATABASE_MIGRATION_TOOLS),
       }),
       rule({
         id: "db-escalate-branches",
@@ -717,16 +740,14 @@ function databasePolicy(): string {
       }),
       rule({
         comment:
-          "A read that names a write (SELECT INTO, EXPLAIN ANALYZE DELETE, a second statement) or a transaction waits.",
+          "A read that names a write (SELECT INTO, EXPLAIN ANALYZE DELETE, a second statement), ends sessions (pg_terminate_backend), or runs a transaction waits.",
         id: "db-escalate-read-with-write",
-        name: "A person approves a query that names a write, holds a second statement, or runs a transaction",
+        name: "A person approves a query that names a write, ends sessions, holds a second statement, or runs a transaction",
         action: "ESCALATE",
         priority: 750,
         when: {
           any: [
-            ...databaseSql(
-              "\\b(insert|update|delete|merge|create|alter|drop|truncate|grant|revoke|copy|into|call|do)\\b|;\\s*\\S",
-            ),
+            `{ all: [${within(TOOL, DATABASE_SQL_TOOLS)}, { any: [${databaseSql("\\b(insert|update|delete|merge|create|alter|drop|truncate|grant|revoke|copy|into|call|do|pg_terminate_backend|pg_cancel_backend)\\b|;\\s*\\S").join(", ")}] }] }`,
             within(TOOL, ["run_sql_transaction"]),
           ],
         },
@@ -741,6 +762,20 @@ function databasePolicy(): string {
           any: [
             `{ all: [${within(TOOL, DATABASE_SQL_TOOLS)}, ${matches(`${PARAMETERS}.sql`, "^\\s*(select|explain|show|describe)\\b")}] }`,
             `{ all: [${within(TOOL, DATABASE_SQL_TOOLS)}, ${matches(`${PARAMETERS}.query`, "^\\s*(select|explain|show|describe)\\b")}] }`,
+          ],
+        },
+      }),
+      rule({
+        comment:
+          "SQL passed to query_logs must match the anchored read rule above; structured log queries with no SQL parameter fall through to db-allow-reads.",
+        id: "db-escalate-query-logs-non-read-sql",
+        name: "A person approves query_logs when SQL is present and did not match a read-only statement",
+        action: "ESCALATE",
+        priority: 650,
+        when: {
+          all: [
+            equals(TOOL, "query_logs"),
+            `{ any: [{ field: ${PARAMETERS}.sql, operator: EXISTS }, { field: ${PARAMETERS}.query, operator: EXISTS }] }`,
           ],
         },
       }),

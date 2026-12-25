@@ -359,6 +359,12 @@ describe("database: Supabase and Neon MCP servers", () => {
     ],
     ["run_sql", { project_id: "proj_1", sql: "ALTER TABLE users ADD COLUMN age int" }, "ESCALATE"],
     ["execute_sql", { project_id: "proj_1", query: "SELECT * INTO backup FROM users" }, "ESCALATE"],
+    [
+      "execute_sql",
+      { project_id: "proj_1", query: "SELECT pg_terminate_backend(1234)" },
+      "ESCALATE",
+    ],
+    ["run_sql", { project_id: "proj_1", sql: "SELECT pg_cancel_backend(1234)" }, "ESCALATE"],
     ["run_sql", { project_id: "proj_1", sql: "SELECT 1; SELECT 2" }, "ESCALATE"],
     [
       "explain_sql_statement",
@@ -366,6 +372,11 @@ describe("database: Supabase and Neon MCP servers", () => {
       "ESCALATE",
     ],
     ["run_sql_transaction", { project_id: "proj_1", sql_statements: ["SELECT 1"] }, "ESCALATE"],
+    [
+      "run_sql_transaction",
+      { project_id: "proj_1", sql_statements: ["SELECT 1", "DROP TABLE users"] },
+      "ESCALATE",
+    ],
     ["execute_sql", { project_id: "proj_1", query: "DROP TABLE users" }, "BLOCK"],
     ["run_sql", { project_id: "proj_1", sql: "TRUNCATE audit_log" }, "BLOCK"],
     ["execute_sql", { project_id: "proj_1", query: "DELETE FROM users" }, "BLOCK"],
@@ -455,11 +466,15 @@ describe("database: Supabase and Neon MCP servers", () => {
     ["get_logs", { project_id: "proj_1", service: "postgres" }, "ALLOW"],
     ["query_logs", { project_id: "proj_1", branch_id: "br_1", since: "1h" }, "ALLOW"],
     ["query_logs", { project_id: "proj_1", sql: "SELECT id FROM edge_logs" }, "ALLOW"],
+    ["query_logs", { project_id: "proj_1", sql: "VACUUM edge_logs" }, "ESCALATE"],
     ["query_logs", { project_id: "proj_1", sql: "DROP TABLE edge_logs" }, "BLOCK"],
     ["get_advisors", { project_id: "proj_1", type: "security" }, "ALLOW"],
     ["get_issues", { project_id: "proj_1", type: "security", severity: "high" }, "ALLOW"],
     ["list_slow_queries", { project_id: "proj_1" }, "ALLOW"],
     ["search_docs", { query: "row level security" }, "ALLOW"],
+    ["search_docs", { query: "how do I create a table" }, "ALLOW"],
+    ["search_docs", { query: "drop table" }, "ALLOW"],
+    ["search_docs", { query: "DELETE FROM users" }, "ALLOW"],
 
     // Credential reads and unnamed tools always escalate
     ["get_connection_string", { project_id: "proj_1" }, "ESCALATE"],

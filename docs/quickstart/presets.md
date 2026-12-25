@@ -146,9 +146,14 @@ least-privilege or read-only database role for the queries they allow.
 | `delete_project`, `delete_postgres_database`                                                                      | BLOCK    |
 | `DROP TABLE …`, `DROP DATABASE …`, `DROP SCHEMA …`, `TRUNCATE …`, `DELETE` or `UPDATE` with no `WHERE`            | BLOCK    |
 
-Destructive SQL is refused even inside `apply_migration`, `complete_database_migration` or
-`query_logs`. Tools the preset does not name, such as `deploy_edge_function` or `call_api`, wait for
-a person.
+Destructive SQL is refused on SQL and migration tools (`execute_sql`, `run_sql`,
+`explain_sql_statement`, `query_logs`, `query`, `apply_migration`, `prepare_database_migration`,
+`complete_database_migration` and `prepare_query_tuning`), while non-SQL tools that accept a
+`query` argument, such as `search_docs`, are not affected. `run_sql_transaction` takes an array
+(`sql_statements`), which the policy core does not regex-match element by element, so
+`run_sql_transaction` always waits for a person — including when an element contains `DROP TABLE`
+or `TRUNCATE`. Tools the preset does not name, such as `deploy_edge_function` or `call_api`, wait
+for a person.
 
 ## `payments`
 
