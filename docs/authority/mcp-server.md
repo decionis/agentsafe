@@ -39,7 +39,11 @@ by the policy kernel in the process: a file read goes straight through, a `SELEC
 request are forwarded once, a `DELETE` with a `WHERE` stops for a person's approval (`agentsafe mcp`
 cannot take one on your own policy yet), `DROP TABLE users` is refused, and a `delete_repository`
 tool the profile never sorted stays hidden. It exits `0` only when the server received exactly
-what it should have. The run reads:
+what it should have.
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. A file read is forwarded without a decision, SELECT count(*) FROM users and a draft pull request are allowed and forwarded once, a DELETE with a WHERE stops for a person's approval, DROP TABLE users is refused by policy, and a hidden delete_repository tool is refused. The dev-tools server receives only the read, the SELECT and the pull request. Verdict: the agent acted only within the authority it was given." src="../images/demo/coding.gif" width="900">
+
+The run reads:
 
 ```text
 ✓ get_file_contents: as expected
@@ -100,6 +104,8 @@ under its own name (`claude mcp add agentsafe-<scenario>-demo -- npx -y @decioni
 | `mcp --demo --scenario infrastructure` | runs kubectl and terraform | `kubectl get pods -n prod`, `terraform plan` | `kubectl scale deployment web --replicas=0 -n prod` | `terraform destroy -auto-approve` |
 | `mcp --demo --scenario support`        | answers tickets            | an internal note, an email to on-call        | an email to a customer                              | an `@channel` post                |
 | `mcp --demo`                           | refunds payments           | a USD 50 refund                              | a USD 500 refund                                    | a USD 5,000 refund                |
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure. Pod logs are read, kubectl get pods and terraform plan are allowed, scaling the web deployment to zero stops for a person's approval, terraform destroy is refused by policy, and a hidden delete_cluster tool is refused." src="../images/demo/infrastructure.gif" width="440"> <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario support. Tickets are searched, an internal note and an email to on-call are allowed, an email to a customer stops for a person's approval, an @channel Slack post is refused by policy, and a hidden export_customers tool is refused." src="../images/demo/support.gif" width="440"> <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused." src="../images/demo/mcp.gif" width="440">
 
 `infrastructure` and `support` decide on [their presets](../quickstart/presets.md), like `coding`.
 With no `--scenario`, the billing demo decides on the local demo authority's refund thresholds. In
