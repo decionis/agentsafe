@@ -9,7 +9,8 @@ licenses respectively, with public source indexes and attribution history preser
 
 ## Roles and current maintainers
 
-The following access snapshot is current as of 2026-08-17:
+The following access snapshot is current as of 2026-08-17, with the code-owner and merge changes
+of 2026-12-25:
 
 - **Project lead and code owner — [@ocularminds](https://github.com/ocularminds):** final authority
   for product scope, trust-boundary changes, releases, maintainer appointments, repository settings,
@@ -18,6 +19,16 @@ The following access snapshot is current as of 2026-08-17:
   may triage issues, review changes, manage ordinary repository work, and prepare release or
   security remediations. This role does not currently include the code-owner bypass, npm
   organization recovery, or unilateral release authority.
+- **Maintainer and code owner — [@seguna-ops](https://github.com/seguna-ops):** has the GitHub
+  `maintain` role, is listed in `CODEOWNERS`, and is on the `master` push restriction with the
+  project lead, so may approve a pull request the project lead opens and may merge an approved pull
+  request, a release pull request included: merging one publishes that release. A pull request
+  @seguna-ops opens needs the approval of another code owner. This role does not include the
+  code-owner bypass or npm organization recovery.
+- **Maintainer and code owner — [@t-shaguy](https://github.com/t-shaguy):** has the GitHub
+  `maintain` role and is listed in `CODEOWNERS`, so may approve a pull request the project lead
+  opens. This role does not include merging to `master`, the code-owner bypass, npm organization
+  recovery, or release authority.
 - **Contributor:** may propose issues and pull requests and participate in review. A contributor
   does not gain execution, release, secret, or policy authority through authorship.
 - **Security responder:** receives the minimum private access needed to triage an advisory. The
