@@ -137,23 +137,34 @@ jobs:
           persist-credentials: false
           # The merge commit and its base, which is what the scope compares.
           fetch-depth: 2
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 9.15.3
-          run_install: false
-          standalone: true
-      - name: Set up Node.js
+      # The scope needs Node only. pnpm and its store cache come after it, and
+      # only for a shard that runs: setup-node saves the cache in its post
+      # step, and a skipped shard never creates the store, so with a lock file
+      # no earlier run of this pull request cached, the save failed the job
+      # (Path Validation Error). A skipped step runs no post step.
+      - name: Set up Node.js for the scope
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.20.0
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Decide whether this change touches the gate
         id: scope
         env:
           DIRECTORY: ${{ matrix.directory }}
         run: node scripts/MutationScope.mjs "$DIRECTORY"
+      - name: Install pnpm
+        if: steps.scope.outputs.run == 'true'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 9.15.3
+          run_install: false
+          standalone: true
+      - name: Restore the pnpm store
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.20.0
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies without lifecycle scripts
         if: steps.scope.outputs.run == 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
