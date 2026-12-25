@@ -29,6 +29,7 @@ look right.
 | `coding`         | Claude Code, Cursor and other coding agents with database, GitHub and shell tools |
 | `infrastructure` | an agent running kubectl, terraform, helm and cloud CLIs                          |
 | `support`        | a support or operations agent with Slack, email and ticket tools                  |
+| `database`       | an agent using a hosted database MCP server such as Supabase or Neon              |
 | `payments`       | refunds by amount; what `policy init` writes with no `--preset`                   |
 | `strict`         | reads only; deletes and shell refused; every other write waits for a person       |
 
@@ -120,6 +121,28 @@ your domain and `C0123TRIAGE` with your triage channel's ID.
 `npx -y @decionis/agentsafe@1 mcp --demo --scenario support` plays it:
 
 <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario support. Tickets are searched, an internal note and an email to on-call are allowed, an email to a customer stops for a person's approval, an @channel Slack post is refused by policy, and a hidden export_customers tool is refused." src="../images/demo/support.gif" width="900">
+
+## `database`
+
+For an agent using a hosted database MCP server such as Supabase or Neon. Pair the SQL rules with a
+least-privilege or read-only database role for the queries they allow.
+
+| The agent calls                                                                                                   | Verdict  |
+| ----------------------------------------------------------------------------------------------------------------- | -------- |
+| `list_projects`, `get_project`, `describe_project`, `list_tables`, `get_database_tables`, `describe_table_schema` | ALLOW    |
+| `list_branches`, `get_branch`, `describe_branch`, `list_migrations`, `get_logs`, `query_logs` (read-only)         | ALLOW    |
+| `execute_sql`, `run_sql` or `explain_sql_statement` with `SELECT …`, `EXPLAIN …`, `SHOW …`                        | ALLOW    |
+| `apply_migration`, `prepare_database_migration`, `complete_database_migration`, `prepare_query_tuning`            | ESCALATE |
+| `create_branch`, `reset_branch`, `reset_from_parent`, `merge_branch`, `rebase_branch`, `delete_branch`            | ESCALATE |
+| `create_project`, `update_project`, `pause_project`, `restore_project`, `update_postgres_endpoint`                | ESCALATE |
+| `DELETE … WHERE …`, `UPDATE … WHERE …`, `INSERT …`, `ALTER TABLE …`, two statements, `run_sql_transaction`        | ESCALATE |
+| `get_connection_string`, `get_realtime_secret`, `list_auth_oauth_providers`, or any unnamed tool                  | ESCALATE |
+| `delete_project`, `delete_postgres_database`                                                                      | BLOCK    |
+| `DROP TABLE …`, `DROP DATABASE …`, `DROP SCHEMA …`, `TRUNCATE …`, `DELETE` or `UPDATE` with no `WHERE`            | BLOCK    |
+
+Destructive SQL is refused even inside `apply_migration`, `complete_database_migration` or
+`query_logs`. Tools the preset does not name, such as `deploy_edge_function` or `call_api`, wait for
+a person.
 
 ## `payments`
 

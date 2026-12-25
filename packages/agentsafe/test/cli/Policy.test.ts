@@ -68,7 +68,7 @@ describe("agentsafe policy init", () => {
     const io = fakeProcess({ cwd: CWD });
     runPolicy(io, ["init"]);
     expect(io.out.join("")).toContain(
-      "Other presets: coding, infrastructure, support, strict (--preset <name>).",
+      "Other presets: coding, infrastructure, support, database, strict (--preset <name>).",
     );
     expect(io.out.join("")).toContain(
       "agentsafe mcp --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>",
@@ -93,7 +93,7 @@ describe("agentsafe policy init", () => {
     expect(events(io.err)[0]).toEqual({
       event: "POLICY_PRESET_UNKNOWN",
       preset: "coding-mcp",
-      presets: ["coding", "infrastructure", "support", "payments", "strict"],
+      presets: ["coding", "infrastructure", "support", "database", "payments", "strict"],
     });
     expect(io.stored.has("/work/policy.yaml")).toBe(false);
   });

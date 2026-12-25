@@ -30,6 +30,7 @@ export const POLICY_PRESETS = [
   "coding",
   "infrastructure",
   "support",
+  "database",
   "payments",
   "strict",
 ] as const;
@@ -43,6 +44,7 @@ export const POLICY_PRESET_SUMMARIES: Readonly<Record<PolicyPreset, string>> = {
   coding: "a coding agent with database, GitHub and shell tools",
   infrastructure: "an agent running kubectl, terraform and cloud CLIs",
   support: "a support or operations agent with Slack, email and ticket tools",
+  database: "an agent using a hosted database MCP server such as Supabase or Neon",
   payments: "the demo's refund thresholds",
   strict: "reads only; deletes and shell refused; every other write waits for a person",
 };
@@ -60,6 +62,8 @@ export function presetPolicy(preset: PolicyPreset): string {
       return infrastructurePolicy();
     case "support":
       return supportPolicy();
+    case "database":
+      return databasePolicy();
     case "payments":
       return starterPolicy();
     case "strict":
@@ -574,6 +578,223 @@ function strictPolicy(): string {
             within(METHOD, ["GET", "HEAD"]),
           ],
         },
+      }),
+    ].join("")
+  );
+}
+
+/** Where SQL appears in database MCP tools, including Neon's `migration_sql`. */
+const DATABASE_SQL_FIELDS = [...SQL_FIELDS, `${PARAMETERS}.migration_sql`] as const;
+const DATABASE_SQL_TOOLS = [
+  "execute_sql",
+  "run_sql",
+  "explain_sql_statement",
+  "query_logs",
+  "query",
+] as const;
+
+function databaseSql(pattern: string): string[] {
+  return DATABASE_SQL_FIELDS.map((field) => matches(field, pattern));
+}
+
+function databaseSqlBoth(first: string, second: string): string[] {
+  return DATABASE_SQL_FIELDS.map(
+    (field) => `{ all: [${matches(field, first)}, ${matches(field, second)}] }`,
+  );
+}
+
+function databasePolicy(): string {
+  return (
+    header("database", [
+      "For an agent using a hosted database MCP server such as Supabase or Neon.",
+      "SQL rules read `sql`, `query` and `migration_sql`; tool rules name Supabase and Neon",
+      "MCP tools. They catch an agent's mistakes, not a crafted bypass: pair this preset with",
+      "a least-privilege or read-only database role for the queries it allows.",
+    ]) +
+    [
+      rule({
+        comment: "Deleting a project or database, and destructive SQL, are refused outright.",
+        id: "db-refuse-delete-project",
+        name: "Refuse deleting a project or Postgres database",
+        action: "AUTO_REJECT",
+        priority: 900,
+        when: within(TOOL, ["delete_project", "delete_postgres_database", "delete_database"]),
+      }),
+      rule({
+        id: "db-refuse-drop-truncate",
+        name: "Refuse DROP TABLE, DROP DATABASE, DROP SCHEMA and TRUNCATE",
+        action: "AUTO_REJECT",
+        priority: 900,
+        when: { any: databaseSql("\\b(drop\\s+(table|database|schema)|truncate)\\b") },
+      }),
+      rule({
+        comment: "A DELETE or UPDATE with a WHERE waits for a person; one without is refused.",
+        id: "db-escalate-scoped-write",
+        name: "A person approves a DELETE or UPDATE that has a WHERE clause",
+        action: "ESCALATE",
+        priority: 850,
+        when: { any: databaseSqlBoth(SQL_WRITE, "\\bwhere\\b") },
+      }),
+      rule({
+        id: "db-refuse-unscoped-write",
+        name: "Refuse a DELETE or UPDATE with no WHERE clause",
+        action: "AUTO_REJECT",
+        priority: 800,
+        when: { any: databaseSql(SQL_WRITE) },
+      }),
+      rule({
+        comment: "Migrations, branches, project settings and credential reads wait for a person.",
+        id: "db-escalate-migrations",
+        name: "A person approves applying or preparing a migration or query tuning",
+        action: "ESCALATE",
+        priority: 780,
+        when: within(TOOL, [
+          "apply_migration",
+          "prepare_database_migration",
+          "complete_database_migration",
+          "prepare_query_tuning",
+          "complete_query_tuning",
+        ]),
+      }),
+      rule({
+        id: "db-escalate-branches",
+        name: "A person approves creating, resetting, merging, rebasing, restoring or deleting a branch",
+        action: "ESCALATE",
+        priority: 780,
+        when: within(TOOL, [
+          "create_branch",
+          "reset_branch",
+          "reset_from_parent",
+          "merge_branch",
+          "rebase_branch",
+          "delete_branch",
+          "update_branch",
+          "set_default_branch",
+          "restore_snapshot",
+          "finalize_branch_restore",
+        ]),
+      }),
+      rule({
+        id: "db-escalate-project-settings",
+        name: "A person approves creating, pausing, restoring or changing project or database settings",
+        action: "ESCALATE",
+        priority: 780,
+        when: within(TOOL, [
+          "create_project",
+          "pause_project",
+          "restore_project",
+          "recover_project",
+          "update_project",
+          "update_storage_config",
+          "update_postgres_database",
+          "update_postgres_endpoint",
+          "create_postgres_database",
+          "create_postgres_endpoint",
+          "create_postgres_role",
+          "delete_postgres_endpoint",
+          "delete_postgres_role",
+          "reset_postgres_role_password",
+          "suspend_postgres_endpoint",
+          "restart_postgres_endpoint",
+          "start_postgres_endpoint",
+          "update_data_api",
+          "update_auth_config",
+          "set_organization_spending_limit",
+          "delete_organization_spending_limit",
+          "disable_organization_spending_limit",
+        ]),
+      }),
+      rule({
+        id: "db-escalate-credentials",
+        name: "A person approves reading database connection strings or secrets",
+        action: "ESCALATE",
+        priority: 760,
+        when: within(TOOL, [
+          "get_connection_string",
+          "get_realtime_secret",
+          "list_auth_oauth_providers",
+        ]),
+      }),
+      rule({
+        comment:
+          "A read that names a write (SELECT INTO, EXPLAIN ANALYZE DELETE, a second statement) or a transaction waits.",
+        id: "db-escalate-read-with-write",
+        name: "A person approves a query that names a write, holds a second statement, or runs a transaction",
+        action: "ESCALATE",
+        priority: 750,
+        when: {
+          any: [
+            ...databaseSql(
+              "\\b(insert|update|delete|merge|create|alter|drop|truncate|grant|revoke|copy|into|call|do)\\b|;\\s*\\S",
+            ),
+            within(TOOL, ["run_sql_transaction"]),
+          ],
+        },
+      }),
+      rule({
+        comment: "Anchored read-only SQL on database query tools.",
+        id: "db-allow-sql-read",
+        name: "Allow SELECT, EXPLAIN, SHOW and DESCRIBE on SQL query tools",
+        action: "AUTO_APPROVE",
+        priority: 700,
+        when: {
+          any: [
+            `{ all: [${within(TOOL, DATABASE_SQL_TOOLS)}, ${matches(`${PARAMETERS}.sql`, "^\\s*(select|explain|show|describe)\\b")}] }`,
+            `{ all: [${within(TOOL, DATABASE_SQL_TOOLS)}, ${matches(`${PARAMETERS}.query`, "^\\s*(select|explain|show|describe)\\b")}] }`,
+          ],
+        },
+      }),
+      rule({
+        comment:
+          "Named read-only inspection tools for Supabase and Neon; unnamed tools wait for a person.",
+        id: "db-allow-reads",
+        name: "Allow listing and reading projects, tables, branches, migrations, logs and docs",
+        action: "AUTO_APPROVE",
+        priority: 500,
+        when: within(TOOL, [
+          "list_organizations",
+          "get_organization",
+          "list_projects",
+          "get_project",
+          "describe_project",
+          "count_projects",
+          "get_project_url",
+          "get_publishable_keys",
+          "get_cost",
+          "list_regions",
+          "list_operations",
+          "get_operation",
+          "list_tables",
+          "list_extensions",
+          "get_database_tables",
+          "describe_table_schema",
+          "compare_database_schema",
+          "inspect_database",
+          "list_postgres_databases",
+          "get_postgres_database",
+          "list_postgres_endpoints",
+          "get_postgres_endpoint",
+          "list_postgres_roles",
+          "get_postgres_role",
+          "generate_typescript_types",
+          "list_branches",
+          "get_branch",
+          "describe_branch",
+          "get_default_branch",
+          "list_branch_computes",
+          "list_snapshots",
+          "list_migrations",
+          "get_logs",
+          "query_logs",
+          "query_loki_logs",
+          "list_log_fields",
+          "list_log_field_values",
+          "get_advisors",
+          "get_issues",
+          "list_slow_queries",
+          "search_docs",
+          "get_doc",
+        ]),
       }),
     ].join("")
   );
