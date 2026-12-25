@@ -1,6 +1,13 @@
 # Pull request bot
 
-The repository uses a dedicated GitHub App to open pull requests without
+The bot is paused from 2026-12-25: the `PR_BOT_ENABLED` repository variable is
+`false`, and maintainers open pull requests under their own accounts, with a
+maintainer other than the author approving. A squash merge takes the pull
+request's author as the commit author, so the bot was being recorded as the
+author of releases. Setting the variable back to `true` resumes it as described
+below.
+
+When enabled, the bot is a dedicated GitHub App that opens pull requests without
 rewriting commits. Existing commits retain their original author and committer
 metadata. The App becomes the pull-request author, so `@ocularminds` can
 provide the required CODEOWNER approval.
