@@ -6,6 +6,7 @@ import {
   AuditRecorder,
   DecionisGate,
   DecionisGrantVerifier,
+  IntentCapture,
   McpProfileError,
   McpToolProfile,
   ShadowPipeline,
@@ -16,6 +17,9 @@ import {
   type KernelJwks,
 } from "@decionis/agent-safe-pipeline";
 import { McpGuard } from "../adapters/mcp/McpGuard.js";
+import { LocalEscalation } from "../edge/LocalEscalation.js";
+import { approvalDirectory, openApprovalChannel } from "./LocalApproval.js";
+import { serveLocalApprovals, type ListenForApprovals } from "../http/McpApprovalServer.js";
 import {
   LineSplitter,
   MAX_MESSAGE_BYTES,
@@ -162,7 +166,16 @@ export interface McpDependencies {
   readonly demoServer?: () => DemoServer;
   /** Builds the kernel your own policy is decided by; `@decionis/policy-kernel` when absent. */
   readonly loadKernel?: (trustAnchors: KernelJwks) => EdgeEngine;
+  /**
+   * Where `agentsafe approve` reaches this process on your own policy;
+   * loopback when absent. Null: no operator answers here (the demo's
+   * walkthrough, which asks no one).
+   */
+  readonly approvals?: ListenForApprovals | null;
 }
+
+/** How long a held call waits for an operator: the longest an intent may live. */
+export const LOCAL_HOLD_SECONDS = 300;
 
 /** `--upstream-credential <header>=<file>`, checked: the header and the file its value is read from. */
 interface UpstreamCredential {
@@ -615,7 +628,12 @@ export async function runMcp(
       command: invocationCommand(io.env),
       server: dependencies.demoServer?.() ?? new DemoServer(scenario),
       serve: async (served, agent, server) =>
-        await runMcp(served, argv, { ...dependencies, agent, demoServer: () => server }),
+        await runMcp(served, argv, {
+          ...dependencies,
+          agent,
+          demoServer: () => server,
+          approvals: null,
+        }),
     });
     return;
   }
@@ -816,6 +834,7 @@ export async function runMcp(
     );
   }
   let demo: DemoAuthorityHandle | null = null;
+  let approvals: { close(): void } | null = null;
   let finished = false;
   const finish = (code: number): void => {
     if (finished) return;
@@ -825,6 +844,7 @@ export async function runMcp(
     if (child !== null && child.exitCode === null) child.kill();
     // The upstream session's DELETE goes out before the egress it travels on is closed.
     own?.stop();
+    approvals?.close();
     void Promise.all([
       demo?.stop() ?? Promise.resolve(),
       upstream instanceof McpHttpClient ? upstream.ended() : Promise.resolve(),
@@ -953,6 +973,28 @@ export async function runMcp(
     optionValue(parsed, "actor") ?? io.env["AGENTSAFE_MCP_ACTOR"] ?? DEFAULT_MCP_ACTOR;
   const subject = optionValue(parsed, "subject");
   const governedProfile = profile as McpToolProfile;
+  // Your own policy, enforced: an operator on this machine answers a hold
+  // with agentsafe approve or deny, through a token only this user can read.
+  let local: LocalEscalation | null = null;
+  if (own !== null && mode === "ENFORCEMENT" && dependencies.approvals !== null) {
+    const escalation = new LocalEscalation({
+      authority: own.authority,
+      grants: own.grants,
+      link: (fields) => events.link({ at: new Date().toISOString(), ...fields }, log),
+    });
+    try {
+      approvals = await serveLocalApprovals(
+        escalation,
+        (port) => openApprovalChannel(io, "127.0.0.1", port),
+        dependencies.approvals ?? undefined,
+      );
+      local = escalation;
+    } catch {
+      log(
+        JSON.stringify({ event: "LOCAL_APPROVAL_UNAVAILABLE", directory: approvalDirectory(io) }),
+      );
+    }
+  }
   const guard = new McpGuard({
     tools: governedProfile.tools().map((tool) => ({
       tool,
@@ -968,8 +1010,17 @@ export async function runMcp(
     ...(presenceManaged && gate !== null
       ? { escalation: new EscalationResolver(MANAGED_ESCALATION, gate, audit, {}, null, gate) }
       : {}),
-    // Your own policy: nobody can approve an ESCALATE here, and the model is told so.
-    ...(own === null ? {} : { approver: "none" as const }),
+    // Your own policy: an operator here answers a hold, and the model is told its id;
+    // with no one to answer, the model is told nobody can approve it.
+    ...(local !== null
+      ? {
+          escalation: local,
+          approver: "local" as const,
+          capture: new IntentCapture({ audit, ttlSeconds: LOCAL_HOLD_SECONDS }),
+        }
+      : own === null
+        ? {}
+        : { approver: "none" as const }),
     link: (fields) => events.link({ at: new Date().toISOString(), ...fields }, log),
   });
   const proxy = new McpProxy({
@@ -1010,7 +1061,7 @@ export async function runMcp(
           : "streamable-http",
       governed: governedProfile.tools(),
       reads: [...reads],
-      escalation: presenceManaged ? "MANAGED" : "NONE",
+      escalation: presenceManaged ? "MANAGED" : local !== null ? "LOCAL" : "NONE",
       // Absent from the line when there is none: JSON has no undefined.
       evidenceFile,
     }),

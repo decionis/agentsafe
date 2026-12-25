@@ -36,8 +36,8 @@ In a terminal, this runs a scripted coding agent against a built-in synthetic re
 database, with nothing installed, no key and no network. The rules deciding it are the
 [`coding` preset](../quickstart/presets.md#coding), signed with a key made for the run and decided
 by the policy kernel in the process: a file read goes straight through, a `SELECT` and a draft pull
-request are forwarded once, a `DELETE` with a `WHERE` stops for a person's approval (`agentsafe mcp`
-cannot take one on your own policy yet), `DROP TABLE users` is refused, and a `delete_repository`
+request are forwarded once, a `DELETE` with a `WHERE` stops for a person's approval (the walkthrough
+asks no one), `DROP TABLE users` is refused, and a `delete_repository`
 tool the profile never sorted stays hidden. It exits `0` only when the server received exactly
 what it should have.
 
@@ -65,9 +65,10 @@ The run reads:
     AgentSafe       refused: in neither the profile nor the reads
     dev-tools server received nothing
 
-Approval    the scoped DELETE needs a person's approval. agentsafe mcp cannot
-            take one on your own policy yet, so it stops there; in front of an
-            HTTP service, agentsafe approve answers it.
+Approval    the scoped DELETE needs a person's approval. This walkthrough asks
+            no one, so it stops there; served to an MCP client, the agent is
+            told a hold id, agentsafe approve <hold id> answers it on this
+            machine, and the same call then runs once.
 Evidence    22 chained lines, verified; under an MCP client they go to stderr
 Verdict     THE AGENT ACTED ONLY WITHIN THE AUTHORITY IT WAS GIVEN
 ```
@@ -531,7 +532,14 @@ most 1,000 holds, in memory: a restart forgets them, and a call it cannot hold s
 (`HOLD_CAPACITY_EXCEEDED`). Who approves is the policy's: `agentsafe mcp` names no approver and
 holds no Presence credential.
 
-**Without it**, and always under the local demo authority, nothing is held: the call stops, and
+**On your own policy** (`--policy-bundle`, or a preset demo served to a client), in enforcement,
+the call is held for an operator on the same machine. The model is told the hold id and to ask
+for `agentsafe approve <hold_id>` (`approver: "local"`, `hold.holdId`); once approved, the same
+call runs once, and after `agentsafe deny` it is refused. The same-call rules above apply, and a
+hold lasts five minutes. See
+[Through `agentsafe mcp`](../quickstart/localpolicy.md#through-agentsafe-mcp).
+
+**Without either**, and always under the local demo authority, nothing is held: the call stops, and
 no approval can resume it through this server. The model reads "Not run: this action needs a
 person's approval, and no approval can resume it through this server (ESCALATION_NOT_RESUMABLE).
 Do not retry it.", with `retry: "never"` and `hold.reasonCodes` ending in

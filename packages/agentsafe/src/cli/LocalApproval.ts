@@ -147,7 +147,7 @@ export async function runLocalApproval(
         names.length === 0
           ? {
               detail:
-                "no gateway on your own policy is running here; local approval answers only agentsafe proxy --policy-bundle, never a Decionis deployment",
+                "nothing on your own policy is running here; local approval answers only agentsafe proxy or agentsafe mcp on --policy-bundle (or a preset demo served to a client), never a Decionis deployment",
             }
           : {
               detail: "several gateways on your own policy are running; name one with --port",
@@ -204,11 +204,17 @@ export async function runLocalApproval(
     reason_codes: reasonCodes,
   };
   const ran = answer === "approve" && execution === "FORWARDED";
+  // agentsafe mcp: nothing runs at the answer; the agent's same call runs it once.
+  const awaiting = answer === "approve" && status === 200 && execution === "AWAITING_CALL";
   const denied = answer === "deny" && status === 403 && state === "BLOCK";
   if (json) {
     io.stdout(`${JSON.stringify(summary)}\n`);
   } else if (ran) {
     io.stdout(`Approved by ${approver}: ${holdId} ran once (upstream ${String(status)}).\n`);
+  } else if (awaiting) {
+    io.stdout(
+      `Approved by ${approver}: ${holdId} runs once when the agent makes the same call again.\n`,
+    );
   } else if (denied) {
     io.stdout(`Denied by ${approver}: ${holdId} was refused; nothing ran.\n`);
   } else {
@@ -216,5 +222,5 @@ export async function runLocalApproval(
       `Not ${answer === "approve" ? "approved" : "denied"}: ${String(status)} ${JSON.stringify(summary.reason_codes)}\n`,
     );
   }
-  io.exit(ran || denied ? 0 : 1);
+  io.exit(ran || awaiting || denied ? 0 : 1);
 }

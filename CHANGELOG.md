@@ -3,6 +3,20 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: `agentsafe approve` and `deny` answer an `agentsafe mcp` hold of your own policy.
+  In enforcement, `agentsafe mcp --policy-bundle` (and a preset demo served to a client) holds an
+  escalated tool call instead of telling the model nobody can approve it: the model is told the
+  hold id and the command to ask for (`retry: "after-approval"`, `approver: "local"`,
+  `hold.holdId`). An approval runs nothing at once; when the agent makes the same call again it is
+  issued a single-use grant bound to exactly the held intent and forwarded once. A denial refuses
+  it (`LOCAL_APPROVAL_DENIED`). Each answer is a `LOCAL_APPROVAL` line on the evidence chain,
+  `verified: false`. The process writes the same `approvals/<port>.json` channel as
+  `agentsafe proxy`, for a loopback listener of its own, and a held call waits five minutes. If the
+  channel cannot be opened it says `LOCAL_APPROVAL_UNAVAILABLE` and behaves as before
+  (`approver: "none"`). `MCP_STARTED` names `escalation: "LOCAL"`.
+
 ## Library 1.5.0, runtime 1.5.0 — 2026-12-25
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):

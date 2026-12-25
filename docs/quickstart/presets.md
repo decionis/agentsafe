@@ -52,9 +52,10 @@ signs each preset and asks the published kernel about each call.
   for a database tool, or in an HTTP request body for a SQL-over-HTTP API; `command` for a shell
   tool). Run `agentsafe mcp --discover -- <server>` to
   list yours, and change the names in the rules to match.
-- **An ESCALATE through `agentsafe mcp` is not run yet.** With your own policy, the model is told
-  the call needs a person and was not run. In front of an HTTP service,
-  [`agentsafe approve`](./localpolicy.md#approve-or-deny-a-hold) answers it.
+- **An ESCALATE waits for a person on the same machine.** Through `agentsafe mcp` the model is told
+  a hold id; [`agentsafe approve <hold_id>`](./localpolicy.md#through-agentsafe-mcp) lets the same
+  call run once when the agent makes it again. In front of an HTTP service, `agentsafe approve`
+  runs the held request at once.
 - **`MATCHES` is a case-insensitive JavaScript regular expression without lookaround.** A rule
   that needs "and not" is two rules by priority: the policy kernel tries rules from the highest
   priority down, and the first that matches decides.

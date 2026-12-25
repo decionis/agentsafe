@@ -1557,6 +1557,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/cli/McpLocalApproval.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/cli/Records.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -3256,6 +3262,12 @@
     },
     {
       "path": "packages/agentsafe/test/edge/OwnPolicy.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/edge/LocalEscalation.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false

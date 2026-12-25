@@ -9,11 +9,11 @@ What you get, and what you do not:
 
 - **ALLOW and BLOCK are decided here, offline.** An `ALLOW` runs once, on a single-use grant held in
   the process; a `BLOCK` runs nothing.
-- **An ESCALATE is held for you to answer.** In front of an HTTP service, nothing runs until an
-  operator on the gateway's machine runs `agentsafe approve <hold_id>` (it runs once) or
-  `agentsafe deny <hold_id>` (nothing runs); see [Approve or deny a hold](#approve-or-deny-a-hold).
-  `agentsafe mcp` cannot be answered yet: it tells the model the call was not run and not to retry
-  it (`retry: "never"`, `approver: "none"`).
+- **An ESCALATE is held for you to answer.** Nothing runs until an operator on the same machine
+  runs `agentsafe approve <hold_id>` or `agentsafe deny <hold_id>`. In front of an HTTP service an
+  approval runs the held request once; through `agentsafe mcp` the agent is told the hold id, and
+  an approved call runs once when the agent makes it again. See
+  [Approve or deny a hold](#approve-or-deny-a-hold).
 - **Nothing is sent to Decionis.** With no key there is no entitlement to fetch, no usage to count or
   report and no licence to check, and the gateway does none of them. The evidence chain is written
   where you keep it, as it always is.
@@ -140,6 +140,36 @@ it removes the file when it stops. The command presents the token to the gateway
 which answers no other address. With several gateways running, name one with `--port`. What this
 proves is that the approver could read your user's files: an agent that runs as the same user
 could too, so run the agent as another user, or in a container, when that separation matters.
+
+### Through `agentsafe mcp`
+
+`agentsafe mcp` on your own policy, in enforcement, holds an escalated tool call the same way. The
+model is told the hold id and what to ask for: "Not run: the operator's own policy holds this
+action for a person's approval (…). On the machine this server runs on, a person approves it with
+`agentsafe approve <hold_id>` or refuses it with `agentsafe deny <hold_id>`; tell them so. Do not
+retry until it is approved; then make the same call again, with the same arguments, and it runs
+once." (`retry: "after-approval"`, `approver: "local"`, `hold.holdId`).
+
+The agent is not waiting on the answer, so nothing runs when you approve:
+
+```bash
+agentsafe approve 8e2a1ee7-6337-4837-988d-8b696bb6e343
+# Approved by you: 8e2a1ee7-… runs once when the agent makes the same call again.
+```
+
+When the agent then makes the same call (the same tool, the same arguments after
+canonicalization, the same session subject), it is issued a single-use grant bound to exactly the
+held intent and forwarded once. Made again before you answer, it is still held; after a denial it
+is refused (`LOCAL_APPROVAL_DENIED`); once it has run, the same call is a new decision, held again.
+A changed argument is a different intent, decided afresh. A hold lasts five minutes, the longest
+an intent may live; after that the same call is decided afresh. The process keeps at most 1,000
+holds, in memory.
+
+`agentsafe mcp` writes its channel file the same way, under the port of a loopback listener of its
+own, and removes it when the client stops it. In shadow nothing is held, so no channel is opened.
+The preset demos (`mcp --demo --scenario coding`, `infrastructure` or `support`) do the same when
+an MCP client starts them, so you can try an approval from Claude Code with nothing installed; the
+terminal walkthrough asks no one.
 
 Local approval answers your own policy only. With a Decionis key, escalations stay with Decionis,
 and the gateway refuses a local answer (`LOCAL_APPROVAL_REFUSED`).

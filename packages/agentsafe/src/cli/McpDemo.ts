@@ -485,7 +485,7 @@ function presetScenario(
 /** The summary's Approval row for a preset scenario: what waits, and why the demo stops there. */
 function presetApproval(held: string): (shadow: boolean) => string {
   return (shadow) =>
-    `${shadow ? `in enforcement ${held} would need` : `${held} needs`} a person's approval. agentsafe mcp cannot take one on your own policy yet, so it stops there; in front of an HTTP service, agentsafe approve answers it.`;
+    `${shadow ? `in enforcement ${held} would need` : `${held} needs`} a person's approval. This walkthrough asks no one, so it stops there; served to an MCP client, the agent is told a hold id, agentsafe approve <hold id> answers it on this machine, and the same call then runs once.`;
 }
 
 export const CODING_SCENARIO: DemoScenario = {

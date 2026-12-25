@@ -60,7 +60,7 @@ export function usage(version: string): string {
     "  policy init          Write a starter policy, policy.yaml, for the policy kernel to decide with (--preset coding|infrastructure|support|payments|strict, --out FILE)",
     "  policy sign [file]   Sign a policy with your own key for the gateway (--key FILE --out FILE --jwks FILE",
     "                       --days N --org UUID); run it with proxy or mcp --policy-bundle FILE --trust-jwks FILE",
-    "  approve <hold-id>    Run a hold of your own policy once, on this machine (--as NAME --port N --json)",
+    "  approve <hold-id>    Run a hold of your own policy once, on this machine; through mcp, on the agent's next same call (--as NAME --port N --json)",
     "  deny <hold-id>       Refuse a hold of your own policy; nothing runs (--as NAME --port N --json)",
     "  records upload <file.jsonl>  Send records for Decionis to author a policy from",
     "                       (--kind transaction|event|audit --platform NAME --from ISO --to ISO",
