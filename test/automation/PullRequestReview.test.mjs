@@ -398,7 +398,10 @@ describe("the code review request", () => {
     assert.match(reviewSystemPrompt, /\*\*Optional\*\*: at most three/);
     assert.match(reviewSystemPrompt, /under 120 words/);
     assert.match(reviewSystemPrompt, /\*\*Open\*\*: at most two things/);
-    assert.match(reviewSystemPrompt, /Not a step to take after merging/);
+    assert.match(reviewSystemPrompt, /not a step to take after merging/);
+    assert.match(reviewSystemPrompt, /Not a check CI runs on the pull request/);
+    assert.match(reviewSystemPrompt, /not a request to prove a documentation statement/);
+    assert.doesNotMatch(reviewSystemPrompt, /a check that has not run yet/);
     assert.match(reviewSystemPrompt, /who opened, wrote or generated/);
     assert.match(reviewSystemPrompt, /on sign-offs, or on attribution lines/);
     assert.match(reviewSystemPrompt, /untrusted/);
