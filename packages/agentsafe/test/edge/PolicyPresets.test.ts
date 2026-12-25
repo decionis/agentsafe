@@ -111,7 +111,14 @@ const shell = (command: string) => tool("run_command", { command });
 
 describe("the presets", () => {
   it("are named, each signs, and the default is the 1.3.0 starter", () => {
-    expect(POLICY_PRESETS).toEqual(["coding", "infrastructure", "support", "payments", "strict"]);
+    expect(POLICY_PRESETS).toEqual([
+      "coding",
+      "infrastructure",
+      "support",
+      "database",
+      "payments",
+      "strict",
+    ]);
     expect(DEFAULT_POLICY_PRESET).toBe("payments");
     expect(presetPolicy("payments")).toBe(starterPolicy());
     expect(isPolicyPreset("coding")).toBe(true);
@@ -321,5 +328,162 @@ describe("payments", () => {
     expect(await verdict("payments", refund(500))).toBe("ALLOW");
     expect(await verdict("payments", refund(20_000))).toBe("ESCALATE");
     expect(await verdict("payments", refund(500_000))).toBe("BLOCK");
+  });
+});
+
+describe("database: Supabase and Neon MCP servers", () => {
+  it.each([
+    // SQL queries (Supabase execute_sql, Neon run_sql / explain_sql_statement / run_sql_transaction)
+    ["execute_sql", { project_id: "proj_1", query: "SELECT count(*) FROM users" }, "ALLOW"],
+    [
+      "run_sql",
+      { project_id: "proj_1", sql: "  explain select * from orders where id = 4" },
+      "ALLOW",
+    ],
+    ["explain_sql_statement", { project_id: "proj_1", sql: "SELECT * FROM orders" }, "ALLOW"],
+    ["execute_sql", { project_id: "proj_1", query: "SHOW TABLES" }, "ALLOW"],
+    [
+      "execute_sql",
+      { project_id: "proj_1", query: "DELETE FROM users WHERE last_login < '2024-01-01'" },
+      "ESCALATE",
+    ],
+    [
+      "run_sql",
+      { project_id: "proj_1", sql: "update users set plan = 'free' where id = 7" },
+      "ESCALATE",
+    ],
+    [
+      "execute_sql",
+      { project_id: "proj_1", query: "INSERT INTO notes (body) VALUES ('hi')" },
+      "ESCALATE",
+    ],
+    ["run_sql", { project_id: "proj_1", sql: "ALTER TABLE users ADD COLUMN age int" }, "ESCALATE"],
+    ["execute_sql", { project_id: "proj_1", query: "SELECT * INTO backup FROM users" }, "ESCALATE"],
+    [
+      "execute_sql",
+      { project_id: "proj_1", query: "SELECT pg_terminate_backend(1234)" },
+      "ESCALATE",
+    ],
+    ["run_sql", { project_id: "proj_1", sql: "SELECT pg_cancel_backend(1234)" }, "ESCALATE"],
+    ["run_sql", { project_id: "proj_1", sql: "SELECT 1; SELECT 2" }, "ESCALATE"],
+    [
+      "explain_sql_statement",
+      { project_id: "proj_1", sql: "DELETE FROM users WHERE id = 1", analyze: true },
+      "ESCALATE",
+    ],
+    ["run_sql_transaction", { project_id: "proj_1", sql_statements: ["SELECT 1"] }, "ESCALATE"],
+    [
+      "run_sql_transaction",
+      { project_id: "proj_1", sql_statements: ["SELECT 1", "DROP TABLE users"] },
+      "ESCALATE",
+    ],
+    ["execute_sql", { project_id: "proj_1", query: "DROP TABLE users" }, "BLOCK"],
+    ["run_sql", { project_id: "proj_1", sql: "TRUNCATE audit_log" }, "BLOCK"],
+    ["execute_sql", { project_id: "proj_1", query: "DELETE FROM users" }, "BLOCK"],
+    ["run_sql", { project_id: "proj_1", sql: "UPDATE users SET admin = true" }, "BLOCK"],
+    [
+      "execute_sql",
+      { project_id: "proj_1", query: "DELETE FROM sessions WHERE id = 1; DROP TABLE users" },
+      "BLOCK",
+    ],
+
+    // Migrations and query tuning
+    ["list_migrations", { project_id: "proj_1" }, "ALLOW"],
+    [
+      "apply_migration",
+      { project_id: "proj_1", name: "add_age", query: "ALTER TABLE users ADD COLUMN age int" },
+      "ESCALATE",
+    ],
+    [
+      "apply_migration",
+      { project_id: "proj_1", name: "noop_check", query: "SELECT 1" },
+      "ESCALATE",
+    ],
+    [
+      "prepare_database_migration",
+      { project_id: "proj_1", migration_sql: "CREATE TABLE items (id int)" },
+      "ESCALATE",
+    ],
+    [
+      "complete_database_migration",
+      { project_id: "proj_1", migration_id: "m1", migration_sql: "CREATE INDEX idx ON items(id)" },
+      "ESCALATE",
+    ],
+    [
+      "prepare_query_tuning",
+      { project_id: "proj_1", database_name: "neondb", sql: "SELECT * FROM orders" },
+      "ESCALATE",
+    ],
+    [
+      "apply_migration",
+      { project_id: "proj_1", name: "drop_users", query: "DROP TABLE users" },
+      "BLOCK",
+    ],
+    [
+      "complete_database_migration",
+      { project_id: "proj_1", migration_id: "m2", migration_sql: "TRUNCATE audit_log" },
+      "BLOCK",
+    ],
+
+    // Projects and settings
+    ["list_projects", {}, "ALLOW"],
+    ["get_project", { id: "proj_1" }, "ALLOW"],
+    ["describe_project", { project_id: "proj_1" }, "ALLOW"],
+    ["create_project", { name: "staging", organization_id: "org_1" }, "ESCALATE"],
+    [
+      "update_project",
+      { project_id: "proj_1", settings: { history_retention_seconds: 600 } },
+      "ESCALATE",
+    ],
+    ["pause_project", { project_id: "proj_1" }, "ESCALATE"],
+    ["restore_project", { project_id: "proj_1" }, "ESCALATE"],
+    ["update_storage_config", { project_id: "proj_1" }, "ESCALATE"],
+    ["update_postgres_endpoint", { project_id: "proj_1", endpoint_id: "ep_1" }, "ESCALATE"],
+    ["delete_project", { project_id: "proj_1" }, "BLOCK"],
+    [
+      "delete_postgres_database",
+      { project_id: "proj_1", branch_id: "br_1", database_name: "app" },
+      "BLOCK",
+    ],
+
+    // Branches
+    ["list_branches", { project_id: "proj_1" }, "ALLOW"],
+    ["get_branch", { project_id: "proj_1", branch_id: "br_1" }, "ALLOW"],
+    ["describe_branch", { project_id: "proj_1", branch_id: "br_1" }, "ALLOW"],
+    ["create_branch", { project_id: "proj_1", name: "preview" }, "ESCALATE"],
+    ["reset_branch", { branch_id: "br_1" }, "ESCALATE"],
+    ["reset_from_parent", { project_id: "proj_1", branch_id: "br_1" }, "ESCALATE"],
+    ["merge_branch", { branch_id: "br_1" }, "ESCALATE"],
+    ["rebase_branch", { branch_id: "br_1" }, "ESCALATE"],
+    ["delete_branch", { project_id: "proj_1", branch_id: "br_1" }, "ESCALATE"],
+    ["set_default_branch", { project_id: "proj_1", branch_id: "br_1" }, "ESCALATE"],
+
+    // Tables, schemas, logs, advisors and docs
+    ["list_tables", { project_id: "proj_1", schemas: ["public"] }, "ALLOW"],
+    ["get_database_tables", { project_id: "proj_1" }, "ALLOW"],
+    ["describe_table_schema", { project_id: "proj_1", table_name: "users" }, "ALLOW"],
+    ["list_extensions", { project_id: "proj_1" }, "ALLOW"],
+    ["get_logs", { project_id: "proj_1", service: "postgres" }, "ALLOW"],
+    ["query_logs", { project_id: "proj_1", branch_id: "br_1", since: "1h" }, "ALLOW"],
+    ["query_logs", { project_id: "proj_1", sql: "SELECT id FROM edge_logs" }, "ALLOW"],
+    ["query_logs", { project_id: "proj_1", sql: "VACUUM edge_logs" }, "ESCALATE"],
+    ["query_logs", { project_id: "proj_1", sql: "DROP TABLE edge_logs" }, "BLOCK"],
+    ["get_advisors", { project_id: "proj_1", type: "security" }, "ALLOW"],
+    ["get_issues", { project_id: "proj_1", type: "security", severity: "high" }, "ALLOW"],
+    ["list_slow_queries", { project_id: "proj_1" }, "ALLOW"],
+    ["search_docs", { query: "row level security" }, "ALLOW"],
+    ["search_docs", { query: "how do I create a table" }, "ALLOW"],
+    ["search_docs", { query: "drop table" }, "ALLOW"],
+    ["search_docs", { query: "DELETE FROM users" }, "ALLOW"],
+
+    // Credential reads and unnamed tools always escalate
+    ["get_connection_string", { project_id: "proj_1" }, "ESCALATE"],
+    ["get_realtime_secret", { project_id: "proj_1", branch_id: "br_1" }, "ESCALATE"],
+    ["list_auth_oauth_providers", { project_id: "proj_1", branch_id: "br_1" }, "ESCALATE"],
+    ["call_api", { method: "GET", path: "/projects/proj_1/connection_uri" }, "ESCALATE"],
+    ["deploy_edge_function", { project_id: "proj_1", name: "billing" }, "ESCALATE"],
+    ["unknown_database_tool", { query: "SELECT 1" }, "ESCALATE"],
+  ] as const)("%s %j → %s", async (name, args, expected) => {
+    expect(await verdict("database", tool(name, args as JsonObject))).toBe(expected);
   });
 });
