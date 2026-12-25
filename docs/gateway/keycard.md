@@ -120,11 +120,46 @@ same token's `SELECT` was refused by policy, and with another audience the gatew
 
 ## Delegation chains
 
-The gateway states the actor acting now: the outermost `act`, as RFC 8693 reads it and as
+The actor acting now is the outermost `act`, as RFC 8693 reads it and as
 [draft-jejelowo-oauth-delegated-grant-chains](https://datatracker.ietf.org/doc/draft-jejelowo-oauth-delegated-grant-chains/)
-(§3.1) names it. A token whose `act` nests earlier actors states only the outermost, so a policy
-cannot see who passed the work to that agent. Name only agents you would allow whoever delegated
-to them.
+(§3.1) names it; each `act` nested in it names the one before. The gateway states all of them, so
+a policy sees who passed the work to the agent as well as the agent:
+
+| Fact                  | Here                                                                      |
+| --------------------- | ------------------------------------------------------------------------- |
+| `session.actor`       | the one acting now                                                        |
+| `session.actor_chain` | every actor, the one acting now first: `["release-assistant", "planner"]` |
+| `session.actor_depth` | how many there are: `1` when no one delegated to the agent                |
+
+A token whose chain has more than four levels, the links a delegated grant chain may have, or any
+level without a `sub` of 1 to 200 characters, is refused (`JWT_ACTOR_INVALID`).
+
+Write a rule on the chain with care. On a list, `CONTAINS` and `IN` match when **any** actor
+matches, which is what a refusal wants:
+
+```yaml
+- rule_id: identity-refuse-retired-orchestrator
+  name: "Refuse any call delegated through the retired orchestrator"
+  when: { field: context.session.actor_chain, operator: CONTAINS, value: "legacy-planner" }
+  then: { action: AUTO_REJECT }
+  priority: 985
+```
+
+`NOT_IN` on a list matches only when **no** actor is in it, so it cannot say "refuse any actor I
+did not name". To allow only the delegations you name, refuse by depth and by position:
+
+```yaml
+- rule_id: identity-refuse-unknown-delegation
+  name: "Allow an agent alone, or delegated by the planner; refuse every other chain"
+  when:
+    any:
+      - { field: context.session.actor_depth, operator: GT, value: 2 }
+      - all:
+          - { field: context.session.actor_depth, operator: EQ, value: 2 }
+          - { field: context.session.actor_chain.1, operator: NOT_IN, values: ["planner"] }
+  then: { action: AUTO_REJECT }
+  priority: 985
+```
 
 A Keycard token and a delegated grant are different things. The token is what the gateway decides
 on: who acts, for whom. A delegated grant under that draft is what the authority issues after it
@@ -135,9 +170,11 @@ its chain bound to a link and checked. The gateway never treats a subject token 
 
 - The gateway checks tokens offline, against the Zone's keys. A session Keycard revokes is
   accepted until its token expires, so keep token lifetimes short.
-- The token is checked when the call arrives, not again when a held call is approved. An approval
-  runs the held call within the hold's expiry, even if the token expired or was revoked in the
-  meantime.
+- The token is checked when the call arrives and is not kept with a held call, so the hold ends
+  when the token does, or the session it was exchanged for (the `expires_at` of the `202`), if that
+  is before the intent expires. An approval after that runs nothing (`ESCALATION_NOT_HELD`), as
+  the draft's §7 asks: an earlier admission alone is not current authority. A token Keycard
+  revokes before it expires is not seen, offline.
 - A local approval is the operator's word (`verified: false`). For an approver verified on their
   own device, and for rules such as "the approver is not the person the agent acts for", decide in
   Decionis with [Presence](../human-approval.md).

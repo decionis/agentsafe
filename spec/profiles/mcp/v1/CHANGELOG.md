@@ -4,8 +4,8 @@ Every entry names what changed and the vectors that pin it.
 
 ## 2026-12-25: who acts for the subject
 
-- §3: with a session subject, the guard MAY state who acts for it as `session.actor`, by the API
-  profile's §7.3. The definition, its schema and its vectors are unchanged.
+- §3: with a session subject, the guard MAY state who acts for it as `session.actor`, with
+  `session.actor_chain` and `session.actor_depth`, by the API profile's §7.3. The definition, its schema and its vectors are unchanged.
 
 ## 2026-10-21: the profile
 

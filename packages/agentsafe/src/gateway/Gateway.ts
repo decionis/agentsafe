@@ -946,7 +946,9 @@ export class Gateway {
     if (typeof session === "string") return session;
     return {
       subject: session.subject,
-      ...(session.actor === undefined ? {} : { actor: session.actor }),
+      ...(session.actor === undefined || session.actorChain === undefined
+        ? {}
+        : { actor: session.actor, actorChain: session.actorChain }),
     };
   }
 
@@ -2007,7 +2009,7 @@ export class Gateway {
     this.activation.intercepted();
     return await RequestContext.run({ principal: this.principalOf(captured) }, async () => {
       if (this.shadow !== null) return await this.observe(request, captured, startedAt);
-      const answer = await this.enforce(request, captured, startedAt);
+      const answer = await this.enforce(request, captured, startedAt, session?.expiresAt ?? null);
       if (retryOf === null || retryOf.dossierId === null) return answer;
       return { ...answer, headers: [...answer.headers, [RETRY_OF_HEADER, retryOf.dossierId]] };
     });
@@ -2734,7 +2736,13 @@ export class Gateway {
     return {
       session: {
         subject: session.subject,
-        ...(session.actor === undefined ? {} : { actor: session.actor }),
+        ...(session.actor === undefined || session.actorChain === undefined
+          ? {}
+          : {
+              actor: session.actor,
+              actor_chain: [...session.actorChain],
+              actor_depth: session.actorChain.length,
+            }),
       },
     };
   }
@@ -3208,6 +3216,7 @@ export class Gateway {
     request: InterceptedRequest,
     captured: CapturedIntent,
     startedAt: number,
+    admittedUntil: number | null,
   ): Promise<GatewayResponse> {
     const escalation = this.resolver;
     if (escalation === null) throw new Error("MODE_MISMATCH");
@@ -3258,7 +3267,14 @@ export class Gateway {
     this.metrics.escalations.inc();
     this.count("escalations");
     if (this.config.authority.ownPolicy) {
-      return this.heldByOwnPolicy(request, captured, decision, startedAt, authorityMs);
+      return this.heldByOwnPolicy(
+        request,
+        captured,
+        decision,
+        startedAt,
+        authorityMs,
+        admittedUntil,
+      );
     }
     const handoff = await escalation.handoff(captured, decision);
     const reasonCodes = [
@@ -3270,13 +3286,14 @@ export class Gateway {
     // The capability to see and resume this hold: handed to the caller whose
     // request it is, once, in this response, and written nowhere else.
     const resumeToken = randomBytes(32).toString("base64url");
+    const until = Gateway.holdUntil(captured, admittedUntil);
     const entry: HeldEscalation = {
       captured,
       request: this.holdable(request),
       decision,
       handoff: handoff === null ? null : { ...handoff, intent: captured.intent },
       heldAt: new Date(this.clock()).toISOString(),
-      expiresAt: Date.parse(captured.intent.expiresAt),
+      expiresAt: until.at,
       resumeDigest: Gateway.resumeDigest(resumeToken),
     };
     const heldOk = this.hold(captured.intent.intentId, entry);
@@ -3314,8 +3331,27 @@ export class Gateway {
       escalation: entry.handoff === null ? null : this.handoffBody(entry.handoff),
       resume: heldOk ? `${GATEWAY_PREFIX}/v1/escalations/${captured.intent.intentId}` : null,
       resume_token: heldOk ? resumeToken : null,
-      expires_at: captured.intent.expiresAt,
+      expires_at: until.iso,
     });
+  }
+
+  /**
+   * How long a hold stands: until the intent expires, or until the session
+   * that admitted the request does, whichever is first. The token is checked
+   * when the call arrives and is not kept, so an approval cannot check it
+   * again; ending the hold with it means an approval never runs a call whose
+   * subject token, or session, has run out
+   * (draft-jejelowo-oauth-delegated-grant-chains §7: an earlier admission
+   * alone does not establish current authority).
+   */
+  private static holdUntil(
+    captured: CapturedIntent,
+    admittedUntil: number | null,
+  ): { readonly at: number; readonly iso: string } {
+    const intentUntil = Date.parse(captured.intent.expiresAt);
+    return admittedUntil !== null && admittedUntil < intentUntil
+      ? { at: admittedUntil, iso: new Date(admittedUntil).toISOString() }
+      : { at: intentUntil, iso: captured.intent.expiresAt };
   }
 
   /**
@@ -3332,9 +3368,11 @@ export class Gateway {
     decision: DecisionGate,
     startedAt: number,
     authorityMs: number,
+    admittedUntil: number | null,
   ): GatewayResponse {
     const approvable = this.localApprovalDigest !== null;
     const resumeToken = randomBytes(32).toString("base64url");
+    const until = Gateway.holdUntil(captured, admittedUntil);
     const held =
       approvable &&
       this.hold(captured.intent.intentId, {
@@ -3343,7 +3381,7 @@ export class Gateway {
         decision,
         handoff: null,
         heldAt: new Date(this.clock()).toISOString(),
-        expiresAt: Date.parse(captured.intent.expiresAt),
+        expiresAt: until.at,
         resumeDigest: Gateway.resumeDigest(resumeToken),
       });
     this.link({
@@ -3385,7 +3423,7 @@ export class Gateway {
       hold_id: held ? captured.intent.intentId : null,
       resume: held ? `${GATEWAY_PREFIX}/v1/escalations/${captured.intent.intentId}` : null,
       resume_token: held ? resumeToken : null,
-      expires_at: captured.intent.expiresAt,
+      expires_at: until.iso,
       detail: held ? OWN_POLICY_HELD_FOR_APPROVAL : OWN_POLICY_HELD,
     });
   }

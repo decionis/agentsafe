@@ -18,6 +18,16 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   be approved: the approval was refused `PAYLOAD_BINDING_MISMATCH`, since the intent covered those
   headers and the held copy, rightly, did not. The intent now covers the request without them, as
   it is held and as it is forwarded, so its `request_sha256` changes for such a request.
+- Runtime: the whole delegation is stated, not only the actor acting now: `session.actor_chain`
+  lists every actor of the token's `act`, the one acting now first, and `session.actor_depth`
+  counts them, so a policy can refuse a call delegated through an orchestrator it does not trust.
+  A chain of more than four levels, or with a level that names no `sub`, is refused
+  (`JWT_ACTOR_INVALID`). On a list, `CONTAINS` and `IN` match any actor and `NOT_IN` matches only
+  when none is listed; [Delegation chains](./docs/gateway/keycard.md#delegation-chains) shows how
+  to allow only the chains you name. An MCP hold is keyed by the whole chain.
+- Runtime: a held call ends when the subject token or session that admitted it does, if that is
+  before its intent expires; the `202` names that time in `expires_at`. An approval given after it
+  runs nothing (`ESCALATION_NOT_HELD`), since the token is not kept to check again.
 
 ## Library 1.6.0, runtime 1.6.0 — 2026-12-25
 
