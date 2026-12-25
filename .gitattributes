@@ -1,3 +1,6 @@
+# Every text file checks out with LF, whatever core.autocrlf says, so a
+# Windows checkout matches the repository and passes Prettier's endOfLine.
+* text=auto eol=lf
 /NOTICE text eol=lf
 /packages/mcp/** text eol=lf
 # Govern is built and tested on Windows runners too: its sources, embedded
