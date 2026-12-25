@@ -43,11 +43,12 @@ bullet), clear and encouraging, the way a maintainer would write it:
   Required or Optional;
 - **Required**: only what must change before it can merge, each with the file
   and line;
-- **Open**: at most two things the review could not settle from the diff and
-  the rules that a maintainer or CI has to confirm before merging, such as a
-  value computed outside the reference implementation, each with what would
-  settle it. A step to take after merging, or a question about who opened or
-  generated the pull request, is not one;
+- **Open**: at most two things a maintainer has to confirm before merging that
+  neither the diff, the rules nor CI can settle, such as a checksum computed
+  outside the reference implementation, each with what would settle it. A check
+  CI runs, a request to prove a documentation statement the diff does not
+  contradict, a step to take after merging, or a question about who opened or
+  generated the pull request is not one;
 - **Optional**: at most three suggestions;
 - **Repository checks**: the rules below that need attention, or "All pass".
 
