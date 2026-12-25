@@ -30,6 +30,7 @@ function capture(): CapturedIntent {
       actor: { id: "synthetic-agent", type: "AI_AGENT" },
       downstreamTarget: { system: "synthetic", operation: "sql.execute" },
       idempotencyKey: `local-escalation-${String(sequence)}`,
+      context: { mcp_tool: "execute_sql" },
     },
   );
 }
