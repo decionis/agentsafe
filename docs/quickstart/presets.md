@@ -10,8 +10,14 @@ and change it like any policy you wrote ([Enforce your own policy](./localpolicy
 alias agentsafe="npx -y @decionis/agentsafe@1"
 agentsafe policy init --preset coding
 agentsafe policy sign policy.yaml
-agentsafe mcp --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
+agentsafe mcp --discover -- <your MCP server> > server.profile.json # then sort its tools
+agentsafe mcp --mode shadow --profile server.profile.json \
+  --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
 ```
+
+`--discover` lists the server's tools into a profile for you to sort
+([your own server](../authority/mcp-server.md)); an MCP client starts the process in a directory
+of its own choosing, so give it absolute paths.
 
 To watch a preset decide before writing anything, `mcp --demo` plays an agent against a synthetic
 server on the `coding`, `infrastructure` or `support` preset, with no key and no network:
@@ -20,9 +26,9 @@ server on the `coding`, `infrastructure` or `support` preset, with no key and no
 npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure
 ```
 
-Both `agentsafe mcp` and `agentsafe proxy` start in shadow: every call runs and the decision is
-recorded. Read the decisions, change the rules, sign again, and add `--mode enforcement` when they
-look right.
+Start in shadow (`agentsafe mcp` asks for `--mode shadow`; `agentsafe proxy` starts in it): every
+call runs and the decision is recorded. Read the decisions, change the rules, sign again, and
+switch to `--mode enforcement` when they look right.
 
 | Preset           | For                                                                               |
 | ---------------- | --------------------------------------------------------------------------------- |

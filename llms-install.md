@@ -11,25 +11,28 @@ decision leaves a record an auditor can check; with Decionis deciding, a signed 
 anyone can verify offline. It needs Node.js 22.14 or later, and everything runs through `npx`.
 
 1. **Offer the demo first.** It needs no key, no network and no server of the user's: a built-in
-   synthetic billing server and a local demo authority. Add this entry to the user's MCP
+   synthetic dev-tools server under the `coding` preset. Add this entry to the user's MCP
    configuration, or in Claude Code run
-   `claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe@1 mcp --demo`:
+   `claude mcp add agentsafe-demo -- npx -y @decionis/agentsafe@1 mcp --demo --scenario coding`:
 
    ```json
    {
      "mcpServers": {
        "agentsafe-demo": {
          "command": "npx",
-         "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo"]
+         "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo", "--scenario", "coding"]
        }
      }
    }
    ```
 
    `@1` keeps the entry on the 1.x line; the user changes the pin to move to a new major version.
-   Tell the user what to try: a small refund runs once, a larger one stops for a person's approval
-   (nobody can give it under the demo), a very large one is refused, and a tool nobody sorted stays
-   hidden.
+   Tell the user what to try: a `SELECT` and a draft pull request run once, a `DELETE` with a
+   `WHERE` is held for a person, `DROP TABLE` is refused, and a tool nobody sorted stays hidden.
+   For the held call, the user runs `npx -y @decionis/agentsafe@1 approve <hold id>` in a
+   terminal on the same machine, and the call runs once when you make it again. `--scenario
+infrastructure` and `--scenario support` play the other presets; `--demo` alone plays a billing
+   agent that nobody can approve.
 
 2. **Ask the user which MCP server to put behind AgentSafe.** You need the command that starts it
    or, for a server that already runs, its streamable-HTTP URL. One `agentsafe mcp` fronts one
