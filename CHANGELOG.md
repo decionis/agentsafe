@@ -3,7 +3,14 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.6.0, runtime 1.6.0 — 2026-12-25
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+`agentsafe approve` and `deny` now answer a hold of your own policy in front of an MCP server, not
+only in front of an HTTP service. One behaviour changes, for `agentsafe mcp --policy-bundle` in
+enforcement: an escalated call that the model was told nobody could approve is now held with a hold
+id, and the model is told to ask for `agentsafe approve`. The library is unchanged apart from its
+version.
 
 - Runtime: `agentsafe approve` and `deny` answer an `agentsafe mcp` hold of your own policy.
   In enforcement, `agentsafe mcp --policy-bundle` (and a preset demo served to a client) holds an
