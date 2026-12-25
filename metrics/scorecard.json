@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-25T13:57:54Z",
+  "date": "2026-12-25T13:59:16Z",
   "repo": {
     "name": "github.com/decionis/agentsafe",
     "commit": "a221fe84b158d52b3f41839cbcbd83d18362ce45"
@@ -8,20 +8,8 @@
     "version": "v5.5.0",
     "commit": "c395761df6afe1a69e476bc60a013a94bcbc153f"
   },
-  "score": 9.5,
+  "score": 9.4,
   "checks": [
-    {
-      "details": [
-        "Info: detected update tool: Dependabot: .github/dependabot.yml:1"
-      ],
-      "score": 10,
-      "reason": "update tool detected",
-      "name": "Dependency-Update-Tool",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dependency-update-tool",
-        "short": "Determines if the project uses a dependency update tool."
-      }
-    },
     {
       "details": null,
       "score": 10,
@@ -48,6 +36,18 @@
       }
     },
     {
+      "details": [
+        "Info: detected update tool: Dependabot: .github/dependabot.yml:1"
+      ],
+      "score": 10,
+      "reason": "update tool detected",
+      "name": "Dependency-Update-Tool",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dependency-update-tool",
+        "short": "Determines if the project uses a dependency update tool."
+      }
+    },
+    {
       "details": null,
       "score": 10,
       "reason": "no dangerous workflow patterns detected",
@@ -69,12 +69,12 @@
     },
     {
       "details": null,
-      "score": 10,
-      "reason": "no binaries found in the repo",
-      "name": "Binary-Artifacts",
+      "score": 5,
+      "reason": "badge detected: Passing",
+      "name": "CII-Best-Practices",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#binary-artifacts",
-        "short": "Determines if the project has generated executable (binary) artifacts in the source repository."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#cii-best-practices",
+        "short": "Determines if the project has an OpenSSF (formerly CII) Best Practices Badge."
       }
     },
     {
@@ -84,35 +84,35 @@
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:41",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:124",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:147",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/codeql.yml:25",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/codeql.yml:26",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2260",
-        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2243",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/codeql.yml:25",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2241",
+        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2243",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2282",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2303",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2376",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2260",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:60",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/deploy.yml:61",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2282",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1250",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1254",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/dockerhub.yml:45",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/dockerhub.yml:47",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/mcp-registry.yml:44",
-        "Info: jobLevel 'actions' permission set to 'read': .github/workflows/metrics.yml:52",
-        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/metrics.yml:53",
         "Info: jobLevel 'discussions' permission set to 'read': .github/workflows/metrics.yml:54",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/metrics.yml:55",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/metrics.yml:56",
+        "Info: jobLevel 'actions' permission set to 'read': .github/workflows/metrics.yml:52",
+        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/metrics.yml:53",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/scorecard.yml:17",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/supply-chain.yml:27",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/supply-chain.yml:28",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/verifiers-publish.yml:163",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/verifiers-publish.yml:255",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/PullRequestBot.yml:19",
-        "Info: topLevel 'pull-requests' permission set to 'read': .github/workflows/PullRequestReview.yml:31",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/PullRequestReview.yml:29",
         "Info: topLevel 'issues' permission set to 'read': .github/workflows/PullRequestReview.yml:30",
+        "Info: topLevel 'pull-requests' permission set to 'read': .github/workflows/PullRequestReview.yml:31",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/benchmark.yml:21",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:28",
         "Info: topLevel permissions set to 'read-all': .github/workflows/codeql.yml:12",
@@ -143,12 +143,12 @@
     },
     {
       "details": null,
-      "score": 5,
-      "reason": "badge detected: Passing",
-      "name": "CII-Best-Practices",
+      "score": 10,
+      "reason": "no binaries found in the repo",
+      "name": "Binary-Artifacts",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#cii-best-practices",
-        "short": "Determines if the project has an OpenSSF (formerly CII) Best Practices Badge."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#binary-artifacts",
+        "short": "Determines if the project has generated executable (binary) artifacts in the source repository."
       }
     },
     {
@@ -215,22 +215,14 @@
     },
     {
       "details": [
-        "Info: 'allow deletion' disabled on branch 'master'",
-        "Info: 'force pushes' disabled on branch 'master'",
-        "Info: 'branch protection settings apply to administrators' is required to merge on branch 'master'",
-        "Info: 'stale review dismissal' is required to merge on branch 'master'",
-        "Info: required approving review count is 2 on branch 'master'",
-        "Info: codeowner review is required on branch 'master'",
-        "Info: 'last push approval' is required to merge on branch 'master'",
-        "Info: status check found to merge onto on branch 'master'",
-        "Info: PRs are required in order to make changes on branch 'master'"
+        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
       ],
       "score": 10,
-      "reason": "branch protection is fully enabled on development and all release branches",
-      "name": "Branch-Protection",
+      "reason": "packaging workflow detected",
+      "name": "Packaging",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#branch-protection",
-        "short": "Determines if the default and release branches are protected with GitHub's branch protection settings."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
+        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
       }
     },
     {
@@ -248,14 +240,22 @@
     },
     {
       "details": [
-        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
+        "Info: 'allow deletion' disabled on branch 'master'",
+        "Info: 'force pushes' disabled on branch 'master'",
+        "Info: 'branch protection settings apply to administrators' is required to merge on branch 'master'",
+        "Info: 'stale review dismissal' is required to merge on branch 'master'",
+        "Warn: required approving review count is 1 on branch 'master'",
+        "Info: codeowner review is required on branch 'master'",
+        "Info: 'last push approval' is required to merge on branch 'master'",
+        "Info: status check found to merge onto on branch 'master'",
+        "Info: PRs are required in order to make changes on branch 'master'"
       ],
-      "score": 10,
-      "reason": "packaging workflow detected",
-      "name": "Packaging",
+      "score": 8,
+      "reason": "branch protection is not maximal on development and all release branches",
+      "name": "Branch-Protection",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
-        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#branch-protection",
+        "short": "Determines if the default and release branches are protected with GitHub's branch protection settings."
       }
     },
     {
@@ -269,16 +269,6 @@
       }
     },
     {
-      "details": null,
-      "score": 10,
-      "reason": "30 out of 30 merged PRs checked by a CI test -- score normalized to 10",
-      "name": "CI-Tests",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#ci-tests",
-        "short": "Determines if the project runs tests before pull requests are merged."
-      }
-    },
-    {
       "details": [
         "Info: found contributions from: decionis ocular-minds software @optival inc @trilogy-group  @open-rights-exchange"
       ],
@@ -288,6 +278,16 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#contributors",
         "short": "Determines if the project has a set of contributors from multiple organizations (e.g., companies)."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "30 out of 30 merged PRs checked by a CI test -- score normalized to 10",
+      "name": "CI-Tests",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#ci-tests",
+        "short": "Determines if the project runs tests before pull requests are merged."
       }
     }
   ],
