@@ -210,6 +210,37 @@ describe("local approval of your own policy's holds", () => {
     expect(verifyAuditChain(io.out).ok).toBe(true);
   });
 
+  it("runs an approved hold that carried the gateway's own headers, bound without them", async () => {
+    // The hold keeps the request without the gateway's own credentials, so
+    // the intent is bound over the request without them too: otherwise the
+    // held copy never matches the intent and the approval cannot run.
+    const { gateway, origin } = await start();
+    const request = post(50_000, "r-own-headers");
+    const held = await gateway.govern(
+      {
+        ...request,
+        headers: {
+          ...request.headers,
+          "agentsafe-tenant-key": "synthetic-tenant-key",
+          "agentsafe-gateway-token": "synthetic-gateway-token",
+        },
+      },
+      "orders.create",
+    );
+    expect(held.status).toBe(202);
+    const id = String(
+      (JSON.parse(held.body.toString("utf8")) as Record<string, unknown>)["hold_id"],
+    );
+    const before = upstream.seen.length;
+    const approved = await answer(origin, id, "approve");
+    expect(approved).toMatchObject({ execution: "FORWARDED" });
+    expect(upstream.seen.length - before).toBe(1);
+    expect(upstream.seen.at(-1)?.body).toContain("r-own-headers");
+    expect(JSON.stringify(upstream.seen.at(-1)?.headers)).not.toMatch(
+      /agentsafe-tenant-key|agentsafe-gateway-token/,
+    );
+  });
+
   it("refuses a denied hold, runs nothing, and refuses an approval after it", async () => {
     const { gateway, io, origin } = await start();
     const escalated = await hold(gateway, 60_000, "r-deny");

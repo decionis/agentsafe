@@ -147,7 +147,18 @@ A tool whose profile or binding names a `subject` argument is refused, before th
 asked, without a session subject (`SUBJECT_SESSION_REQUIRED`), when the argument names no one
 (`SUBJECT_ABSENT`), or when it names another customer (`SUBJECT_MISMATCH`). Every intent captured
 with a session subject states it as `session: { subject }`, so a policy reads the fact
-`session.subject`.
+`session.subject`. When the token also named the agent acting for that subject (RFC 8693 `act`, as
+an agent identity such as [Keycard's](../gateway/keycard.md) does), pass it as `actor` too, and the
+intent states `session: { subject, actor }` for a policy to read as `session.actor`. A held call is
+held for that actor: another agent's same call is a new intent.
+
+```ts
+const verified = await subjects.verify(token); // an IssuerSubjectVerifier
+const outcome = await guard.guard(invocation, {
+  subject: verified.subject,
+  ...(verified.actor === undefined ? {} : { actor: verified.actor }),
+});
+```
 
 ## What it refuses, and when
 
@@ -205,7 +216,7 @@ Beyond the action, target and arguments, the context records what MCP knew:
 | `mcp_server`           | which server holds the tool, when a caller runs more than one    |
 | `mcp_transport`        | how the call arrived; carried as context, never as authority     |
 | `claimed_principal`    | the host's authenticated principal, else what the caller claimed |
-| `session`              | `{ subject }`, the session's subject, when the host gave one     |
+| `session`              | `{ subject, actor? }`, the session's, when the host gave one     |
 
 `mcp_consequential` narrows nothing: every argument is in the proposal and therefore in the hash.
 It is there so evidence and an approval screen can show the few that matter.

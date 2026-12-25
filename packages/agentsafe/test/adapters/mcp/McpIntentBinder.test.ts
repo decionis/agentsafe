@@ -77,6 +77,24 @@ describe("binding an MCP invocation to an action", () => {
     expect(Object.hasOwn(neither.context, "claimed_principal")).toBe(false);
   });
 
+  it("states the verified session's subject and who acts for it, never the caller's", () => {
+    const delegated = bindMcpInvocation(
+      { tool: "transfer_funds", arguments: { account: "GB33", amount: 1 } },
+      BINDING,
+      { ...TRUSTED, subject: "synthetic-user-1", actor: "synthetic-agent-app" },
+    );
+    expect(delegated.context["session"]).toEqual({
+      subject: "synthetic-user-1",
+      actor: "synthetic-agent-app",
+    });
+    const alone = bindMcpInvocation(
+      { tool: "transfer_funds", arguments: { account: "GB33", amount: 1 } },
+      BINDING,
+      { ...TRUSTED, subject: "synthetic-user-1" },
+    );
+    expect(alone.context["session"]).toEqual({ subject: "synthetic-user-1" });
+  });
+
   it("takes the caller's idempotency key and correlation when it has them", () => {
     const bound = bindMcpInvocation(
       {

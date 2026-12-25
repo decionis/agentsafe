@@ -658,6 +658,20 @@ describe("a gateway that pins subjects", () => {
       "agentsafe-subject-token": await token(),
     });
     expect(factsOnly.context).toMatchObject({ customer_number: OTHER, session: { subject: MINE } });
+    expect(
+      (factsOnly.context as { session: JsonObject } | null)?.session,
+      "a token that names no actor states none",
+    ).not.toHaveProperty("actor");
+    // A token naming who acts for the customer states that too, as session.actor.
+    const delegated = await grantContext(fileWith(), {
+      "agentsafe-subject-token": await token({
+        customer_number: MINE,
+        act: { sub: "synthetic-agent-app" },
+      }),
+    });
+    expect(delegated.context).toMatchObject({
+      session: { subject: MINE, actor: "synthetic-agent-app" },
+    });
     // A write whose operation names a subject needs a session.
     const without = await grantContext(fileWith(), {});
     expect(without.context).toBeNull();

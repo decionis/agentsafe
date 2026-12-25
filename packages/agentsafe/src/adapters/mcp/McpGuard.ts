@@ -58,6 +58,11 @@ export interface McpProfiledTool<TResult = unknown> {
 export interface McpSession {
   /** The subject the session is pinned to, verified by the host. */
   readonly subject?: string;
+  /**
+   * Who acts for the subject, verified by the host from the same token:
+   * RFC 8693's `act.sub`, such as the agent acting for a person.
+   */
+  readonly actor?: string;
 }
 
 export interface McpGuardOptions {
@@ -607,7 +612,9 @@ export class McpGuard {
 
   /**
    * A call's identity while it is held: the tool, its canonical arguments,
-   * the session subject, and the actor and tenant this guard decides for.
+   * the session's subject and the party acting for it, and the actor and
+   * tenant this guard decides for. An approval of one agent's call for a
+   * person is not an approval of another agent's same call for them.
    * Never the intent's id, nonce or times, which make each capture unique.
    */
   private holdKey(tool: string, argumentsDigest: string, session: McpSession): string {
@@ -615,6 +622,7 @@ export class McpGuard {
       tool,
       arguments: argumentsDigest,
       subject: session.subject ?? null,
+      sessionActor: session.actor ?? null,
       actor: this.options.actor.id,
       tenant: this.options.tenantId,
     });
@@ -684,6 +692,7 @@ export class McpGuard {
           this.options.createIdempotencyKey?.(invocation) ??
           `mcp-${invocation.tool}-${jcsDigest(invocation.arguments as JsonObject).slice(7, 23)}`,
         ...(session.subject === undefined ? {} : { subject: session.subject }),
+        ...(session.actor === undefined ? {} : { actor: session.actor }),
       });
       return { refused: null, binding, bound };
     } catch (error) {

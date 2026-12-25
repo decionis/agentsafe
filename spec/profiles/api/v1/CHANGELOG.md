@@ -2,6 +2,13 @@
 
 Every entry names the pull request that made it and the vectors that pin it.
 
+## 2026-12-25: who acts for the subject
+
+- §7.3: a component MAY state the actor of the session's token (RFC 8693 `act`, its outermost
+  `sub`) as `session.actor` beside `session.subject`, and MUST refuse an `act` that names no `sub`
+  of 1 to 200 characters. The definition, its schema and its vectors are unchanged: this is the
+  trusted context, not the profile.
+
 ## 2026-10-31: effects, as `agent-safe.profile.api/1.1`
 
 The definition is closed, so the new field is a new minor version: every 1 definition, match and

@@ -25,6 +25,7 @@ AgentSafe is the runtime that installs: `@decionis/agentsafe`, one executable, i
 - XML bodies (a route with `xml:` shows policy an XML or SOAP body projected to JSON by agent-safe.xml-projection/1, keyed by namespace prefixes the operator names, never the sender's; document type declarations, entities and processing instructions refused by name; the forwarded bytes unchanged): https://github.com/decionis/agentsafe/blob/master/docs/gateway/xml.md
 - Cumulative limits (a route that releases money declares where its amount, currency and vendor are; after ALLOW and before the send the gateway reserves against the Decionis exposure ledger, refuses a payment over a limit, settles or releases after the upstream answers; subject ids only as SHA-256 digests; fail closed): https://github.com/decionis/agentsafe/blob/master/docs/gateway/exposure.md
 - Subject-bound sessions (an agent pinned to the customer in context: RFC 8693 token exchange at the gateway or the identity provider's JWT on each request; reads an API profile names checked against that customer, their answers refused whole when an item is another customer's; the customer stated to the authority as session.subject for writes): https://github.com/decionis/agentsafe/blob/master/docs/gateway/subject-sessions.md
+- Agent identity from Keycard (a Keycard access token as the gateway's subject token: the person in sub stated as session.subject, the agent application in RFC 8693 act stated as session.actor, so a policy decides who acts, for whom, and the exact action together; offline demo with a stand-in Zone): https://github.com/decionis/agentsafe/blob/master/docs/gateway/keycard.md
 - MCP tool profiles (agent-safe.profile.mcp/1: an MCP server's consequential tools as data, each with its action, target template, subject argument, consequential and accepted arguments; McpGuard reads it, and holds a tool that names a subject to the session's customer): https://github.com/decionis/agentsafe/blob/master/spec/profiles/mcp/v1/README.md
 - Gateway configuration (one schema, precedence flags then environment then file then defaults): https://github.com/decionis/agentsafe/blob/master/docs/gateway/configuration.md
 - Failure policy (fail closed by default; fail open only where written, and recorded): https://github.com/decionis/agentsafe/blob/master/docs/gateway/failure-policy.md
@@ -117,6 +118,7 @@ The repository is canonical at https://github.com/decionis/agentsafe; copies at 
 - Example: examples/staged-change-demo
 - Example: examples/acceptance-demo
 - Example: examples/local-escalation
+- Example: examples/keycard
 - Example: examples/trusted-executor
 - Example: examples/shopify-refund-agent
 - Example: examples/github-deploy-agent
