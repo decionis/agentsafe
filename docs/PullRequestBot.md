@@ -5,6 +5,12 @@ rewriting commits. Existing commits retain their original author and committer
 metadata. The App becomes the pull-request author, so `@ocularminds` can
 provide the required CODEOWNER approval.
 
+The bot is paused from 2026-12-25: the `PR_BOT_ENABLED` repository variable is
+`false`, and maintainers open pull requests under their own accounts with
+another maintainer approving. A squash merge takes the pull request's author as
+the commit author, so the bot was being recorded as the author of releases.
+Setting the variable back to `true` resumes it under the trust policy below.
+
 ## Trust policy
 
 The bot opens a pull request only when all of the following are true:
