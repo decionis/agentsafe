@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-25T12:19:07Z",
+  "date": "2026-12-25T13:57:54Z",
   "repo": {
     "name": "github.com/decionis/agentsafe",
     "commit": "a221fe84b158d52b3f41839cbcbd83d18362ce45"
@@ -8,16 +8,28 @@
     "version": "v5.5.0",
     "commit": "c395761df6afe1a69e476bc60a013a94bcbc153f"
   },
-  "score": 9.1,
+  "score": 9.5,
   "checks": [
     {
-      "details": null,
-      "score": 7,
-      "reason": "Found 7/9 approved changesets -- score normalized to 7",
-      "name": "Code-Review",
+      "details": [
+        "Info: detected update tool: Dependabot: .github/dependabot.yml:1"
+      ],
+      "score": 10,
+      "reason": "update tool detected",
+      "name": "Dependency-Update-Tool",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#code-review",
-        "short": "Determines if the project requires human code review before pull requests (aka merge requests) are merged."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dependency-update-tool",
+        "short": "Determines if the project uses a dependency update tool."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "30 commit(s) and 0 issue activity found in the last 90 days -- score normalized to 10",
+      "name": "Maintained",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
+        "short": "Determines if the project is \"actively maintained\"."
       }
     },
     {
@@ -38,16 +50,6 @@
     {
       "details": null,
       "score": 10,
-      "reason": "30 commit(s) and 0 issue activity found in the last 90 days -- score normalized to 10",
-      "name": "Maintained",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
-        "short": "Determines if the project is \"actively maintained\"."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
       "reason": "no dangerous workflow patterns detected",
       "name": "Dangerous-Workflow",
       "documentation": {
@@ -56,44 +58,52 @@
       }
     },
     {
-      "details": [
-        "Info: detected update tool: Dependabot: .github/dependabot.yml:1"
-      ],
-      "score": 10,
-      "reason": "update tool detected",
-      "name": "Dependency-Update-Tool",
+      "details": null,
+      "score": 7,
+      "reason": "Found 7/9 approved changesets -- score normalized to 7",
+      "name": "Code-Review",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dependency-update-tool",
-        "short": "Determines if the project uses a dependency update tool."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#code-review",
+        "short": "Determines if the project requires human code review before pull requests (aka merge requests) are merged."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "no binaries found in the repo",
+      "name": "Binary-Artifacts",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#binary-artifacts",
+        "short": "Determines if the project has generated executable (binary) artifacts in the source repository."
       }
     },
     {
       "details": [
-        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:147",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:174",
         "Warn: jobLevel 'actions' permission set to 'write': .github/workflows/cli-publish.yml:40",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:41",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:124",
+        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:147",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/codeql.yml:25",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/codeql.yml:26",
-        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1250",
-        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1254",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2282",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2303",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2260",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2243",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2241",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2260",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2303",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2376",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:60",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/deploy.yml:61",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2282",
+        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1250",
+        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1254",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/dockerhub.yml:45",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/dockerhub.yml:47",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/mcp-registry.yml:44",
-        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/metrics.yml:56",
         "Info: jobLevel 'actions' permission set to 'read': .github/workflows/metrics.yml:52",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/metrics.yml:53",
         "Info: jobLevel 'discussions' permission set to 'read': .github/workflows/metrics.yml:54",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/metrics.yml:55",
+        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/metrics.yml:56",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/scorecard.yml:17",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/supply-chain.yml:27",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/supply-chain.yml:28",
@@ -129,16 +139,6 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#token-permissions",
         "short": "Determines if the project's workflows follow the principle of least privilege."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
-      "reason": "no binaries found in the repo",
-      "name": "Binary-Artifacts",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#binary-artifacts",
-        "short": "Determines if the project has generated executable (binary) artifacts in the source repository."
       }
     },
     {
@@ -181,6 +181,19 @@
     },
     {
       "details": [
+        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7",
+        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7"
+      ],
+      "score": 10,
+      "reason": "project is fuzzed",
+      "name": "Fuzzing",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#fuzzing",
+        "short": "Determines if the project uses fuzzing."
+      }
+    },
+    {
+      "details": [
         "Info: signed release artifact: agent-safe-pipeline-1.6.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.6.0",
         "Info: signed release artifact: agent-safe-pipeline-1.5.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.5.0",
         "Info: signed release artifact: agent-safe-pipeline-1.4.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.4.0",
@@ -202,43 +215,18 @@
     },
     {
       "details": [
-        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7",
-        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7"
-      ],
-      "score": 10,
-      "reason": "project is fuzzed",
-      "name": "Fuzzing",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#fuzzing",
-        "short": "Determines if the project uses fuzzing."
-      }
-    },
-    {
-      "details": [
-        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
-      ],
-      "score": 10,
-      "reason": "packaging workflow detected",
-      "name": "Packaging",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
-        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
-      }
-    },
-    {
-      "details": [
         "Info: 'allow deletion' disabled on branch 'master'",
         "Info: 'force pushes' disabled on branch 'master'",
-        "Warn: 'branch protection settings apply to administrators' is disabled on branch 'master'",
+        "Info: 'branch protection settings apply to administrators' is required to merge on branch 'master'",
         "Info: 'stale review dismissal' is required to merge on branch 'master'",
-        "Warn: required approving review count is 1 on branch 'master'",
+        "Info: required approving review count is 2 on branch 'master'",
         "Info: codeowner review is required on branch 'master'",
-        "Warn: 'last push approval' is disabled on branch 'master'",
+        "Info: 'last push approval' is required to merge on branch 'master'",
         "Info: status check found to merge onto on branch 'master'",
         "Info: PRs are required in order to make changes on branch 'master'"
       ],
-      "score": 5,
-      "reason": "branch protection is not maximal on development and all release branches",
+      "score": 10,
+      "reason": "branch protection is fully enabled on development and all release branches",
       "name": "Branch-Protection",
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#branch-protection",
@@ -256,6 +244,18 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#license",
         "short": "Determines if the project has defined a license."
+      }
+    },
+    {
+      "details": [
+        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
+      ],
+      "score": 10,
+      "reason": "packaging workflow detected",
+      "name": "Packaging",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
+        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
       }
     },
     {
