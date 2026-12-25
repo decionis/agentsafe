@@ -1,25 +1,15 @@
 {
-  "date": "2026-12-25T07:44:33Z",
+  "date": "2026-12-25T10:18:22Z",
   "repo": {
     "name": "github.com/decionis/agentsafe",
-    "commit": "d435f9a77ec81d43619135f10e60087689e50c74"
+    "commit": "704563c854f6d1e08b5205d7c3f5661bd56baa69"
   },
   "scorecard": {
     "version": "v5.5.0",
     "commit": "c395761df6afe1a69e476bc60a013a94bcbc153f"
   },
-  "score": 9.3,
+  "score": 8.6,
   "checks": [
-    {
-      "details": null,
-      "score": 10,
-      "reason": "30 commit(s) and 0 issue activity found in the last 90 days -- score normalized to 10",
-      "name": "Maintained",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
-        "short": "Determines if the project is \"actively maintained\"."
-      }
-    },
     {
       "details": [
         "Info: security policy file detected: SECURITY.md:1",
@@ -37,8 +27,8 @@
     },
     {
       "details": null,
-      "score": -1,
-      "reason": "Found no human activity in the last 30 changesets",
+      "score": 0,
+      "reason": "Found 0/1 approved changesets -- score normalized to 0",
       "name": "Code-Review",
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#code-review",
@@ -58,6 +48,26 @@
       }
     },
     {
+      "details": null,
+      "score": 10,
+      "reason": "30 commit(s) and 0 issue activity found in the last 90 days -- score normalized to 10",
+      "name": "Maintained",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
+        "short": "Determines if the project is \"actively maintained\"."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "no dangerous workflow patterns detected",
+      "name": "Dangerous-Workflow",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dangerous-workflow",
+        "short": "Determines if the project's GitHub Action workflows avoid dangerous patterns."
+      }
+    },
+    {
       "details": [
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:174",
         "Warn: jobLevel 'actions' permission set to 'write': .github/workflows/cli-publish.yml:40",
@@ -66,16 +76,16 @@
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:147",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/codeql.yml:25",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/codeql.yml:26",
-        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1250",
-        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1254",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:60",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/deploy.yml:61",
-        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2243",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2241",
+        "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1250",
+        "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1254",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2260",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2376",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2282",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2303",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2376",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2241",
+        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2243",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/dockerhub.yml:45",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/dockerhub.yml:47",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/mcp-registry.yml:44",
@@ -124,34 +134,11 @@
     {
       "details": null,
       "score": 10,
-      "reason": "no dangerous workflow patterns detected",
-      "name": "Dangerous-Workflow",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dangerous-workflow",
-        "short": "Determines if the project's GitHub Action workflows avoid dangerous patterns."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
       "reason": "no binaries found in the repo",
       "name": "Binary-Artifacts",
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#binary-artifacts",
         "short": "Determines if the project has generated executable (binary) artifacts in the source repository."
-      }
-    },
-    {
-      "details": [
-        "Info: project has a license file: LICENSE:0",
-        "Info: FSF or OSI recognized license: Apache License 2.0: LICENSE:0"
-      ],
-      "score": 10,
-      "reason": "license file detected",
-      "name": "License",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#license",
-        "short": "Determines if the project has defined a license."
       }
     },
     {
@@ -168,8 +155,8 @@
       "details": [
         "Info: 107 out of 107 GitHub-owned GitHubAction dependencies pinned",
         "Info:  56 out of  56 third-party GitHubAction dependencies pinned",
-        "Info:   4 out of   4 containerImage dependencies pinned",
-        "Info:   2 out of   2 nugetCommand dependencies pinned"
+        "Info:   2 out of   2 nugetCommand dependencies pinned",
+        "Info:   4 out of   4 containerImage dependencies pinned"
       ],
       "score": 10,
       "reason": "all dependencies are pinned",
@@ -181,14 +168,23 @@
     },
     {
       "details": [
-        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
+        "Info: signed release artifact: agent-safe-pipeline-1.5.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.5.0",
+        "Info: signed release artifact: agent-safe-pipeline-1.4.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.4.0",
+        "Info: signed release artifact: agent-safe-pipeline-1.3.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.3.0",
+        "Info: signed release artifact: agent-safe-pipeline-1.2.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.2.0",
+        "Info: signed release artifact: agent-safe-pipeline-1.1.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.1.0",
+        "Info: provenance for release artifact: agent-safe-pipeline-1.5.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.5.0",
+        "Info: provenance for release artifact: agent-safe-pipeline-1.4.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.4.0",
+        "Info: provenance for release artifact: agent-safe-pipeline-1.3.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.3.0",
+        "Info: provenance for release artifact: agent-safe-pipeline-1.2.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.2.0",
+        "Info: provenance for release artifact: agent-safe-pipeline-1.1.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.1.0"
       ],
       "score": 10,
-      "reason": "packaging workflow detected",
-      "name": "Packaging",
+      "reason": "5 out of the last 5 releases have a total of 10 signed artifacts.",
+      "name": "Signed-Releases",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
-        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#signed-releases",
+        "short": "Determines if the project cryptographically signs release artifacts."
       }
     },
     {
@@ -219,33 +215,15 @@
     },
     {
       "details": [
-        "Info: signed release artifact: agent-safe-pipeline-1.5.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.5.0",
-        "Info: signed release artifact: agent-safe-pipeline-1.4.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.4.0",
-        "Info: signed release artifact: agent-safe-pipeline-1.3.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.3.0",
-        "Info: signed release artifact: agent-safe-pipeline-1.2.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.2.0",
-        "Info: signed release artifact: agent-safe-pipeline-1.1.0.provenance.sigstore.json: https://github.com/decionis/agentsafe/releases/tag/v1.1.0",
-        "Info: provenance for release artifact: agent-safe-pipeline-1.5.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.5.0",
-        "Info: provenance for release artifact: agent-safe-pipeline-1.4.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.4.0",
-        "Info: provenance for release artifact: agent-safe-pipeline-1.3.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.3.0",
-        "Info: provenance for release artifact: agent-safe-pipeline-1.2.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.2.0",
-        "Info: provenance for release artifact: agent-safe-pipeline-1.1.0.provenance.intoto.jsonl: https://github.com/decionis/agentsafe/releases/tag/v1.1.0"
+        "Info: project has a license file: LICENSE:0",
+        "Info: FSF or OSI recognized license: Apache License 2.0: LICENSE:0"
       ],
       "score": 10,
-      "reason": "5 out of the last 5 releases have a total of 10 signed artifacts.",
-      "name": "Signed-Releases",
+      "reason": "license file detected",
+      "name": "License",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#signed-releases",
-        "short": "Determines if the project cryptographically signs release artifacts."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
-      "reason": "0 existing vulnerabilities detected",
-      "name": "Vulnerabilities",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#vulnerabilities",
-        "short": "Determines if the project has open, known unfixed vulnerabilities."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#license",
+        "short": "Determines if the project has defined a license."
       }
     },
     {
@@ -266,6 +244,28 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#branch-protection",
         "short": "Determines if the default and release branches are protected with GitHub's branch protection settings."
+      }
+    },
+    {
+      "details": [
+        "Info: Project packages its releases by way of GitHub Actions.: .github/workflows/commerce-mcp-npm-publish.yml:33"
+      ],
+      "score": 10,
+      "reason": "packaging workflow detected",
+      "name": "Packaging",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#packaging",
+        "short": "Determines if the project is published as a package that others can easily download, install, easily update, and uninstall."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "0 existing vulnerabilities detected",
+      "name": "Vulnerabilities",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#vulnerabilities",
+        "short": "Determines if the project has open, known unfixed vulnerabilities."
       }
     },
     {
