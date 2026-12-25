@@ -130,6 +130,7 @@ describe("who acts for the subject", () => {
       verify: async (token) => ({
         subject: token,
         actor: "synthetic-agent-app",
+        actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
         expiresAt: Date.now() + 60_000,
       }),
     };
@@ -139,12 +140,17 @@ describe("who acts for the subject", () => {
     expect(answer.session).toMatchObject({
       subject: "synthetic-user-1",
       actor: "synthetic-agent-app",
+      actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
     });
     expect(await sessions.resolve({ "agentsafe-session": answer.body.access_token })).toMatchObject(
       { subject: "synthetic-user-1", actor: "synthetic-agent-app" },
     );
     expect(await sessions.resolve({ "agentsafe-subject-token": "synthetic-user-2" })).toMatchObject(
-      { subject: "synthetic-user-2", actor: "synthetic-agent-app" },
+      {
+        subject: "synthetic-user-2",
+        actor: "synthetic-agent-app",
+        actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
+      },
     );
     // A token that names no actor gives a session with none.
     const plain = new SubjectSessions(echo(Date.now() + 60_000), {
@@ -153,6 +159,21 @@ describe("who acts for the subject", () => {
     });
     const alone = await plain.resolve({ "agentsafe-subject-token": "synthetic-user-3" });
     expect(alone).not.toHaveProperty("actor");
+    expect(alone).not.toHaveProperty("actorChain");
+    // A verifier that names an actor but no chain gives neither: both, or none.
+    const half = new SubjectSessions(
+      {
+        verify: async (token) => ({
+          subject: token,
+          actor: "synthetic-agent-app",
+          expiresAt: Date.now() + 60_000,
+        }),
+      },
+      { ttlSeconds: 900, clock: () => Date.now() },
+    );
+    const partial = await half.resolve({ "agentsafe-subject-token": "synthetic-user-4" });
+    expect(partial).not.toHaveProperty("actor");
+    expect(partial).not.toHaveProperty("actorChain");
   });
 });
 
@@ -210,13 +231,39 @@ describe("IssuerSubjectVerifier", () => {
         act: { sub: "synthetic-agent-app", sub_profile: "app" },
       }),
     );
-    expect(delegated).toMatchObject({ subject: "synthetic-user-1", actor: "synthetic-agent-app" });
-    // The outermost act is the one acting now; a nested one is history.
+    expect(delegated).toMatchObject({
+      subject: "synthetic-user-1",
+      actor: "synthetic-agent-app",
+      actorChain: ["synthetic-agent-app"],
+    });
+    // The outermost act is the one acting now; each nested one is the one before.
     const chained = await verifier.verify(
       await sign({ act: { sub: "synthetic-agent-b", act: { sub: "synthetic-agent-a" } } }),
     );
     expect(chained.actor).toBe("synthetic-agent-b");
-    expect(await verifier.verify(await sign({}))).not.toHaveProperty("actor");
+    expect(chained.actorChain).toEqual(["synthetic-agent-b", "synthetic-agent-a"]);
+    const nest = (subs: string[]): Record<string, unknown> =>
+      subs.reduceRight<Record<string, unknown> | null>(
+        (inner, sub) => (inner === null ? { sub } : { sub, act: inner }),
+        null,
+      ) ?? {};
+    // Four levels, the links a delegated grant chain may have, and no more.
+    expect(
+      (await verifier.verify(await sign({ act: nest(["d", "c", "b", "a"]) }))).actorChain,
+    ).toEqual(["d", "c", "b", "a"]);
+    await expect(
+      verifier.verify(await sign({ act: nest(["e", "d", "c", "b", "a"]) })),
+    ).rejects.toThrow("JWT_ACTOR_INVALID");
+    // A nested level is read as strictly as the outermost.
+    for (const inner of ["synthetic-agent-a", null, {}, { sub: 7 }, { sub: "a".repeat(201) }]) {
+      await expect(
+        verifier.verify(await sign({ act: { sub: "synthetic-agent-b", act: inner } })),
+        JSON.stringify(inner),
+      ).rejects.toThrow("JWT_ACTOR_INVALID");
+    }
+    const plain = await verifier.verify(await sign({}));
+    expect(plain).not.toHaveProperty("actor");
+    expect(plain).not.toHaveProperty("actorChain");
     for (const act of [
       "synthetic-agent-app",
       ["synthetic-agent-app"],

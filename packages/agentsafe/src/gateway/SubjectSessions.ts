@@ -17,12 +17,24 @@ export const MAX_SESSIONS = 10_000;
 const MAX_TOKEN_LENGTH = 8_192;
 /** How old a subject token may be: a short-lived token, minted for the conversation at hand. */
 export const MAX_SUBJECT_TOKEN_AGE_SECONDS = 3_600;
+/**
+ * The most nested `act` levels a subject token may carry: the four links a
+ * delegated grant chain may have (draft-jejelowo-oauth-delegated-grant-chains
+ * §4). A deeper chain refuses the token rather than state part of it.
+ */
+export const MAX_ACTOR_CHAIN = 4;
 
 /** A subject the gateway has pinned: who, until when, and a short digest that names the session in evidence. */
 export interface SubjectSession {
   readonly subject: string;
   /** Who acts for the subject, when the token names one: RFC 8693's `act.sub`. */
   readonly actor?: string;
+  /**
+   * Every actor the token's `act` names, the one acting now first, then each
+   * one before it (RFC 8693 §4.1's nesting); present exactly when `actor` is,
+   * and its first entry.
+   */
+  readonly actorChain?: readonly string[];
   readonly expiresAt: number;
   /** `sha256:` and 12 hex characters of the token's digest; never the token. */
   readonly id: string;
@@ -41,6 +53,7 @@ export type SessionRefusal =
 export interface VerifiedSubject {
   readonly subject: string;
   readonly actor?: string;
+  readonly actorChain?: readonly string[];
   readonly expiresAt: number;
 }
 
@@ -80,29 +93,39 @@ export class IssuerSubjectVerifier implements SubjectTokenVerifier {
     if (subject === null || subject.length === 0 || subject.length > 200) {
       throw new JwtError("JWT_SUBJECT_UNKNOWN");
     }
-    const actor = IssuerSubjectVerifier.actorOf(verified.claims["act"]);
+    const chain = IssuerSubjectVerifier.actorChainOf(verified.claims["act"]);
     return {
       subject,
-      ...(actor === undefined ? {} : { actor }),
+      ...(chain === undefined ? {} : { actor: chain[0], actorChain: chain }),
       expiresAt: Number(verified.claims.exp) * 1_000,
     };
   }
 
   /**
-   * The current actor of RFC 8693 §4.1: the outermost `act`'s `sub`. Earlier
-   * actors nested inside it are the chain's history; the one acting now is
-   * the one the gateway pins.
+   * The actors of RFC 8693 §4.1, outermost first: the outermost `act`'s `sub`
+   * is the one acting now, and each `act` nested in it names the one before.
+   * Every level must be an object with a `sub` of 1 to 200 characters, and
+   * there may be at most {@link MAX_ACTOR_CHAIN}; otherwise the token is
+   * refused, since a delegation that cannot be read whole is not one to pin.
    */
-  private static actorOf(act: unknown): string | undefined {
+  private static actorChainOf(act: unknown): readonly [string, ...string[]] | undefined {
     if (act === undefined) return undefined;
-    const sub =
-      typeof act === "object" && act !== null && !Array.isArray(act)
-        ? (act as Record<string, unknown>)["sub"]
-        : undefined;
-    if (typeof sub !== "string" || sub.length === 0 || sub.length > 200) {
-      throw new JwtError("JWT_ACTOR_INVALID");
+    const chain: string[] = [];
+    let level: unknown = act;
+    while (level !== undefined) {
+      if (chain.length === MAX_ACTOR_CHAIN) throw new JwtError("JWT_ACTOR_INVALID");
+      const object =
+        typeof level === "object" && level !== null && !Array.isArray(level)
+          ? (level as Record<string, unknown>)
+          : null;
+      const sub = object?.["sub"];
+      if (typeof sub !== "string" || sub.length === 0 || sub.length > 200) {
+        throw new JwtError("JWT_ACTOR_INVALID");
+      }
+      chain.push(sub);
+      level = object?.["act"];
     }
-    return sub;
+    return chain as [string, ...string[]];
   }
 }
 
@@ -223,7 +246,7 @@ export class SubjectSessions {
     const digest = SubjectSessions.digest(sessionToken);
     const session: SubjectSession = {
       subject: verified.subject,
-      ...(verified.actor === undefined ? {} : { actor: verified.actor }),
+      ...SubjectSessions.actorsOf(verified),
       expiresAt,
       id: `sha256:${digest.slice(0, 12)}`,
     };
@@ -271,13 +294,20 @@ export class SubjectSessions {
       if (verified.expiresAt <= this.options.clock()) return "SUBJECT_TOKEN_INVALID";
       return {
         subject: verified.subject,
-        ...(verified.actor === undefined ? {} : { actor: verified.actor }),
+        ...SubjectSessions.actorsOf(verified),
         expiresAt: verified.expiresAt,
         id: `sha256:${SubjectSessions.digest(token).slice(0, 12)}`,
       };
     } catch {
       return "SUBJECT_TOKEN_INVALID";
     }
+  }
+
+  /** Who acts for the subject, as a session holds it: both fields, or neither. */
+  private static actorsOf(verified: VerifiedSubject): Pick<SubjectSession, "actor" | "actorChain"> {
+    return verified.actor === undefined || verified.actorChain === undefined
+      ? {}
+      : { actor: verified.actor, actorChain: verified.actorChain };
   }
 
   private expire(): void {

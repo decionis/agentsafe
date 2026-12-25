@@ -103,7 +103,8 @@ Subjects compare as exact strings; a number is written as its decimal string. Th
 a session subject, the guard states it in the intent's trusted context as
 `session: { "subject": <string> }` for every tool, scoped or not, so a policy reads the fact
 `session.subject`. A tool with no `subject` is not scoped. When the host also verified who acts for
-the subject, the guard MAY state it as `session.actor`, by the rule
+the subject, the guard MAY state it as `session.actor`, with `session.actor_chain` and
+`session.actor_depth`, by the rule
 [`agent-safe.profile.api/1`](../../api/v1/README.md#73-writes) gives; it is absent when there is no
 session subject.
 

@@ -43,6 +43,8 @@ export interface McpTrustedContext {
   readonly subject?: string;
   /** Who acts for that subject, from the same verified token: RFC 8693's `act.sub`. */
   readonly actor?: string;
+  /** Every actor the token's `act` names, `actor` first; `actor` alone when absent. */
+  readonly actorChain?: readonly string[];
 }
 
 export interface BoundMcpInvocation {
@@ -126,13 +128,16 @@ export function bindMcpInvocation(
           : { claimed_principal: invocation.principal }
         : { claimed_principal: trusted.principal }),
       // The session's subject, as the authority reads it: the fact session.subject,
-      // and who acts for it, session.actor, when the token named one.
+      // and who acts for it, session.actor, when the token named one, with every
+      // actor of its delegation as session.actor_chain, the one acting now first.
       ...(trusted.subject === undefined
         ? {}
         : {
             session: {
               subject: trusted.subject,
-              ...(trusted.actor === undefined ? {} : { actor: trusted.actor }),
+              ...(trusted.actor === undefined
+                ? {}
+                : actorsOf(trusted.actor, trusted.actorChain ?? [trusted.actor])),
             },
           }),
     },
@@ -147,6 +152,15 @@ export function bindMcpInvocation(
  * characters; else null. `Number.isFinite` is true of a finite number only,
  * never of a value it would have to convert.
  */
+/**
+ * Who acts for the session's subject, as a policy reads it: the one acting
+ * now, every actor of the delegation with it first, and how many there are,
+ * a number a rule can compare where the kernel has no length of a list.
+ */
+function actorsOf(actor: string, chain: readonly string[]): JsonObject {
+  return { actor, actor_chain: [...chain], actor_depth: chain.length };
+}
+
 function subjectOf(value: JsonValue | undefined): string | null {
   const named = typeof value === "string" ? value : Number.isFinite(value) ? String(value) : null;
   return named === null || named.length === 0 || named.length > 200 ? null : named;

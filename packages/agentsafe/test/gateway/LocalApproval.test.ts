@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   approvalDirectory,
@@ -80,7 +81,7 @@ describe("local approval of your own policy's holds", () => {
   const clock = (): number => Date.now() + offset;
 
   async function start(
-    options: { own?: boolean; approvable?: boolean } = {},
+    options: { own?: boolean; approvable?: boolean; subject?: Record<string, unknown> } = {},
   ): Promise<{ gateway: Gateway; io: CollectedIo; origin: string }> {
     const own = options.own ?? true;
     const env = {};
@@ -88,7 +89,7 @@ describe("local approval of your own policy's holds", () => {
     const gateway = await Gateway.create(
       testConfig(upstream.baseUrl, {
         env,
-        file: routes,
+        file: options.subject === undefined ? routes : { ...routes, subject: options.subject },
         flags: own
           ? { mode: "enforcement", policyBundle: bundleFile, trustJwks: jwksFile }
           : { mode: "enforcement" },
@@ -239,6 +240,76 @@ describe("local approval of your own policy's holds", () => {
     expect(JSON.stringify(upstream.seen.at(-1)?.headers)).not.toMatch(
       /agentsafe-tenant-key|agentsafe-gateway-token/,
     );
+  });
+
+  it("ends a hold when the token that admitted it expires: an approval after it runs nothing", async () => {
+    // The token is checked when the call arrives and is not kept with the
+    // hold, so the hold lasts no longer than the token: an approval given
+    // later never runs a call whose subject token has run out.
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const idpJwks = join(directory, "idp.jwks.json");
+    writeFileSync(
+      idpJwks,
+      JSON.stringify({
+        keys: [{ ...(await exportJWK(publicKey)), kid: "synthetic-idp-1", alg: "ES256" }],
+      }),
+    );
+    const { gateway, origin } = await start({
+      subject: {
+        issuer: "https://synthetic-zone.idp.example",
+        audience: "agentsafe-gateway",
+        jwksFile: idpJwks,
+      },
+    });
+    const issued = Math.floor(Date.now() / 1_000);
+    const subjectToken = await new SignJWT({ act: { sub: "synthetic-agent-app" } })
+      .setProtectedHeader({ alg: "ES256", kid: "synthetic-idp-1" })
+      .setIssuer("https://synthetic-zone.idp.example")
+      .setAudience("agentsafe-gateway")
+      .setSubject("synthetic-person")
+      .setIssuedAt(issued)
+      .setExpirationTime(issued + 30)
+      .sign(privateKey);
+    const request = post(50_000, "r-token-expired");
+    const held = await gateway.govern(
+      {
+        ...request,
+        headers: { ...request.headers, "agentsafe-subject-token": subjectToken },
+      },
+      "orders.create",
+    );
+    expect(held.status).toBe(202);
+    const body = JSON.parse(held.body.toString("utf8")) as Record<string, unknown>;
+    // The hold ends with the token, before the intent's two minutes.
+    expect(body["expires_at"]).toBe(new Date((issued + 30) * 1_000).toISOString());
+    const before = upstream.seen.length;
+    offset = 31_000;
+    try {
+      const late = await answer(origin, String(body["hold_id"]), "approve");
+      expect(late).toMatchObject({
+        status: 404,
+        execution: "NOT_FORWARDED",
+        body: { reason_codes: ["ESCALATION_NOT_HELD"] },
+      });
+      expect(upstream.seen.length - before).toBe(0);
+    } finally {
+      offset = 0;
+    }
+  });
+
+  it("keeps a hold to the intent's expiry when no token admitted it", async () => {
+    const { gateway, origin } = await start();
+    const held = await hold(gateway, 50_000, "r-no-token");
+    expect(Date.parse(String(held.body["expires_at"])) - Date.now()).toBeGreaterThan(60_000);
+    const before = upstream.seen.length;
+    offset = 31_000;
+    try {
+      const approved = await answer(origin, String(held.body["hold_id"]), "approve");
+      expect(approved).toMatchObject({ execution: "FORWARDED" });
+      expect(upstream.seen.length - before).toBe(1);
+    } finally {
+      offset = 0;
+    }
   });
 
   it("refuses a denied hold, runs nothing, and refuses an approval after it", async () => {

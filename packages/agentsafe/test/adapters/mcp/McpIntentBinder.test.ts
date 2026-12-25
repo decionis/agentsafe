@@ -83,9 +83,28 @@ describe("binding an MCP invocation to an action", () => {
       BINDING,
       { ...TRUSTED, subject: "synthetic-user-1", actor: "synthetic-agent-app" },
     );
+    // An actor with no chain is a chain of one.
     expect(delegated.context["session"]).toEqual({
       subject: "synthetic-user-1",
       actor: "synthetic-agent-app",
+      actor_chain: ["synthetic-agent-app"],
+      actor_depth: 1,
+    });
+    const chained = bindMcpInvocation(
+      { tool: "transfer_funds", arguments: { account: "GB33", amount: 1 } },
+      BINDING,
+      {
+        ...TRUSTED,
+        subject: "synthetic-user-1",
+        actor: "synthetic-agent-app",
+        actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
+      },
+    );
+    expect(chained.context["session"]).toEqual({
+      subject: "synthetic-user-1",
+      actor: "synthetic-agent-app",
+      actor_chain: ["synthetic-agent-app", "synthetic-orchestrator"],
+      actor_depth: 2,
     });
     const alone = bindMcpInvocation(
       { tool: "transfer_funds", arguments: { account: "GB33", amount: 1 } },

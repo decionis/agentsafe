@@ -63,6 +63,11 @@ export interface McpSession {
    * RFC 8693's `act.sub`, such as the agent acting for a person.
    */
   readonly actor?: string;
+  /**
+   * Every actor the token's `act` names, `actor` first, then each one before
+   * it. Without it, the chain is `actor` alone.
+   */
+  readonly actorChain?: readonly string[];
 }
 
 export interface McpGuardOptions {
@@ -612,9 +617,10 @@ export class McpGuard {
 
   /**
    * A call's identity while it is held: the tool, its canonical arguments,
-   * the session's subject and the party acting for it, and the actor and
+   * the session's subject and the parties acting for it, and the actor and
    * tenant this guard decides for. An approval of one agent's call for a
-   * person is not an approval of another agent's same call for them.
+   * person is not an approval of another agent's same call for them, nor of
+   * the same agent's call when another party delegated it.
    * Never the intent's id, nonce or times, which make each capture unique.
    */
   private holdKey(tool: string, argumentsDigest: string, session: McpSession): string {
@@ -623,6 +629,8 @@ export class McpGuard {
       arguments: argumentsDigest,
       subject: session.subject ?? null,
       sessionActor: session.actor ?? null,
+      sessionActorChain:
+        session.actor === undefined ? null : [...(session.actorChain ?? [session.actor])],
       actor: this.options.actor.id,
       tenant: this.options.tenantId,
     });
@@ -693,6 +701,7 @@ export class McpGuard {
           `mcp-${invocation.tool}-${jcsDigest(invocation.arguments as JsonObject).slice(7, 23)}`,
         ...(session.subject === undefined ? {} : { subject: session.subject }),
         ...(session.actor === undefined ? {} : { actor: session.actor }),
+        ...(session.actorChain === undefined ? {} : { actorChain: session.actorChain }),
       });
       return { refused: null, binding, bound };
     } catch (error) {

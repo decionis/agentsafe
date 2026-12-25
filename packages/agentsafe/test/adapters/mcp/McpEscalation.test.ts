@@ -317,6 +317,23 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
     expect(first.presented()).toHaveLength(1);
   });
 
+  it("holds a call by who delegated it: the same agent's call for another delegator is a new intent", async () => {
+    const first = setup({ resume: approves, subject: "synthetic-customer-1" });
+    const via = (orchestrator: string) => ({
+      subject: "synthetic-customer-1",
+      actor: "synthetic-agent-a",
+      actorChain: ["synthetic-agent-a", orchestrator],
+    });
+    await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-1"));
+    await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-2"));
+    expect(first.presented()).toHaveLength(0);
+    expect(first.evaluations()).toBe(2);
+    expect(
+      await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-1")),
+    ).toEqual(ANSWER);
+    expect(first.presented()).toHaveLength(1);
+  });
+
   it("forwards two identical calls made at once after approval only once", async () => {
     const { proxy, upstream, events } = setup({ resume: approves });
     await proxy.handle("tools/call", refund());

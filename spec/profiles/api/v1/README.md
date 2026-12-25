@@ -233,8 +233,15 @@ When the token the session was verified from names who acts for the subject (RFC
 component MAY state the outermost actor's `sub` beside it, as
 `session: { "subject": <string>, "actor": <string> }`, so a policy reads the fact `session.actor`:
 the agent, where the subject is the person it acts for. It is the identity provider's statement
-too, and absent, never `null`, when the token named none. A component that states it MUST refuse a
-token whose `act` is not an object naming a `sub` string of 1 to 200 characters.
+too, and absent, never `null`, when the token named none. A component that states it MUST also
+state every actor of the delegation, the one acting now first and each nested `act` after it, as
+`actor_chain` (an array of strings), and their number as `actor_depth`, so a policy can see who
+passed the work to the agent. It MUST refuse a token whose `act`, at any level, is not an object
+naming a `sub` string of 1 to 200 characters, or whose chain has more than four levels.
+
+A component that holds a write for approval SHOULD end the hold no later than the session that
+admitted it, when it does not check the session again at approval: an earlier admission alone is
+not current authority.
 
 ### 7.4 Coverage
 

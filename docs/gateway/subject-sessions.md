@@ -143,11 +143,18 @@ stand is refused before the authority is asked; a write with no session states n
 
 When the token names who acts for the customer, in RFC 8693's `act` claim, the gateway states that
 actor's `sub` beside it: `session: { "subject": "C-10000", "actor": "release-assistant" }`, read as
-`session.actor`. With nested `act`, the outermost is the one acting now. It is held with the
+`session.actor`. With nested `act`, the outermost is the one acting now, and each nested one the
+one before: the gateway states them all, the one acting now first, as `session.actor_chain`, and
+how many as `session.actor_depth`; a chain deeper than four does not verify
+([how to write rules on it](./keycard.md#delegation-chains)). It is held with the
 session, so an exchanged session keeps it. A token with no `act` states no actor, and one whose
 `act` names no `sub` of 1 to 200 characters does not verify (`JWT_ACTOR_INVALID`). An agent
 identity provider that puts the person in `sub` and the agent in `act`, as
 [Keycard](./keycard.md) does, lets a policy decide on both with the action.
+
+A held write lasts no longer than the session or token that admitted it: its hold ends when they
+do, if that is before the intent expires, so an approval never runs a call for a session that has
+ended.
 
 A write's successful answer is checked like a read's, when its operation names where the customer
 sits in it: in enforcement, in shadow and when failing open. Business Central answers
