@@ -113,6 +113,8 @@ approved by any body.
 - [`spec/`](../spec), [`conformance/`](../conformance), [`dossiers/`](../dossiers/),
   [`verifiers/`](../verifiers): specifications, vectors, the dossier corpus and provider-side
   verifiers.
+- [Security FAQ](./security/faq.md): the questions a security engineer asks first, answered from
+  what ships.
 - [Architecture](./architecture/README.md), [`THREAT-MODEL.md`](../THREAT-MODEL.md),
   [`SECURITY-EVIDENCE.md`](../SECURITY-EVIDENCE.md): trust boundary, abuse analysis and the
   control-to-evidence map with published gaps.

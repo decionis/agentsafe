@@ -213,6 +213,9 @@ implement yourself.
 
 ## For security and risk teams
 
+- **Security FAQ:** [docs/security/faq.md](./docs/security/faq.md): going around the gateway,
+  prompt injection, the added latency, the record, and how it differs from sandboxes, text
+  guardrails and IAM.
 - **Threat model:** [THREAT-MODEL.md](./THREAT-MODEL.md), with the accepted risks your host must
   cover.
 - **Evidence:** [SECURITY-EVIDENCE.md](./SECURITY-EVIDENCE.md) maps each control to its evidence

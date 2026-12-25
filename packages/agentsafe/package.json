@@ -23,7 +23,11 @@
     "mcp-proxy",
     "tool-calling",
     "agent-governance",
-    "shadow-mode"
+    "shadow-mode",
+    "mcp-security",
+    "ai-firewall",
+    "guardrails",
+    "policy-as-code"
   ],
   "license": "Apache-2.0",
   "author": "Decionis, Inc.",

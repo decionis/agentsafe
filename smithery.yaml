@@ -1,0 +1,64 @@
+# Smithery listing: AgentSafe runs locally on stdio through npx, as `agentsafe mcp`.
+# With no upstream command it plays a synthetic agent on a preset (`--demo --scenario`); with one,
+# it stands in front of that MCP server under your own signed policy, in shadow until you choose
+# enforcement. Nothing here asks for a key: the policy and its trust anchors are files you made
+# with `agentsafe policy init --preset <name>` and `agentsafe policy sign`.
+# Guide: https://github.com/decionis/agentsafe/blob/master/docs/quickstart/presets.md
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      scenario:
+        type: string
+        title: Demo scenario
+        description: The preset a synthetic agent plays when no upstream command is given.
+        enum: [coding, infrastructure, support]
+        default: coding
+      upstreamCommand:
+        type: string
+        title: Upstream MCP server command
+        description: The command that starts the MCP server to put AgentSafe in front of, such as npx. Leave empty for the demo.
+      upstreamArgs:
+        type: array
+        title: Upstream MCP server arguments
+        items:
+          type: string
+      profile:
+        type: string
+        title: Tool profile
+        description: Absolute path of the server's tool profile; `agentsafe mcp --discover -- <server>` writes its skeleton.
+      policyBundle:
+        type: string
+        title: Signed policy
+        description: Absolute path of policy.jws from `agentsafe policy sign`.
+      trustJwks:
+        type: string
+        title: Policy keys
+        description: Absolute path of policy.jwks.json from `agentsafe policy sign`.
+      mode:
+        type: string
+        title: Mode
+        description: shadow runs every call and records what your policy would decide; enforcement runs only what it allows.
+        enum: [shadow, enforcement]
+        default: shadow
+  commandFunction: |-
+    (config) => {
+      const base = ["-y", "@decionis/agentsafe@1", "mcp"];
+      if (!config.upstreamCommand) {
+        return { command: "npx", args: [...base, "--demo", "--scenario", config.scenario || "coding"] };
+      }
+      return {
+        command: "npx",
+        args: [
+          ...base,
+          "--mode", config.mode || "shadow",
+          "--profile", config.profile,
+          "--policy-bundle", config.policyBundle,
+          "--trust-jwks", config.trustJwks,
+          "--", config.upstreamCommand, ...(config.upstreamArgs || []),
+        ],
+      };
+    }
+  exampleConfig:
+    scenario: coding
