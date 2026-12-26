@@ -70,6 +70,9 @@ export const AREAS = {
   // package.json changes the install the image runs.
   image: ["packages/", "packaging/", "deploy/", "examples/", "test/integration/"],
   distribution: ["packages/", "packaging/"],
+  // The Testcontainers module and the Spring Boot example run against an
+  // image built from the change, so the runtime's source is one of their inputs.
+  java: ["java/", "examples/springboot/", "packages/agentsafe/", "packages/pipeline/"],
   govern_distribution: ["govern/", "packaging/smoke/"],
 };
 

@@ -35,7 +35,13 @@ describe("the changed areas", () => {
       "distribution",
       "govern",
       "image",
+      "java",
     ]);
+  });
+
+  it("runs the Java job for the Testcontainers module and the Spring Boot example", () => {
+    assert.deepEqual(running(changedAreas(["java/testcontainers/pom.xml"])), ["java"]);
+    assert.deepEqual(running(changedAreas(["examples/springboot/pom.xml"])), ["image", "java"]);
   });
 
   it("runs the image for an example's manifest, which the image installs", () => {
@@ -94,6 +100,7 @@ describe("the workflow's use of the areas", () => {
       image: "needs.changes.outputs.image == 'true'",
       distribution: "needs.changes.outputs.distribution == 'true'",
       "govern-distribution": "needs.changes.outputs.govern_distribution == 'true'",
+      java: "needs.changes.outputs.java == 'true'",
     });
   });
 

@@ -34,6 +34,8 @@ packaging/linux/build/
 
 # Maven build output of the Java verifier
 verifiers/spring/target/
+java/testcontainers/target/
+examples/springboot/target/
 verifiers/spring/test-output/
 
 # Cargo build output of the Rust verifier; the crate is a library, so its

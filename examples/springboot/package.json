@@ -1,0 +1,10 @@
+{
+  "name": "@decionis/agent-safe-example-springboot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Spring Boot payments service an agent writes to through the AgentSafe gateway, on your own signed policy, tested with the gateway in a Testcontainers container. Maven builds it; this manifest only names it in the workspace.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "demo": "mvn -B -f ../../java/testcontainers/pom.xml install && mvn -B verify"
+  }
+}

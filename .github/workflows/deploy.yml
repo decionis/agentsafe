@@ -36,6 +36,7 @@ jobs:
       image: ${{ steps.areas.outputs.image }}
       distribution: ${{ steps.areas.outputs.distribution }}
       govern_distribution: ${{ steps.areas.outputs.govern_distribution }}
+      java: ${{ steps.areas.outputs.java }}
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
@@ -254,6 +255,63 @@ jobs:
       - name: Test the Java verifier against the profile's vectors
         working-directory: verifiers/spring
         run: mvn -B --no-transfer-progress test
+
+  java:
+    name: Testcontainers module and Spring Boot example (Java)
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        with:
+          egress-policy: audit
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The module and the example run the gateway built from this change, not
+      # the last release, so a runtime change that breaks them fails here.
+      - name: Resolve the pinned base images
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
+          node scripts/ResolveBaseImages.mjs packages/agentsafe/Dockerfile
+      - name: Build the gateway image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f packages/agentsafe/Dockerfile $BASE_IMAGE_BUILD_ARGS -t agentsafe:ci .
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: |
+            java/testcontainers/pom.xml
+            examples/springboot/pom.xml
+      # AGENTSAFE_REQUIRE_DOCKER turns a missing Docker into a failure: here a
+      # skipped container test would be a pass the change never earned.
+      - name: Test the Testcontainers module against the image
+        working-directory: java/testcontainers
+        env:
+          AGENTSAFE_IMAGE: agentsafe:ci
+          AGENTSAFE_REQUIRE_DOCKER: "true"
+        run: mvn -B --no-transfer-progress install
+      - name: Test the Spring Boot example through the gateway
+        working-directory: examples/springboot
+        env:
+          AGENTSAFE_IMAGE: agentsafe:ci
+          AGENTSAFE_REQUIRE_DOCKER: "true"
+        run: mvn -B --no-transfer-progress verify
 
   verifiers-rust:
     name: Verifying provider (Rust)

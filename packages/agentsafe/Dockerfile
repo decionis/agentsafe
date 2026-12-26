@@ -60,6 +60,7 @@ COPY examples/presence-managed-approval/package.json ./examples/presence-managed
 COPY examples/procurement-agent/package.json ./examples/procurement-agent/
 COPY examples/python/package.json ./examples/python/
 COPY examples/shopify-refund-agent/package.json ./examples/shopify-refund-agent/
+COPY examples/springboot/package.json ./examples/springboot/
 COPY examples/staged-change-demo/package.json ./examples/staged-change-demo/
 COPY examples/trusted-executor/package.json ./examples/trusted-executor/
 COPY examples/whisper-boundary-demo/package.json ./examples/whisper-boundary-demo/

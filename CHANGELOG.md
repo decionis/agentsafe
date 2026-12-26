@@ -14,6 +14,12 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   no Presence (`approver: "none"`). An agent platform that reaches its MCP servers over HTTP can now
   be run on your own policy with a person in the loop and no Decionis account.
   [Approve or deny a hold](./docs/quickstart/localpolicy.md#through-the-gateways-mcp).
+- Java: `com.decionis:agentsafe-testcontainers` (`java/testcontainers`) runs the gateway in a
+  Testcontainers container on your own policy, signed for the run, with `approve`, `deny` and
+  `verifyEvidence` in the container; no account, no Node, nothing sent. A Spring Boot payments
+  example (`examples/springboot`) tests an agent's tool through it, with the service refusing any
+  request without the gateway's token. [Java and Spring Boot](./docs/frameworks/java.md). Not yet
+  on Maven Central.
 - Runtime: a subject token's `act` claim (RFC 8693) is stated to the policy as `session.actor`:
   the outermost actor's `sub`, beside `session.subject`, on the HTTP gateway and on MCP served
   through it. An agent identity such as Keycard's, with the person in `sub` and the agent

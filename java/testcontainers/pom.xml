@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.decionis</groupId>
+  <artifactId>agentsafe-testcontainers</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+
+  <name>AgentSafe for Testcontainers</name>
+  <description>The AgentSafe gateway as a Testcontainers container: your own signed policy, no account, nothing sent anywhere, for tests of a service an agent writes to.</description>
+  <url>https://github.com/decionis/agentsafe/tree/master/java/testcontainers</url>
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>Decionis</name>
+      <email>security@decionis.com</email>
+      <organization>Decionis, Inc.</organization>
+      <organizationUrl>https://decionis.com</organizationUrl>
+    </developer>
+  </developers>
+  <issueManagement>
+    <system>GitHub Issues</system>
+    <url>https://github.com/decionis/agentsafe/issues</url>
+  </issueManagement>
+  <scm>
+    <connection>scm:git:https://github.com/decionis/agentsafe.git</connection>
+    <developerConnection>scm:git:https://github.com/decionis/agentsafe.git</developerConnection>
+    <url>https://github.com/decionis/agentsafe/tree/master/java/testcontainers</url>
+  </scm>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <testcontainers.version>2.0.5</testcontainers.version>
+    <testng.version>7.12.0</testng.version>
+    <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
+  </properties>
+
+  <dependencies>
+    <!-- Testcontainers is MIT. Nothing else ships with this module: no test
+         framework, so it works under JUnit and TestNG alike. -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <version>${testcontainers.version}</version>
+    </dependency>
+    <!-- TestNG is Apache-2.0, as everything this module ships or tests with. -->
+    <dependency>
+      <groupId>org.testng</groupId>
+      <artifactId>testng</artifactId>
+      <version>${testng.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.6.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

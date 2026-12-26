@@ -25,7 +25,7 @@ you have not run anything yet.
 - [MCP servers](./authority/mcp-server.md), and [`McpGuard`](./authority/mcp-interception.md) for a
   server you write.
 - [Agent frameworks](./frameworks/govern-tool.md) with `governTool()`, and
-  [Python agents](./frameworks/python.md).
+  [Python agents](./frameworks/python.md), [Java and Spring Boot](./frameworks/java.md).
 - [The library](./library.md), in-process TypeScript.
 - [The trusted executor](./reference/executor.md), and the [deployment kit](../deploy/README.md).
 - [Govern](./govern.md), the gate for CI workflows.

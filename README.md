@@ -118,13 +118,13 @@ enforcement on.
 
 ## Pick your path
 
-| I want to                                          | Start with                                                                              |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Govern writes to an HTTP API, from any language    | [the gateway](./docs/quickstart/README.md) ([from Python](./docs/frameworks/python.md)) |
-| Govern an MCP server's tools                       | [the MCP proxy](#mcp-servers)                                                           |
-| Govern tools in Vercel AI SDK, OpenAI or LangChain | [`governTool()`](./docs/frameworks/govern-tool.md)                                      |
-| Govern writes from my own TypeScript code          | [the library](./docs/library.md)                                                        |
-| Review agent risk                                  | [For security and risk teams](#for-security-and-risk-teams)                             |
+| I want to                                          | Start with                                                                                                                      |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Govern writes to an HTTP API, from any language    | [the gateway](./docs/quickstart/README.md) ([from Python](./docs/frameworks/python.md), [from Java](./docs/frameworks/java.md)) |
+| Govern an MCP server's tools                       | [the MCP proxy](#mcp-servers)                                                                                                   |
+| Govern tools in Vercel AI SDK, OpenAI or LangChain | [`governTool()`](./docs/frameworks/govern-tool.md)                                                                              |
+| Govern writes from my own TypeScript code          | [the library](./docs/library.md)                                                                                                |
+| Review agent risk                                  | [For security and risk teams](#for-security-and-risk-teams)                                                                     |
 
 More: [the trusted executor](./docs/reference/executor.md), [CI workflows](./govern/README.md)
 (Govern), [Decision Dossiers](./docs/decision-dossiers.md), [examples](./docs/examples.md), the
