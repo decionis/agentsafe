@@ -64,7 +64,7 @@ import {
 import { coverageOf } from "../acceptance/Coverage.js";
 import { AUTHORITY_UNREACHABLE, recordingUpstream } from "../acceptance/OutageDoubles.js";
 import { EffectAwareGrantVerifier } from "../adapters/EffectAwareGrantVerifier.js";
-import { McpGuard, type McpSession } from "../adapters/mcp/McpGuard.js";
+import { McpGuard, type McpGuardOptions, type McpSession } from "../adapters/mcp/McpGuard.js";
 import { McpHttpClient } from "../adapters/mcp/McpHttpClient.js";
 import { McpHttpFront } from "../adapters/mcp/McpHttpFront.js";
 import { MAX_MESSAGE_BYTES } from "../adapters/mcp/McpJsonRpc.js";
@@ -75,6 +75,8 @@ import {
   type McpSessionState,
 } from "../adapters/mcp/McpSessionSeal.js";
 import type { LoadPg } from "../edge/EdgeReplay.js";
+import { LocalEscalation } from "../edge/LocalEscalation.js";
+import { NoHostedAuthority } from "../edge/NoHostedAuthority.js";
 import { EdgeRuntime } from "../service/EdgeRuntime.js";
 import { EffectEvidenceRegister } from "../adapters/EffectEvidenceRegister.js";
 import { ChainJournal } from "../audit/ChainJournal.js";
@@ -210,6 +212,39 @@ export const SHADOW_REPORT_MILESTONES: readonly number[] = [
 ];
 export const SHADOW_REPORT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 import { Upstream, type UpstreamResult } from "./Upstream.js";
+
+/** Where the never-called gate of your own policy points: the discard port, on loopback. */
+const NO_AUTHORITY_URL = "http://127.0.0.1:9";
+
+/** What a request your own policy escalated is told: held, and nobody can approve it here yet. */
+export const OWN_POLICY_HELD =
+  "Held: your own policy escalates this action, and nobody can approve it in this mode yet. Nothing was forwarded.";
+
+/** What it is told when an operator on this machine can approve it (`agentsafe approve`). */
+export const OWN_POLICY_HELD_FOR_APPROVAL =
+  "Held: your own policy escalates this action. Nothing was forwarded. On the machine the gateway runs on, `agentsafe approve <hold_id>` runs it once, or `agentsafe deny <hold_id>` refuses it.";
+
+/** A local operator's answer to a hold: who said so (as they named themselves), and when. */
+export interface LocalApproval {
+  readonly decision: "APPROVED" | "DENIED";
+  readonly approver: string;
+  readonly at: string;
+  readonly expiresAt: number;
+}
+
+/** The most local answers a gateway remembers, so a second answer is refused by name. */
+const MAX_LOCAL_DECISIONS = 10_000;
+
+/** The secrets of your own policy when it names none: the edge runtime reads none. */
+const NO_SECRETS: SecretStore = {
+  has: () => false,
+  get: (name) => {
+    throw new SecretError("CONFIG_SECRET_MISSING", name);
+  },
+  onRotate: () => () => undefined,
+  reload: (reason) => Promise.resolve({ reason, rotated: [], refused: [] }),
+  close: () => undefined,
+};
 
 /** The gateway's own evidence stream: what it did that the pipeline's audit contract has no event for. */
 export const GATEWAY_STREAM = "agent-safe.gateway-events/1";
@@ -480,6 +515,10 @@ interface AcceptanceParts {
 export class Gateway {
   /** The requests held for a person's decision: in memory, or in a directory every replica shares. */
   private readonly holds: HoldStore;
+  /** With your own policy, the digest of the token `agentsafe approve` presents; null when no one can approve here. */
+  private localApprovalDigest: Buffer | null = null;
+  /** Holds an operator answered locally, by intent id, until they lapse. */
+  private readonly localDecisions = new Map<string, LocalApproval>();
   /** The INDETERMINATE attempts a retry with the same idempotency key is linked to: kept where the holds are. */
   private readonly attempts: AttemptStore;
   /**
@@ -537,6 +576,12 @@ export class Gateway {
   private readonly exposure: ExposureGate | null;
   /** `/mcp`, when the configuration has an `mcp` section; null otherwise. */
   public readonly mcp: McpHttpFront | null;
+  /**
+   * With your own policy enforced and an `mcp` section: the calls `/mcp`
+   * holds for `agentsafe approve` or `deny`, shared by every agent session;
+   * null otherwise.
+   */
+  private readonly mcpLocal: LocalEscalation | null;
   private readonly mcpEgress: GuardedFetch | null;
 
   private constructor(
@@ -688,6 +733,20 @@ export class Gateway {
           ];
     this.runs = acceptance === null ? null : new AcceptanceRuns(this.acceptanceHost(acceptance));
     this.mcpEgress = mcp?.egress ?? null;
+    this.mcpLocal =
+      config.mcp === null ||
+      !config.authority.ownPolicy ||
+      config.authority.mode !== "ENFORCEMENT" ||
+      edge === null
+        ? null
+        : new LocalEscalation({
+            authority: decides,
+            grants: edge.grants,
+            link: (fields) => {
+              this.link(fields);
+            },
+            clock,
+          });
     this.mcp =
       mcp === null || config.mcp === null
         ? null
@@ -730,12 +789,8 @@ export class Gateway {
         },
         boundaryId: this.boundary.boundaryId,
         ...(this.workload?.digest === undefined ? {} : { workloadDigest: this.workload.digest }),
-        // A held call is resumed, within its session, by the same call made
-        // again, through the resolver that resumes the gateway's own holds;
-        // only enforcement, which always has one, escalates other than NONE.
-        ...(this.config.escalation.mode === "NONE"
-          ? {}
-          : { escalation: this.resolver as EscalationResolver }),
+        // A held call is resumed, within its session, by the same call made again.
+        ...this.mcpEscalation(),
         link: (fields) => {
           this.link(fields);
         },
@@ -814,6 +869,25 @@ export class Gateway {
         return session(opened, forwarded);
       },
     });
+  }
+
+  /**
+   * Who answers a `/mcp` session's escalations. Decionis, through the
+   * resolver that resumes the gateway's own holds, when an escalation mode is
+   * configured (only enforcement has one). With your own policy, an operator
+   * on this machine, once `agentsafe proxy` has opened the approval channel:
+   * the hold's id is in the model's answer, and the same call made again
+   * after `agentsafe approve` runs once. Without the channel, the model is
+   * told plainly that nobody here can approve it.
+   */
+  private mcpEscalation(): Pick<McpGuardOptions, "escalation" | "approver"> {
+    if (this.config.escalation.mode !== "NONE") {
+      return { escalation: this.resolver as EscalationResolver };
+    }
+    if (this.mcpLocal === null) return {};
+    return this.localApprovalDigest === null
+      ? { approver: "none" }
+      : { escalation: this.mcpLocal, approver: "local" };
   }
 
   /**
@@ -905,7 +979,13 @@ export class Gateway {
   ): Promise<McpSession | SessionRefusal> {
     const session = this.sessions === null ? null : await this.sessions.resolve(headers);
     if (session === null) return {};
-    return typeof session === "string" ? session : { subject: session.subject };
+    if (typeof session === "string") return session;
+    return {
+      subject: session.subject,
+      ...(session.actor === undefined || session.actorChain === undefined
+        ? {}
+        : { actor: session.actor, actorChain: session.actorChain }),
+    };
   }
 
   /**
@@ -1083,7 +1163,11 @@ export class Gateway {
       config.authority.kind === "LOCAL"
         ? await (dependencies.demoAuthority ?? startDemoAuthority)()
         : null;
-    const authorityUrl = demo === null ? config.authority.endpoint : demo.baseUrl;
+    // Your own policy asks no one: the gate it never calls points at a port
+    // nothing listens on, so even a fault would not reach Decionis.
+    const ownPolicy = config.authority.ownPolicy;
+    const authorityUrl =
+      demo !== null ? demo.baseUrl : ownPolicy ? NO_AUTHORITY_URL : config.authority.endpoint;
     const egress = new GuardedFetch({
       policy: new EgressPolicy([
         { origin: new URL(authorityUrl).origin, pathPrefixes: ["/"], ca: null, pins: [] },
@@ -1097,14 +1181,16 @@ export class Gateway {
     const apiKey =
       demo !== null
         ? demo.apiKey
-        : (): string =>
-            secrets === null
-              ? ""
-              : secrets.get("DECIONIS_API_KEY").use((value) => value.toString("utf8"));
+        : ownPolicy
+          ? ""
+          : (): string =>
+              secrets === null
+                ? ""
+                : secrets.get("DECIONIS_API_KEY").use((value) => value.toString("utf8"));
     const connection = {
       baseUrl: authorityUrl,
       apiKey,
-      allowInsecureLoopback: demo !== null || config.authority.allowInsecureLoopback,
+      allowInsecureLoopback: demo !== null || ownPolicy || config.authority.allowInsecureLoopback,
       timeoutMs: config.authority.timeoutMs,
       fetch: egress.fetch,
     };
@@ -1249,7 +1335,10 @@ export class Gateway {
         : new EdgeDecisionAuthority({
             module: edge.module,
             bundles: edge.bundles,
-            hosted: gate,
+            // Your own policy has no hosted authority: what only Decionis could
+            // resolve is refused, and nothing is sent anywhere.
+            hosted: ownPolicy ? new NoHostedAuthority(config.authority.mode) : gate,
+            ...(ownPolicy ? { escalation: "local" as const } : {}),
             grants: edge.grants,
             replay: edge.replay,
             mode: config.authority.mode,
@@ -1414,7 +1503,10 @@ export class Gateway {
   ): EdgeRuntime | null {
     const edge = config.authority.edge;
     if (config.authority.kind !== "EDGE" || edge === null) return null;
-    if (parts.secrets === null) throw new SecretError("CONFIG_SECRET_MISSING", "DECIONIS_API_KEY");
+    const ownPolicy = config.authority.ownPolicy;
+    if (parts.secrets === null && !ownPolicy) {
+      throw new SecretError("CONFIG_SECRET_MISSING", "DECIONIS_API_KEY");
+    }
     const { apiKey } = parts;
     return EdgeRuntime.create({
       config: {
@@ -1427,7 +1519,10 @@ export class Gateway {
       },
       prefix: "AGENTSAFE_EDGE",
       journalSetting: "AGENTSAFE_EVIDENCE_DIR",
-      secrets: parts.secrets,
+      secrets: parts.secrets ?? NO_SECRETS,
+      ...(config.authority.ownPolicySettings === null
+        ? {}
+        : { ownPolicy: config.authority.ownPolicySettings }),
       apiKey: typeof apiKey === "string" ? () => apiKey : apiKey,
       fetch: parts.fetch,
       events: parts.security,
@@ -1562,8 +1657,17 @@ export class Gateway {
     return (name) => resolver.resolveTxt(name);
   }
 
+  /** The authority as an evidence line names it. */
+  private get authorityName(): string {
+    if (this.demo !== null) return "local/demo";
+    return this.config.authority.ownPolicy ? "local/policy" : "decionis";
+  }
+
   public get authorityLabel(): string {
     if (this.demo !== null) return "local/demo (synthetic policy on loopback; not Decionis)";
+    if (this.config.authority.ownPolicy) {
+      return "local/policy (your signed policy, decided here by the policy kernel; nothing sent to Decionis)";
+    }
     return this.edge !== null
       ? `edge (decides here; escalations to decionis ${this.config.authority.endpoint})`
       : `decionis ${this.config.authority.endpoint}`;
@@ -1574,7 +1678,7 @@ export class Gateway {
       return join(this.config.evidence.journalDir, "evidence.jsonl");
     }
     if (this.config.output.format === "JSON" || this.config.output.verbose) return "terminal";
-    return "not written; use --verbose or evidence.journalDir";
+    return "chained in memory only; keep it with AGENTSAFE_EVIDENCE_DIR or evidence.journalDir";
   }
 
   /** The banner, once the listener is bound. */
@@ -1617,7 +1721,7 @@ export class Gateway {
     this.link({
       event: "GATEWAY_STARTED",
       mode: this.config.authority.mode,
-      authority: this.demo === null ? "decionis" : "local/demo",
+      authority: this.authorityName,
     });
     // On start, and on a reload only when the deployment changed.
     if (this.fingerprint.digest !== this.replaced) {
@@ -1629,7 +1733,8 @@ export class Gateway {
     }
     this.activation.started({
       mode: this.config.authority.mode,
-      authority: this.config.authority.kind,
+      // Your own policy connects to nothing: Decionis is not reached.
+      authority: this.config.authority.ownPolicy ? "LOCAL" : this.config.authority.kind,
       production: this.config.production,
     });
   }
@@ -1690,7 +1795,7 @@ export class Gateway {
       body: {
         ready: true,
         mode: this.config.authority.mode,
-        authority: this.demo === null ? "decionis" : "local/demo",
+        authority: this.authorityName,
       },
     };
   }
@@ -1700,7 +1805,7 @@ export class Gateway {
       status: "ready",
       version: this.version,
       mode: this.config.authority.mode,
-      authority: this.demo === null ? "decionis" : "local/demo",
+      authority: this.authorityName,
       failure_policy: this.config.authority.failurePolicy,
       upstream: this.config.upstream.url,
       routes: this.config.interception.routes.length,
@@ -1940,7 +2045,7 @@ export class Gateway {
     this.activation.intercepted();
     return await RequestContext.run({ principal: this.principalOf(captured) }, async () => {
       if (this.shadow !== null) return await this.observe(request, captured, startedAt);
-      const answer = await this.enforce(request, captured, startedAt);
+      const answer = await this.enforce(request, captured, startedAt, session?.expiresAt ?? null);
       if (retryOf === null || retryOf.dossierId === null) return answer;
       return { ...answer, headers: [...answer.headers, [RETRY_OF_HEADER, retryOf.dossierId]] };
     });
@@ -2091,6 +2196,7 @@ export class Gateway {
    */
   public async resume(intentId: string, resumeToken: string | null): Promise<GatewayResponse> {
     this.metrics.requests.inc({ kind: "control" });
+    if (this.config.authority.ownPolicy) return this.resumeOwnPolicy(intentId, resumeToken);
     const entry = this.heldFor(intentId, resumeToken);
     if (typeof entry === "string") {
       // A wrong token leaves the hold where it is: its owner can still resume.
@@ -2401,14 +2507,21 @@ export class Gateway {
     };
   }
 
+  /**
+   * The intent binds the request as the gateway holds and forwards it: without
+   * the gateway's own credentials, which end here and are never sent on. A
+   * held request keeps none of them, so a digest that covered them would
+   * never match the request an approval releases.
+   */
   private captureIntent(
-    request: InterceptedRequest,
+    received: InterceptedRequest,
     action: string,
     session: SubjectSession | null,
     target: TargetPlan | null,
     retryOf: IndeterminateAttempt | null,
     guardrail?: GuardrailSignal,
   ): CapturedIntent {
+    const request = this.holdable(received);
     if (this.config.interception.privacy === "FACTS") {
       return this.captureFacts(request, action, session, target, retryOf, guardrail);
     }
@@ -2579,7 +2692,7 @@ export class Gateway {
       reason_codes: refusal.reasonCodes,
       execution: "NOT_FORWARDED",
       mode: this.config.authority.mode,
-      authority: this.demo === null ? "decionis" : "local/demo",
+      authority: this.authorityName,
       intent_id: null,
       intent_hash: null,
       decision_id: null,
@@ -2655,7 +2768,19 @@ export class Gateway {
   }
 
   private static sessionContext(session: SubjectSession | null): JsonObject {
-    return session === null ? {} : { session: { subject: session.subject } };
+    if (session === null) return {};
+    return {
+      session: {
+        subject: session.subject,
+        ...(session.actor === undefined || session.actorChain === undefined
+          ? {}
+          : {
+              actor: session.actor,
+              actor_chain: [...session.actorChain],
+              actor_depth: session.actorChain.length,
+            }),
+      },
+    };
   }
 
   /** The session a request presents, when the gateway pins subjects; null when it presents none. */
@@ -2934,7 +3059,7 @@ export class Gateway {
       reason_codes: [code],
       execution,
       mode: this.config.authority.mode,
-      authority: this.demo === null ? "decionis" : "local/demo",
+      authority: this.authorityName,
       intent_id: null,
       intent_hash: null,
       decision_id: null,
@@ -3127,6 +3252,7 @@ export class Gateway {
     request: InterceptedRequest,
     captured: CapturedIntent,
     startedAt: number,
+    admittedUntil: number | null,
   ): Promise<GatewayResponse> {
     const escalation = this.resolver;
     if (escalation === null) throw new Error("MODE_MISMATCH");
@@ -3176,6 +3302,16 @@ export class Gateway {
     }
     this.metrics.escalations.inc();
     this.count("escalations");
+    if (this.config.authority.ownPolicy) {
+      return this.heldByOwnPolicy(
+        request,
+        captured,
+        decision,
+        startedAt,
+        authorityMs,
+        admittedUntil,
+      );
+    }
     const handoff = await escalation.handoff(captured, decision);
     const reasonCodes = [
       ...decision.reasonCodes,
@@ -3186,13 +3322,14 @@ export class Gateway {
     // The capability to see and resume this hold: handed to the caller whose
     // request it is, once, in this response, and written nowhere else.
     const resumeToken = randomBytes(32).toString("base64url");
+    const until = Gateway.holdUntil(captured, admittedUntil);
     const entry: HeldEscalation = {
       captured,
       request: this.holdable(request),
       decision,
       handoff: handoff === null ? null : { ...handoff, intent: captured.intent },
       heldAt: new Date(this.clock()).toISOString(),
-      expiresAt: Date.parse(captured.intent.expiresAt),
+      expiresAt: until.at,
       resumeDigest: Gateway.resumeDigest(resumeToken),
     };
     const heldOk = this.hold(captured.intent.intentId, entry);
@@ -3230,8 +3367,293 @@ export class Gateway {
       escalation: entry.handoff === null ? null : this.handoffBody(entry.handoff),
       resume: heldOk ? `${GATEWAY_PREFIX}/v1/escalations/${captured.intent.intentId}` : null,
       resume_token: heldOk ? resumeToken : null,
-      expires_at: captured.intent.expiresAt,
+      expires_at: until.iso,
     });
+  }
+
+  /**
+   * How long a hold stands: until the intent expires, or until the session
+   * that admitted the request does, whichever is first. The token is checked
+   * when the call arrives and is not kept, so an approval cannot check it
+   * again; ending the hold with it means an approval never runs a call whose
+   * subject token, or session, has run out
+   * (draft-jejelowo-oauth-delegated-grant-chains §7: an earlier admission
+   * alone does not establish current authority).
+   */
+  private static holdUntil(
+    captured: CapturedIntent,
+    admittedUntil: number | null,
+  ): { readonly at: number; readonly iso: string } {
+    const intentUntil = Date.parse(captured.intent.expiresAt);
+    return admittedUntil !== null && admittedUntil < intentUntil
+      ? { at: admittedUntil, iso: new Date(admittedUntil).toISOString() }
+      : { at: intentUntil, iso: captured.intent.expiresAt };
+  }
+
+  /**
+   * An `ESCALATE` your own policy gave: nothing is forwarded. When an
+   * operator on this machine can answer it (`agentsafe proxy` installed an
+   * approval token), the request is held under its intent id for
+   * `agentsafe approve` or `deny`, and the caller gets its resume path, as
+   * with any hold; otherwise nothing is kept, because nobody can approve it.
+   * The answer names no Decionis approval either way.
+   */
+  private heldByOwnPolicy(
+    request: InterceptedRequest,
+    captured: CapturedIntent,
+    decision: DecisionGate,
+    startedAt: number,
+    authorityMs: number,
+    admittedUntil: number | null,
+  ): GatewayResponse {
+    const approvable = this.localApprovalDigest !== null;
+    const resumeToken = randomBytes(32).toString("base64url");
+    const until = Gateway.holdUntil(captured, admittedUntil);
+    const held =
+      approvable &&
+      this.hold(captured.intent.intentId, {
+        captured,
+        request: this.holdable(request),
+        decision,
+        handoff: null,
+        heldAt: new Date(this.clock()).toISOString(),
+        expiresAt: until.at,
+        resumeDigest: Gateway.resumeDigest(resumeToken),
+      });
+    this.link({
+      event: "ESCALATION_HELD",
+      intent_id: captured.intent.intentId,
+      intent_hash: captured.intentHash,
+      decision_id: decision.decisionId,
+      dossier_id: decision.dossierId,
+      resumable: held,
+      held,
+    });
+    this.observeRefusal(captured, "ESCALATE");
+    const reasonCodes =
+      approvable && !held
+        ? [...decision.reasonCodes, "HOLD_CAPACITY_EXCEEDED"]
+        : decision.reasonCodes;
+    this.report({
+      ...this.interception(request, captured, startedAt),
+      state: "ESCALATE",
+      verdict: "ESCALATE",
+      reason_codes: reasonCodes,
+      execution: "HELD",
+      decision_id: decision.decisionId,
+      dossier_id: decision.dossierId,
+      upstream_status: null,
+      finalization: null,
+      authority_ms: authorityMs,
+    });
+    return this.own(202, {
+      state: "ESCALATE",
+      verdict: "ESCALATE",
+      reason_codes: reasonCodes,
+      execution: "HELD",
+      intent_id: captured.intent.intentId,
+      intent_hash: captured.intentHash,
+      decision_id: decision.decisionId,
+      dossier_id: decision.dossierId,
+      escalation: null,
+      hold_id: held ? captured.intent.intentId : null,
+      resume: held ? `${GATEWAY_PREFIX}/v1/escalations/${captured.intent.intentId}` : null,
+      resume_token: held ? resumeToken : null,
+      expires_at: until.iso,
+      detail: held ? OWN_POLICY_HELD_FOR_APPROVAL : OWN_POLICY_HELD,
+    });
+  }
+
+  /**
+   * Lets an operator on this machine answer your own policy's holds:
+   * `agentsafe proxy` makes a token, keeps it in a file only its user can
+   * read, and hands it here. Refused for any other authority: a Decionis
+   * deployment's escalations stay with Decionis.
+   */
+  public allowLocalApproval(token: string): void {
+    if (!this.config.authority.ownPolicy) throw new Error("LOCAL_APPROVAL_REFUSED");
+    this.localApprovalDigest = createHash("sha256").update(token, "utf8").digest();
+  }
+
+  /** Whether a bearer is the local approval token, compared by digest in constant time. */
+  public localApprovalToken(presented: string | undefined): boolean {
+    if (this.localApprovalDigest === null || presented === undefined) return false;
+    return timingSafeEqual(
+      createHash("sha256").update(presented, "utf8").digest(),
+      this.localApprovalDigest,
+    );
+  }
+
+  /**
+   * An operator's answer to a hold of your own policy. `APPROVE` issues a
+   * local single-use grant bound to exactly the held intent (its id, its
+   * hash and its expiry) and runs the held request once, through the same
+   * verifier and replay store as any local `ALLOW`; `DENY` refuses it and
+   * nothing runs. Either is chained as a local approval naming who said so,
+   * as they named themselves: never Presence, never a verified person. A
+   * hold already answered, or no longer held, is refused by name.
+   */
+  public async decideLocally(
+    intentId: string,
+    answer: "APPROVE" | "DENY",
+    approver: string,
+  ): Promise<GatewayResponse> {
+    this.metrics.requests.inc({ kind: "control" });
+    if (!this.config.authority.ownPolicy || this.localApprovalDigest === null) {
+      return this.own(409, {
+        state: "ERROR",
+        verdict: null,
+        reason_codes: ["LOCAL_APPROVAL_REFUSED"],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+      });
+    }
+    const now = this.clock();
+    this.sweepLocalDecisions(now);
+    const earlier = this.localDecisions.get(intentId);
+    if (earlier !== undefined) {
+      return this.own(409, {
+        state: "ERROR",
+        verdict: null,
+        reason_codes: ["LOCAL_APPROVAL_ALREADY_DECIDED"],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+        decision: earlier.decision,
+      });
+    }
+    // One answer takes the hold: a second answer, or a resume, finds it gone.
+    const claimed = this.holds.claim(intentId);
+    this.metrics.held.set(this.holds.sweep());
+    // Not a request this gateway holds: a call `/mcp` holds, when it serves one.
+    if (claimed === undefined && this.mcpLocal !== null) {
+      const outcome = this.mcpLocal.answer(intentId, answer, approver);
+      return this.own(outcome.status, outcome.body);
+    }
+    if (claimed === undefined || claimed.expiresAt <= now) {
+      return this.own(404, {
+        state: "ERROR",
+        verdict: null,
+        reason_codes: ["ESCALATION_NOT_HELD"],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+      });
+    }
+    const at = new Date(now).toISOString();
+    const decision = answer === "APPROVE" ? "APPROVED" : "DENIED";
+    if (this.localDecisions.size >= MAX_LOCAL_DECISIONS) {
+      const oldest = this.localDecisions.keys().next().value;
+      if (oldest !== undefined) this.localDecisions.delete(oldest);
+    }
+    this.localDecisions.set(intentId, { decision, approver, at, expiresAt: claimed.expiresAt });
+    const { captured } = claimed;
+    this.link({
+      event: "LOCAL_APPROVAL",
+      hold_id: intentId,
+      intent_id: intentId,
+      intent_hash: captured.intentHash,
+      escalation_decision_id: claimed.decision.decisionId,
+      decision,
+      approver,
+      approver_kind: "LOCAL_OPERATOR",
+      verified: false,
+      decided_at: at,
+    });
+    if (decision === "DENIED") {
+      this.report({
+        ...this.interception(claimed.request, captured, now),
+        state: "BLOCK",
+        verdict: "BLOCK",
+        reason_codes: ["LOCAL_APPROVAL_DENIED"],
+        execution: "NOT_FORWARDED",
+        decision_id: claimed.decision.decisionId,
+        dossier_id: claimed.decision.dossierId,
+        upstream_status: null,
+        finalization: null,
+        authority_ms: null,
+      });
+      return this.own(403, {
+        state: "BLOCK",
+        verdict: "BLOCK",
+        reason_codes: ["LOCAL_APPROVAL_DENIED"],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+        intent_hash: captured.intentHash,
+      });
+    }
+    const grants = this.edge?.grants;
+    if (grants === undefined) throw new Error("LOCAL_APPROVAL_REFUSED");
+    // The grant names this intent and nothing else, and lives no longer than its hold.
+    const expiresAt = new Date(claimed.expiresAt).toISOString();
+    const decisionId = `local-approval:${createHash("sha256")
+      .update(`${captured.intentHash}\n${at}\n${approver}`, "utf8")
+      .digest("hex")
+      .slice(0, 40)}`;
+    const dossierId = claimed.decision.dossierId;
+    const token = grants.issue({
+      intentId,
+      intentHash: captured.intentHash,
+      decisionId,
+      dossierId: dossierId ?? decisionId,
+      expiresAt,
+    });
+    const approved: DecisionGate = Object.freeze({
+      verdict: "ALLOW",
+      decisionId,
+      dossierId: dossierId ?? decisionId,
+      intentHash: captured.intentHash,
+      reasonCodes: Object.freeze(["LOCAL_APPROVAL_GRANTED"]),
+      authorization: Object.freeze({ token, expiresAt }),
+      failClosed: false,
+    });
+    return await RequestContext.run({ principal: this.principalOf(captured) }, () =>
+      this.execute(claimed.request, captured, approved, now, null),
+    );
+  }
+
+  /**
+   * A caller asking after a hold of your own policy: an operator runs or
+   * refuses it on this machine, so the caller is told whether that happened
+   * yet, and a resume never runs anything itself.
+   */
+  private resumeOwnPolicy(intentId: string, resumeToken: string | null): GatewayResponse {
+    this.sweepLocalDecisions(this.clock());
+    const answered = this.localDecisions.get(intentId);
+    if (answered !== undefined) {
+      return this.own(409, {
+        state: answered.decision === "APPROVED" ? "ERROR" : "BLOCK",
+        verdict: answered.decision === "APPROVED" ? null : "BLOCK",
+        reason_codes: ["LOCAL_APPROVAL_ALREADY_DECIDED"],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+        decision: answered.decision,
+      });
+    }
+    const entry = this.heldFor(intentId, resumeToken);
+    if (typeof entry === "string") {
+      return this.own(entry === "ESCALATION_NOT_HELD" ? 404 : 403, {
+        state: "ERROR",
+        verdict: null,
+        reason_codes: [entry],
+        execution: "NOT_FORWARDED",
+      });
+    }
+    return this.own(202, {
+      state: "ESCALATE",
+      verdict: "ESCALATE",
+      reason_codes: entry.decision.reasonCodes,
+      execution: "HELD",
+      intent_id: intentId,
+      decision_id: entry.decision.decisionId,
+      dossier_id: entry.decision.dossierId,
+      hold_id: intentId,
+      detail: OWN_POLICY_HELD_FOR_APPROVAL,
+    });
+  }
+
+  private sweepLocalDecisions(now: number): void {
+    for (const [id, answer] of this.localDecisions) {
+      if (answer.expiresAt <= now) this.localDecisions.delete(id);
+    }
   }
 
   /** The authority could not be asked: its own state, and never a policy BLOCK. */
@@ -3337,7 +3759,7 @@ export class Gateway {
     const reader = this.reader;
     this.holder.hold(
       intentId,
-      request,
+      this.holdable(request),
       {},
       plan === null || effect === null || reader === null
         ? null
@@ -3793,7 +4215,7 @@ export class Gateway {
       path: request.path,
       action: captured.intent.action,
       mode: this.config.authority.mode,
-      authority: this.demo === null ? "decionis" : "local/demo",
+      authority: this.authorityName,
       intent_id: captured.intent.intentId,
       intent_hash: captured.intentHash,
       latency_ms: Math.max(this.clock() - startedAt, 0),
@@ -3910,7 +4332,8 @@ export class Gateway {
       readonly state: GatewayState;
       readonly verdict: "ALLOW" | "ESCALATE" | "BLOCK" | null;
       readonly reason_codes: readonly string[];
-      readonly execution: ExecutionDisposition;
+      /** `AWAITING_CALL`: a `/mcp` call approved here, run when its session makes it again. */
+      readonly execution: ExecutionDisposition | "AWAITING_CALL";
     },
     headers: Readonly<Record<string, string>> = {},
   ): GatewayResponse {
@@ -3932,7 +4355,11 @@ export class Gateway {
 
   private report(report: GatewayReport): void {
     if (this.config.output.format === "JSON") this.io.stdout(renderJson(report));
-    else this.io.stdout(renderHuman(report, { color: this.io.color }));
+    else {
+      this.io.stdout(
+        renderHuman(report, { color: this.io.color, demoAuthority: this.demo !== null }),
+      );
+    }
     if (report.event === "INTERCEPTED") this.runs?.intercepted(report);
   }
 

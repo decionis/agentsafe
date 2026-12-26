@@ -23,7 +23,7 @@ if hashlib.sha256(archive.read_bytes()).hexdigest() != source["sha256"]:
 with tarfile.open(archive) as tar:
     package = json.load(tar.extractfile("package/package.json"))
 if (package["name"], package["version"], package["repository"]["url"]) != (
-    "decionis", version, "git+https://github.com/decionis/agent-safe-pipeline.git"
+    "decionis", version, "git+https://github.com/decionis/agentsafe.git"
 ):
     sys.exit("Package identity does not match the public publisher.")
 locked = json.loads((root / "runtime/package.json").read_text())["dependencies"]

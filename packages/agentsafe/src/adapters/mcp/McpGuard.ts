@@ -58,6 +58,16 @@ export interface McpProfiledTool<TResult = unknown> {
 export interface McpSession {
   /** The subject the session is pinned to, verified by the host. */
   readonly subject?: string;
+  /**
+   * Who acts for the subject, verified by the host from the same token:
+   * RFC 8693's `act.sub`, such as the agent acting for a person.
+   */
+  readonly actor?: string;
+  /**
+   * Every actor the token's `act` names, `actor` first, then each one before
+   * it. Without it, the chain is `actor` alone.
+   */
+  readonly actorChain?: readonly string[];
 }
 
 export interface McpGuardOptions {
@@ -88,6 +98,16 @@ export interface McpGuardOptions {
    * escalated call cannot be resumed here, and the model is told so.
    */
   readonly escalation?: Pick<EscalationResolver, "evaluate" | "handoff" | "resume">;
+  /**
+   * `none`: nobody can approve an `ESCALATE` in this deployment (your own
+   * policy, with no Decionis key), and the model is told exactly that, with
+   * no approval or resume to wait for. Not with `escalation`.
+   *
+   * `local`: an operator on this machine answers a hold (`agentsafe approve
+   * <hold id>`), with `escalation` resolving it; the model is told the hold
+   * id to pass on.
+   */
+  readonly approver?: "none" | "local";
   /** Links a hold's steps (`ESCALATION_HELD`, `ESCALATION_REFUSED`) to the operator's chain. */
   readonly link?: (fields: Readonly<Record<string, JsonValue>>) => void;
   /** When holds lapse against; `Date.now` when absent. */
@@ -144,6 +164,8 @@ export interface McpRefusalOutcome {
   readonly hold?: McpHoldState;
   /** The call resumed a held one rather than being decided afresh. */
   readonly resumed?: true;
+  /** `none`: nobody can approve this `ESCALATE` here; `local`: an operator on this machine can. */
+  readonly approver?: "none" | "local";
 }
 
 /**
@@ -159,6 +181,8 @@ export interface McpHoldState {
   readonly expiresAt: string | null;
   /** Where the person approves, when the escalation names a place. */
   readonly approvalUrl: string | null;
+  /** With a local approver: what `agentsafe approve` names this hold by. */
+  readonly holdId?: string;
 }
 
 /** What `decide` comes to: the tool's result, once, or a refusal a model can read. */
@@ -441,6 +465,23 @@ export class McpGuard {
     reason: string,
   ): Promise<McpRefusalOutcome> {
     const { captured } = prepared;
+    if (this.options.approver === "none") {
+      return {
+        verdict: "ESCALATE",
+        executed: false,
+        intentHash: captured.intentHash,
+        dossierId: decision.dossierId,
+        reason: "ESCALATION_NOT_RESUMABLE",
+        retry: "never",
+        approver: "none",
+        hold: {
+          resumable: false,
+          reasonCodes: [...decision.reasonCodes],
+          expiresAt: null,
+          approvalUrl: null,
+        },
+      };
+    }
     const escalation = this.options.escalation;
     const handoff = escalation === undefined ? null : await escalation.handoff(captured, decision);
     const entry: McpHold | null =
@@ -496,7 +537,8 @@ export class McpGuard {
       reason,
       retry: "after-approval",
       // Held, so there was an entry to hold.
-      hold: McpGuard.holdState(entry as McpHold, decision.reasonCodes),
+      hold: this.holdState(entry as McpHold, decision.reasonCodes),
+      ...(this.options.approver === "local" ? { approver: "local" as const } : {}),
     };
   }
 
@@ -522,8 +564,9 @@ export class McpGuard {
         intentHash,
         dossierId: open.decision.dossierId,
         retry: "after-approval",
-        hold: McpGuard.holdState(open, resolution.reasonCodes),
+        hold: this.holdState(open, resolution.reasonCodes),
         resumed: true,
+        ...(this.options.approver === "local" ? { approver: "local" as const } : {}),
       };
     }
     if (resolution.kind === "REFUSED") {
@@ -574,7 +617,10 @@ export class McpGuard {
 
   /**
    * A call's identity while it is held: the tool, its canonical arguments,
-   * the session subject, and the actor and tenant this guard decides for.
+   * the session's subject and the parties acting for it, and the actor and
+   * tenant this guard decides for. An approval of one agent's call for a
+   * person is not an approval of another agent's same call for them, nor of
+   * the same agent's call when another party delegated it.
    * Never the intent's id, nonce or times, which make each capture unique.
    */
   private holdKey(tool: string, argumentsDigest: string, session: McpSession): string {
@@ -582,6 +628,9 @@ export class McpGuard {
       tool,
       arguments: argumentsDigest,
       subject: session.subject ?? null,
+      sessionActor: session.actor ?? null,
+      sessionActorChain:
+        session.actor === undefined ? null : [...(session.actorChain ?? [session.actor])],
       actor: this.options.actor.id,
       tenant: this.options.tenantId,
     });
@@ -593,12 +642,13 @@ export class McpGuard {
     return at === null ? Number.POSITIVE_INFINITY : Date.parse(at);
   }
 
-  private static holdState(hold: McpHold, reasonCodes: readonly string[]): McpHoldState {
+  private holdState(hold: McpHold, reasonCodes: readonly string[]): McpHoldState {
     return {
       resumable: true,
       reasonCodes: [...reasonCodes],
       expiresAt: new Date(hold.expiresAt).toISOString(),
       approvalUrl: hold.handoff.mode === "DIRECT" ? hold.handoff.approval_url : null,
+      ...(this.options.approver === "local" ? { holdId: hold.captured.intent.intentId } : {}),
     };
   }
 
@@ -650,6 +700,8 @@ export class McpGuard {
           this.options.createIdempotencyKey?.(invocation) ??
           `mcp-${invocation.tool}-${jcsDigest(invocation.arguments as JsonObject).slice(7, 23)}`,
         ...(session.subject === undefined ? {} : { subject: session.subject }),
+        ...(session.actor === undefined ? {} : { actor: session.actor }),
+        ...(session.actorChain === undefined ? {} : { actorChain: session.actorChain }),
       });
       return { refused: null, binding, bound };
     } catch (error) {

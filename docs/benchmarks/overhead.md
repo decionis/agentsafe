@@ -9,7 +9,7 @@ result.
 
 ## A recent result
 
-[Run 50525283847](https://github.com/decionis/agent-safe-pipeline/actions/runs/50525283847), on
+[Run 50525283847](https://github.com/decionis/agentsafe/actions/runs/50525283847), on
 a GitHub-hosted `ubuntu-latest` runner (4 vCPUs, AMD EPYC 7763, 16 GiB, Node.js 22.20.0), runtime
 0.11.2, 200 requests per second for 30 seconds on each path after a 5-second warm-up, 6,000
 requests per path, no failures:

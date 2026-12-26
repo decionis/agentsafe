@@ -293,7 +293,7 @@ jobs:
           version="$(sed -n -E 's/^version = "([^"]+)"$/\1/p' Cargo.toml | head -n 1)"
           # crates.io refuses a request whose user agent does not name its client.
           status="$(curl -sS -L -o /dev/null -w '%{http_code}' \
-            --user-agent "agent-safe-pipeline verifiers-publish (https://github.com/decionis/agent-safe-pipeline)" \
+            --user-agent "agent-safe-pipeline verifiers-publish (https://github.com/decionis/agentsafe)" \
             "https://crates.io/api/v1/crates/decionis-verifying-provider/${version}" || true)"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           if [ "${status}" = "200" ]; then

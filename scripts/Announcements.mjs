@@ -23,7 +23,7 @@ export const PRODUCTS = ["agentsafe", "control", "commerce"];
 const PATH = /^announcements\/(\d{4})(\d{2})(\d{2})\/([a-z0-9]{1,60})\.md$/;
 const VERDICTS = /\b(?:ALLOW|ESCALATE|BLOCK)\b/;
 const KEYS = ["title", "product", "summary", "url", "email"];
-const REPOSITORY_URL = "https://github.com/decionis/agent-safe-pipeline";
+const REPOSITORY_URL = "https://github.com/decionis/agentsafe";
 const HUB = "decionis/.github";
 
 // The front matter is a fixed set of keys in a small YAML subset: a plain

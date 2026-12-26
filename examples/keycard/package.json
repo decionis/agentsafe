@@ -1,0 +1,14 @@
+{
+  "name": "@decionis/agent-safe-example-keycard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Keycard-shaped agent identity as the verified principal on gateway actions: who acts, for whom, and what they do, decided together on your own signed policy.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "demo": "pnpm --filter @decionis/agent-safe-pipeline build && pnpm --filter @decionis/agentsafe build && node src/Demo.mjs"
+  },
+  "dependencies": {
+    "@decionis/agentsafe": "workspace:*"
+  }
+}

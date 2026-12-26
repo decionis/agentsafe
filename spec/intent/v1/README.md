@@ -259,7 +259,7 @@ Changes are proposed and decided in the open, in this repository:
 
 A mistake in this document, a vector that cannot be reproduced, or a framework described
 unfairly in `frameworks.md` is reported the same way, or, where it touches security, through the
-[security policy](https://github.com/decionis/agent-safe-pipeline/security/policy).
+[security policy](https://github.com/decionis/agentsafe/security/policy).
 
 ## 11. References
 

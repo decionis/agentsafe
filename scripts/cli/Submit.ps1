@@ -6,7 +6,7 @@ $tag = "decionis-cli-v$Version"
 $name = "decionis-windows-x64-$Version.zip"
 $root = Join-Path $env:RUNNER_TEMP 'winget-review'
 New-Item -ItemType Directory $root, "$root/manifests" | Out-Null
-$public = "https://github.com/decionis/agent-safe-pipeline/releases/download/$tag"
+$public = "https://github.com/decionis/agentsafe/releases/download/$tag"
 Invoke-WebRequest "$public/$name" -OutFile "$root/$name"
 $hash = (Get-FileHash "$root/$name" -Algorithm SHA256).Hash
 foreach ($file in 'Decionis.CLI.yaml', 'Decionis.CLI.installer.yaml', 'Decionis.CLI.locale.en-US.yaml') {

@@ -137,23 +137,34 @@ jobs:
           persist-credentials: false
           # The merge commit and its base, which is what the scope compares.
           fetch-depth: 2
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 9.15.3
-          run_install: false
-          standalone: true
-      - name: Set up Node.js
+      # The scope needs Node only. pnpm and its store cache come after it, and
+      # only for a shard that runs: setup-node saves the cache in its post
+      # step, and a skipped shard never creates the store, so with a lock file
+      # no earlier run of this pull request cached, the save failed the job
+      # (Path Validation Error). A skipped step runs no post step.
+      - name: Set up Node.js for the scope
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.20.0
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - name: Decide whether this change touches the gate
         id: scope
         env:
           DIRECTORY: ${{ matrix.directory }}
         run: node scripts/MutationScope.mjs "$DIRECTORY"
+      - name: Install pnpm
+        if: steps.scope.outputs.run == 'true'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 9.15.3
+          run_install: false
+          standalone: true
+      - name: Restore the pnpm store
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.20.0
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies without lifecycle scripts
         if: steps.scope.outputs.run == 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -782,8 +793,8 @@ jobs:
                 url,
                 amount,
                 status: response.status,
-                decision: response.headers.get("agentsafe-decision"),
-                state: response.headers.get("agentsafe-state"),
+                mode: response.headers.get("agentsafe-mode"),
+                execution: response.headers.get("agentsafe-execution"),
                 body: await response.text(),
               }));
             };
@@ -792,9 +803,11 @@ jobs:
             await post("http://provider.example/payments", 1);
           ' > "$RUNNER_TEMP/workload.jsonl"
           cat "$RUNNER_TEMP/workload.jsonl"
-          grep -qF '"url":"https://provider.example/payments","amount":1,"status":201,"decision":"ALLOW","state":null,"body":"{\"id\":\"pay_ci_1\",\"status\":\"created\"}"' "$RUNNER_TEMP/workload.jsonl"
-          grep -qF '"url":"https://provider.example/payments","amount":5000,"status":403,"decision":null,"state":"BLOCK"' "$RUNNER_TEMP/workload.jsonl"
-          grep -qF '"url":"http://provider.example/payments","amount":1,"status":201,"decision":"ALLOW"' "$RUNNER_TEMP/workload.jsonl"
+          # Without a Decionis key the demo authority observes a real host in
+          # shadow: every request reaches it, and what would be decided is recorded.
+          grep -qF '"url":"https://provider.example/payments","amount":1,"status":201,"mode":"SHADOW","execution":"PASSTHROUGH","body":"{\"id\":\"pay_ci_1\",\"status\":\"created\"}"' "$RUNNER_TEMP/workload.jsonl"
+          grep -qF '"url":"https://provider.example/payments","amount":5000,"status":201,"mode":"SHADOW","execution":"PASSTHROUGH"' "$RUNNER_TEMP/workload.jsonl"
+          grep -qF '"url":"http://provider.example/payments","amount":1,"status":201,"mode":"SHADOW","execution":"PASSTHROUGH"' "$RUNNER_TEMP/workload.jsonl"
           # A destination not listed is spliced through as before.
           answer="$(docker run --rm --network container:intercept --entrypoint sh agentsafe-init:ci -c "wget -q -O- http://$provider/")"
           [[ "$answer" == '{"provider":"ci"}' ]] || { echo "the unlisted destination answered '$answer' through the interceptor" >&2; exit 1; }
@@ -805,20 +818,20 @@ jobs:
           echo "$logs"
           reached="$(docker logs provider 2>&1)"
           echo "$reached"
-          # The provider saw the two allowed payments and never the blocked one.
-          [[ "$(grep -c '"method":"POST"' <<<"$reached")" == 2 ]] || { echo "the provider saw $(grep -c '"method":"POST"' <<<"$reached") payments, not 2" >&2; exit 1; }
+          # In shadow the provider saw all three payments, the one enforcement would refuse included.
+          [[ "$(grep -c '"method":"POST"' <<<"$reached")" == 3 ]] || { echo "the provider saw $(grep -c '"method":"POST"' <<<"$reached") payments, not 3" >&2; exit 1; }
           grep -qF '{"protocol":"https","method":"POST","url":"/payments","body":"{\"amount\":1}"}' <<<"$reached"
+          grep -qF '{"protocol":"https","method":"POST","url":"/payments","body":"{\"amount\":5000}"}' <<<"$reached"
           grep -qF '{"protocol":"http","method":"POST","url":"/payments","body":"{\"amount\":1}"}' <<<"$reached"
-          if grep -q '5000' <<<"$reached"; then echo "the blocked payment reached the provider" >&2; exit 1; fi
           grep -q '"event":"INTERCEPT_GOVERNING","at":"[^"]*","hosts":\["provider.example"\],"unlisted":"passthrough","tls":true' <<<"$logs"
           grep -q '"event":"INTERCEPT_OBSERVED","at":"[^"]*","protocol":"TLS","host":"provider.example","port":443,"governed":true' <<<"$logs"
           grep -q '"event":"INTERCEPT_OBSERVED","at":"[^"]*","protocol":"HTTP","host":"provider.example","port":80,"governed":true,"method":"POST","target":"/payments"' <<<"$logs"
           grep -q "\"event\":\"INTERCEPT_OBSERVED\",\"at\":\"[^\"]*\",\"protocol\":\"HTTP\",\"host\":\"$provider\",\"port\":80,\"governed\":false" <<<"$logs"
-          grep -q '"event":"GATEWAY_STARTED".*"upstream":"https://provider.example".*"mode":"ENFORCEMENT","authority":"local/demo' <<<"$logs"
+          grep -q '"event":"GATEWAY_STARTED".*"upstream":"https://provider.example".*"mode":"SHADOW","authority":"local/demo' <<<"$logs"
           grep -q '"event":"GATEWAY_STARTED".*"upstream":"http://provider.example"' <<<"$logs"
           # The report gives each governed destination the gateway's account of it.
-          grep -q '"provider.example:443":{"protocol":"TLS","governed":true,"connections":[0-9]*,"methods":{},"gateway":{"mode":"ENFORCEMENT","requests":{"governed":2,"interceptions":2,"allows":1,"blocks":1}}}' <<<"$logs"
-          grep -qF '"provider.example:80":{"protocol":"HTTP","governed":true,"connections":1,"methods":{"POST":1},"gateway":{"mode":"ENFORCEMENT","requests":{"governed":1,"interceptions":1,"allows":1}}}' <<<"$logs"
+          grep -q '"provider.example:443":{"protocol":"TLS","governed":true,"connections":[0-9]*,"methods":{},"gateway":{"mode":"SHADOW","requests":{"governed":2,"interceptions":2,"shadow":2}}}' <<<"$logs"
+          grep -qF '"provider.example:80":{"protocol":"HTTP","governed":true,"connections":1,"methods":{"POST":1},"gateway":{"mode":"SHADOW","requests":{"governed":1,"interceptions":1,"shadow":1}}}' <<<"$logs"
           [[ "$(grep -c '"event":"INTERCEPTED"' <<<"$logs")" == 3 ]] || { echo "$(grep -c '"event":"INTERCEPTED"' <<<"$logs") requests were intercepted, not 3" >&2; exit 1; }
           if grep -q '"event":"INTERCEPT_REFUSED"' <<<"$logs"; then
             echo "the interceptor refused a connection it should have governed or placed" >&2
@@ -827,6 +840,16 @@ jobs:
           grep -q '"event":"INTERCEPT_REPORT"' <<<"$logs"
           grep -q '"event":"INTERCEPT_STOPPED","at":"[^"]*","signal":"SIGTERM"' <<<"$logs"
           docker rm intercept >/dev/null
+          # Enforcing with the demo authority on a governed host is refused at start, by name.
+          set +e
+          refused="$(docker run --rm --network intercept-ci --read-only --user 65532:65532 --cap-drop ALL \
+            -e AGENTSAFE_LOG_FORMAT=json -e NODE_ENV= -e AGENTSAFE_MODE=enforcement \
+            -e AGENTSAFE_INTERCEPT_GOVERN=provider.example agentsafe:ci intercept 2>&1)"
+          code=$?
+          set -e
+          echo "$refused"
+          [[ "$code" == 2 ]] || { echo "demo enforcement on a governed host exited $code, not 2" >&2; exit 1; }
+          grep -q 'PROXY_AUTHORITY_DEMO_ENFORCING' <<<"$refused"
           docker rm -f provider >/dev/null
           docker network rm intercept-ci >/dev/null
 
@@ -1387,7 +1410,7 @@ jobs:
           GITSIGN_TOKEN_PROVIDER: github-actions
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -1418,7 +1441,7 @@ jobs:
           GOVERN_TAG: ${{ steps.release.outputs.govern_tag }}
           GOVERN_VERSION: ${{ steps.release.outputs.govern_version }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -1442,7 +1465,7 @@ jobs:
           VERIFIER_TAG: ${{ steps.release.outputs.verifier_go_tag }}
           VERIFIER_VERSION: ${{ steps.release.outputs.verifier_go_version }}
           TARGET_SHA: ${{ github.sha }}
-          EXPECTED_IDENTITY: https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master
+          EXPECTED_IDENTITY: https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master
           EXPECTED_ISSUER: https://token.actions.githubusercontent.com
         shell: bash
         run: |
@@ -2072,7 +2095,7 @@ jobs:
             echo "  --custom-trusted-root trusted_root.jsonl"
             echo '```'
             echo
-            echo "The annotated release tag is keylessly signed by the protected deploy workflow. See [release tag signing](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/release-tag-signing.md) for identity-bound verification commands."
+            echo "The annotated release tag is keylessly signed by the protected deploy workflow. See [release tag signing](https://github.com/decionis/agentsafe/blob/master/docs/release-tag-signing.md) for identity-bound verification commands."
             echo
             echo "The CycloneDX SBOM was generated from the lockfile's pinned production dependency tree. Raw in-toto statements, their signed DSSE envelopes (\`.intoto.jsonl\`) and their Sigstore bundles are attached for mirrors and offline verification."
           } > "$RUNNER_TEMP/release-notes.md"

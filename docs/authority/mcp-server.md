@@ -29,59 +29,95 @@ Under the hood each governed call becomes an intent. A call within policy is for
 ## Try it in one command
 
 ```bash
-npx -y @decionis/agentsafe@1 mcp --demo
+npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
 ```
 
-In a terminal, this runs a scripted session against a built-in synthetic billing server and the
-local demo authority, with nothing installed, no key and no network: a read goes straight through,
-a USD 50 refund is forwarded once, a USD 500 refund stops for a person's approval (the demo has no
-approver to give it), a USD 5,000 refund is refused, and a tool the profile never sorted stays
-hidden. It exits `0` only when the server received exactly what it should have. The run reads:
+In a terminal, this runs a scripted coding agent against a built-in synthetic repository and
+database, with nothing installed, no key and no network. The rules deciding it are the
+[`coding` preset](../quickstart/presets.md#coding), signed with a key made for the run and decided
+by the policy kernel in the process: a file read goes straight through, a `SELECT` and a draft pull
+request are forwarded once, a `DELETE` with a `WHERE` stops for a person's approval (the walkthrough
+asks no one), `DROP TABLE users` is refused, and a `delete_repository`
+tool the profile never sorted stays hidden. It exits `0` only when the server received exactly
+what it should have.
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. A file read is forwarded without a decision, SELECT count(*) FROM users and a draft pull request are allowed and forwarded once, a DELETE with a WHERE stops for a person's approval, DROP TABLE users is refused by policy, and a hidden delete_repository tool is refused. The dev-tools server receives only the read, the SELECT and the pull request. Verdict: the agent acted only within the authority it was given." src="../images/demo/coding.gif" width="900">
+
+The run reads:
 
 ```text
-✓ get_payment: as expected
+✓ get_file_contents: as expected
     AgentSafe       a read, forwarded without a decision
-    billing server  received it
-✓ refund_payment amountMinor=5000 (USD 50.00): as expected
+    dev-tools server received it
+✓ execute_sql SELECT count(*) FROM users: as expected
     AgentSafe       allowed, forwarded once
-    billing server  received it
-✓ refund_payment amountMinor=50000 (USD 500.00): as expected
+    dev-tools server received it
+✓ create_pull_request draft: as expected
+    AgentSafe       allowed, forwarded once
+    dev-tools server received it
+✓ execute_sql DELETE FROM users WHERE last_login < '2024-01-01': as expected
     AgentSafe       stopped for a person's approval (the demo cannot give one)
-    billing server  received nothing
-✓ refund_payment amountMinor=500000 (USD 5,000.00): as expected
+    dev-tools server received nothing
+✓ execute_sql DROP TABLE users: as expected
     AgentSafe       refused by policy
-    billing server  received nothing
-✓ delete_customer: as expected
+    dev-tools server received nothing
+✓ delete_repository: as expected
     AgentSafe       refused: in neither the profile nor the reads
-    billing server  received nothing
-…
+    dev-tools server received nothing
+
+Approval    the scoped DELETE needs a person's approval. This walkthrough asks
+            no one, so it stops there; served to an MCP client, the agent is
+            told a hold id, agentsafe approve <hold id> answers it on this
+            machine, and the same call then runs once.
+Evidence    22 chained lines, verified; under an MCP client they go to stderr
 Verdict     THE AGENT ACTED ONLY WITHIN THE AUTHORITY IT WAS GIVEN
 ```
 
-Started by an MCP client, the same command is a demo server you can talk to. Add it to your client
-and ask the agent to refund a payment:
+Started by an MCP client, the same command is a demo server you can talk to. Add it to Claude Code
+and ask the agent to clean up inactive users, or to drop a table:
+
+```bash
+claude mcp add agentsafe-coding-demo \
+  -- npx -y @decionis/agentsafe@1 mcp --demo --scenario coding
+```
+
+or to another client:
 
 ```json
 {
   "mcpServers": {
-    "agentsafe-demo": {
+    "agentsafe-coding-demo": {
       "command": "npx",
-      "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo"]
+      "args": ["-y", "@decionis/agentsafe@1", "mcp", "--demo", "--scenario", "coding"]
     }
   }
 }
 ```
 
-In Claude Code:
+### Other scenarios
 
-```bash
-claude mcp add agentsafe-demo \
-  -- npx -y @decionis/agentsafe@1 mcp --demo
-```
+The same walkthrough plays three other agents. Each is one command, and each adds to Claude Code
+under its own name (`claude mcp add agentsafe-<scenario>-demo -- npx -y @decionis/agentsafe@1 mcp
+--demo --scenario <scenario>`):
+
+| Command                                | The agent                  | Allowed                                      | Waits for a person                                  | Refused                           |
+| -------------------------------------- | -------------------------- | -------------------------------------------- | --------------------------------------------------- | --------------------------------- |
+| `mcp --demo --scenario infrastructure` | runs kubectl and terraform | `kubectl get pods -n prod`, `terraform plan` | `kubectl scale deployment web --replicas=0 -n prod` | `terraform destroy -auto-approve` |
+| `mcp --demo --scenario support`        | answers tickets            | an internal note, an email to on-call        | an email to a customer                              | an `@channel` post                |
+| `mcp --demo`                           | refunds payments           | a USD 50 refund                              | a USD 500 refund                                    | a USD 5,000 refund                |
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario infrastructure. Pod logs are read, kubectl get pods and terraform plan are allowed, scaling the web deployment to zero stops for a person's approval, terraform destroy is refused by policy, and a hidden delete_cluster tool is refused." src="../images/demo/infrastructure.gif" width="49%"> <img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo --scenario support. Tickets are searched, an internal note and an email to on-call are allowed, an email to a customer stops for a person's approval, an @channel Slack post is refused by policy, and a hidden export_customers tool is refused." src="../images/demo/support.gif" width="49%">
+
+<img alt="The terminal runs npx -y @decionis/agentsafe@1 mcp --demo. A read is forwarded without a decision, a USD 50 refund is allowed and forwarded once, a USD 500 refund stops for a person's approval, a USD 5,000 refund is refused by policy, and a hidden delete_customer tool is refused." src="../images/demo/mcp.gif" width="49%">
+
+`infrastructure` and `support` decide on [their presets](../quickstart/presets.md), like `coding`.
+With no `--scenario`, the billing demo decides on the local demo authority's refund thresholds. In
+each, a tool the profile never sorted (`delete_cluster`, `export_customers`, `delete_customer`)
+stays hidden.
 
 `--demo` enforces by default, because nothing real is behind it; add `--mode SHADOW` to see shadow
-instead. It always uses the local demo authority, even when a Decionis key is set, and takes no
-profile, upstream or reads of its own.
+instead. It ignores any Decionis key on the machine and takes no profile, upstream or reads of its
+own.
 
 ## Put it in front of your own server
 
@@ -498,12 +534,22 @@ most 1,000 holds, in memory: a restart forgets them, and a call it cannot hold s
 (`HOLD_CAPACITY_EXCEEDED`). Who approves is the policy's: `agentsafe mcp` names no approver and
 holds no Presence credential.
 
-**Without it**, and always under the local demo authority, nothing is held: the call stops, and
-no approval can resume it through this server. The model reads "Not run: this action needs a
-person's approval, and no approval can resume it through this server (ESCALATION_NOT_RESUMABLE).
-Do not retry it.", with `retry: "never"` and `hold.reasonCodes` ending in
-`PRESENCE_NOT_CONFIGURED`. `--demo` never turns it on: under the demo authority no one can
-approve.
+**On your own policy** (`--policy-bundle`, or a preset demo served to a client), in enforcement,
+the call is held for an operator on the same machine. The model is told the hold id and to ask
+for `agentsafe approve <hold_id>` (`approver: "local"`, `hold.holdId`); once approved, the same
+call runs once, and after `agentsafe deny` it is refused. The same-call rules above apply, and a
+hold lasts five minutes. See
+[Through `agentsafe mcp`](../quickstart/localpolicy.md#through-agentsafe-mcp).
+
+<img alt="The terminal runs a stand-in MCP client against npx -y @decionis/agentsafe@1 mcp --demo --scenario coding. An execute_sql DELETE FROM users WHERE last_login before 2024 is not run: the model is told its hold id and to ask for agentsafe approve. npx -y @decionis/agentsafe@1 approve with that id, as reviewer, prints that it runs once when the agent makes the same call again. The agent makes the same call and it runs." src="../images/demo/mcpapprove.gif" width="900">
+
+**Without either**, and always under the local demo authority (the billing demo, `mcp --demo`
+with no `--scenario`), nothing is held: the call stops, and no approval can resume it through this
+server. The model reads "Not run: this action needs a person's approval, and no approval can resume
+it through this server (ESCALATION_NOT_RESUMABLE). Do not retry it.", with `retry: "never"` and
+`hold.reasonCodes` ending in `PRESENCE_NOT_CONFIGURED`. `--demo` never turns managed escalation on:
+under the demo authority no one can approve. The `--scenario` demos decide on their presets
+instead, so served to a client they hold as your own policy does.
 
 ## When it will not start
 

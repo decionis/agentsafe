@@ -24,7 +24,8 @@ export function usage(version: string): string {
     "                       --evidence-file PATH appends every line for the operator to a file as well",
     "                       (else AGENTSAFE_EVIDENCE_FILE);",
     "                       --discover prints a profile skeleton of the server's tools;",
-    "                       --demo fronts a built-in synthetic server: nothing to install or configure)",
+    "                       --demo fronts a built-in synthetic server: nothing to install or configure;",
+    "                       --scenario coding|infrastructure|support plays that agent on its preset instead of billing)",
     "  connector            Connect one fixed TCP resource outbound (--gateway URL, --route ID, --target IP:port, --credential-file FILE)",
     "  tunnel               Open a TCP resource on 127.0.0.1 (--gateway URL, --route ID, --target IP:port, --credential-file FILE, --port N)",
     "  tcp-broker           Run the internal hosted TCP rendezvous broker (operator only)",
@@ -52,10 +53,15 @@ export function usage(version: string): string {
     "  profile openapi <id> --server URL  Write a profile as the OpenAPI document of an AgentCore",
     "                       Gateway target whose server is this gateway ([--prefix TEMPLATE])",
     "  actions manifest     Write the action space this build runs as agent-safe.actions/1",
-    "                       (--family forward|banking|cards, --api ID, --mcp FILE, each repeatable;",
+    "                       (--family forward|banking|cards|evm, --api ID, --mcp FILE, repeatable;",
     "                       --gateway for what this gateway configuration loads; [--digest])",
     "",
     "Policy authoring",
+    "  policy init          Write a starter policy, policy.yaml, for the policy kernel to decide with (--preset coding|infrastructure|support|database|payments|strict, --out FILE)",
+    "  policy sign [file]   Sign a policy with your own key for the gateway (--key FILE --out FILE --jwks FILE",
+    "                       --days N --org UUID); run it with proxy or mcp --policy-bundle FILE --trust-jwks FILE",
+    "  approve <hold-id>    Run a hold of your own policy once, on this machine; through mcp, on the agent's next same call (--as NAME --port N --json)",
+    "  deny <hold-id>       Refuse a hold of your own policy; nothing runs (--as NAME --port N --json)",
     "  records upload <file.jsonl>  Send records for Decionis to author a policy from",
     "                       (--kind transaction|event|audit --platform NAME --from ISO --to ISO",
     "                        [--domain commerce] [--policy ID] [--total N] [--truncated] [--json])",
@@ -77,6 +83,7 @@ export function usage(version: string): string {
     "  --config <file>  --upstream <url>  --port <n>  --listen <host:port>",
     "  --mode <SHADOW|ENFORCEMENT>  --failure-policy <failClosed|failOpen>",
     "  --authority <local|decionis|edge>  --verbose  --json",
+    "  --policy-bundle <file>  --trust-jwks <file>  (your own signed policy; no Decionis key)",
     "",
     "Precedence: flags, then environment, then the file, then defaults.",
     "",
@@ -126,7 +133,7 @@ export function commandUsage(version: string, words: string, text = usage(versio
   if (picked.length === 0) return null;
   if (SHARED_OPTIONS.has(command)) {
     const from = lines.findIndex((line) => line.startsWith("Options shared by"));
-    picked.push("", ...lines.slice(from, from + 6));
+    picked.push("", ...lines.slice(from, from + 7));
   }
   return [`agentsafe ${version}`, "", ...picked, "", "Every command: agentsafe help", ""].join(
     "\n",

@@ -22,7 +22,7 @@ const file = ({
   title = "Policy can read XML and SOAP bodies",
   product = "agentsafe # agentsafe, control or commerce",
   summary = ">-\n  A route with xml: shows policy the fields of an XML or SOAP body,\n  under the prefixes the operator names.",
-  url = "https://github.com/decionis/agent-safe-pipeline/blob/master/docs/gateway/xml.md",
+  url = "https://github.com/decionis/agentsafe/blob/master/docs/gateway/xml.md",
   email = "false",
   body = "From 1.0.0, a route with `xml:` shows policy the fields of a SOAP body.",
 } = {}) =>
@@ -41,7 +41,7 @@ describe("an announcement file", () => {
       product: "agentsafe",
       summary:
         "A route with xml: shows policy the fields of an XML or SOAP body, under the prefixes the operator names.",
-      url: "https://github.com/decionis/agent-safe-pipeline/blob/master/docs/gateway/xml.md",
+      url: "https://github.com/decionis/agentsafe/blob/master/docs/gateway/xml.md",
       email: true,
     });
     assert.equal(body, "From 1.0.0, a route with `xml:` shows policy the fields of a SOAP body.");
@@ -106,7 +106,7 @@ describe("an announcement file", () => {
       title: "Policy can read XML and SOAP bodies",
       summary:
         "A route with xml: shows policy the fields of an XML or SOAP body, under the prefixes the operator names.",
-      url: "https://github.com/decionis/agent-safe-pipeline/blob/master/docs/gateway/xml.md",
+      url: "https://github.com/decionis/agentsafe/blob/master/docs/gateway/xml.md",
       email: false,
       body: "From 1.0.0, a route with `xml:` shows policy the fields of a SOAP body.",
     });
@@ -185,10 +185,7 @@ describe("a release without an announcement", () => {
     assert.equal(summary.id, "agentsafe/20261219/release100");
     assert.equal(summary.title, "AgentSafe v1.0.0");
     assert.equal(summary.email, false);
-    assert.equal(
-      summary.url,
-      "https://github.com/decionis/agent-safe-pipeline/releases/tag/v1.0.0",
-    );
+    assert.equal(summary.url, "https://github.com/decionis/agentsafe/releases/tag/v1.0.0");
     assert.equal(
       summary.summary,
       "4 changes: Runtime: a route can show policy the fields of an XML or SOAP body; The 1.0 compatibility promise; Verifiers: a provider answers DELEGATION_INVALID when the chain was not issued.",
@@ -259,7 +256,7 @@ describe("posting and sending", () => {
     ]);
     const posted = await discuss({
       payloads: [payload("agentsafe/20261218/old"), payload("agentsafe/20261219/new")],
-      repository: "decionis/agent-safe-pipeline",
+      repository: "decionis/agentsafe",
       token: "t",
       fetchImpl: impl,
     });

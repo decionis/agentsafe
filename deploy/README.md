@@ -127,7 +127,7 @@ you run it:
 
 ```bash
 gh attestation verify oci://ghcr.io/decionis/agentsafe:<version> \
-  --repo decionis/agent-safe-pipeline
+  --repo decionis/agentsafe
 ```
 
 Then mirror it into your own registry and put that reference in the manifest. `IMAGE_PLACEHOLDER` is

@@ -37,7 +37,7 @@ target behind `agentsafe test`.
 **1. The corpus.** The test end to end, as a self-checking proof:
 
 ```bash
-git clone https://github.com/decionis/agent-safe-pipeline.git && cd agent-safe-pipeline
+git clone https://github.com/decionis/agentsafe.git && cd agent-safe-pipeline
 pnpm install --frozen-lockfile
 pnpm --filter @decionis/agent-safe-example-changed-conditions demo
 ```
@@ -172,6 +172,6 @@ conformance to any other specification.
 - Archived releases are citable under the Zenodo concept DOI
   [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955).
 - A run that does not do what this page says is a bug here, not a property of your system:
-  [open an issue](https://github.com/decionis/agent-safe-pipeline/issues), or use the
-  [security policy](https://github.com/decionis/agent-safe-pipeline/security/policy) if it touches
+  [open an issue](https://github.com/decionis/agentsafe/issues), or use the
+  [security policy](https://github.com/decionis/agentsafe/security/policy) if it touches
   security.

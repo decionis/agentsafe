@@ -124,7 +124,20 @@ export async function runDoctor(
           : `${config.upstream.url}: ${upstream.error}`,
       remedy: ["Nothing answers at the upstream. Start the service, or point --upstream at it."],
     });
-    if (config.authority.kind === "LOCAL") {
+    if (config.authority.ownPolicy) {
+      checks.push({
+        name: "Decionis reachable",
+        ok: true,
+        detail: "your own policy is decided here by the policy kernel; nothing to reach",
+        remedy: [],
+      });
+      checks.push({
+        name: "credentials valid",
+        ok: true,
+        detail: "no key: your policy's signing key is trusted through its JWKS",
+        remedy: [],
+      });
+    } else if (config.authority.kind === "LOCAL") {
       checks.push({
         name: "Decionis reachable",
         ok: true,
@@ -216,7 +229,7 @@ export async function runDoctor(
         ? `chained lines and heads under ${config.evidence.journalDir}`
         : config.output.format === "JSON" || config.output.verbose
           ? "chained lines on the terminal"
-          : "not written; add evidence.journalDir or --verbose";
+          : "chained in memory only; keep it with AGENTSAFE_EVIDENCE_DIR or evidence.journalDir";
     checks.push({
       name: "evidence configuration",
       ok: config.evidence.enabled,

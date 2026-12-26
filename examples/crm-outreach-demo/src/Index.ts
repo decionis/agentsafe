@@ -172,7 +172,7 @@ const pair = createFixtureAuthorityPair(
 const gate = await createHostedGate({
   local: pair,
   tenantId: SYNTHETIC_TENANT_ID,
-  source: { repo: "decionis/agent-safe-pipeline", example: "crm-outreach-demo", surface: "github" },
+  source: { repo: "decionis/agentsafe", example: "crm-outreach-demo", surface: "github" },
 });
 const TENANT_ID = gate.tenantId;
 

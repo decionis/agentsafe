@@ -3,9 +3,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ask anything about adopting AgentSafe: whether it fits, how to put it in front of a service or an agent, what a verdict, a state or a term means. The [glossary](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/glossary.md) and the [CLI reference](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/reference/cli.md) may answer it first.
+        Ask anything about adopting AgentSafe: whether it fits, how to put it in front of a service or an agent, what a verdict, a state or a term means. The [glossary](https://github.com/decionis/agentsafe/blob/master/docs/glossary.md) and the [CLI reference](https://github.com/decionis/agentsafe/blob/master/docs/reference/cli.md) may answer it first.
 
-        A suspected vulnerability does not belong here: report it privately through the [advisory form](https://github.com/decionis/agent-safe-pipeline/security/advisories/new).
+        A suspected vulnerability does not belong here: report it privately through the [advisory form](https://github.com/decionis/agentsafe/security/advisories/new).
   - type: textarea
     id: goal
     attributes:

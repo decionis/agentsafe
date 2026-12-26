@@ -33,7 +33,7 @@ image refuses in production.
 
 The same runtime as the `agentsafe` executable, the Homebrew formula, the Linux packages and the
 npm package `@decionis/agentsafe`. The release workflow of
-[decionis/agent-safe-pipeline](https://github.com/decionis/agent-safe-pipeline) builds it once
+[decionis/agentsafe](https://github.com/decionis/agentsafe) builds it once
 for `linux/amd64` and `linux/arm64`. It is distroless and non-root (`65532`), runs under Node's
 permission model, and carries no configuration and no credential.
 
@@ -47,7 +47,7 @@ decionis/agentsafe:latest        moves; never in production
 ```
 
 The tag is the runtime version. The
-[releases page](https://github.com/decionis/agent-safe-pipeline/releases) lists each one with its
+[releases page](https://github.com/decionis/agentsafe/releases) lists each one with its
 digest. Docker Hub carries the same manifest list as `ghcr.io/decionis/agentsafe`: after each
 release the manifest is copied here by digest, and a copy whose digest differs is refused. The
 same keyless workflow identity attests both names, so one digest names a release on both
@@ -92,7 +92,7 @@ docker run --rm -p 8080:8080 \
 
 The other commands are the same binary: `version`, `doctor`, `config --json`, and `serve` for the
 trusted executor the
-[deployment kit](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/README.md)
+[deployment kit](https://github.com/decionis/agentsafe/blob/master/deploy/README.md)
 runs.
 
 ## Send your first action through it
@@ -133,7 +133,7 @@ mcp:
 
 The upstream credential reaches the MCP server through AgentSafe, never through the agent. On a
 developer's machine, `npx @decionis/agentsafe mcp` does the same over stdio.
-[AgentSafe as an MCP server](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/authority/mcp-server.md)
+[AgentSafe as an MCP server](https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md)
 covers all three placements and how to write the profile.
 
 ## Intercept without changing the workload
@@ -148,9 +148,9 @@ becomes an action that Decionis decides as above.
 
 The redirect is the `decionis/agentsafe:<version>-init` tag, run once with `NET_ADMIN` and
 `NET_RAW` in the shared network namespace. The
-[compose recipe](https://github.com/decionis/agent-safe-pipeline/blob/master/deploy/intercept/docker/compose.yaml)
+[compose recipe](https://github.com/decionis/agentsafe/blob/master/deploy/intercept/docker/compose.yaml)
 puts the three containers together, and
-[transparent interception](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/gateway/transparent-interception.md)
+[transparent interception](https://github.com/decionis/agentsafe/blob/master/docs/gateway/transparent-interception.md)
 explains what is observed, what is governed, and what the operator authority costs.
 
 ## Health, readiness, shutdown
@@ -162,14 +162,14 @@ seconds, and exits `0`. The last line is `GATEWAY_STOPPED`.
 ## Verify before you run
 
 ```bash
-gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline
+gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agentsafe
 docker buildx imagetools inspect docker.io/decionis/agentsafe:<version>
 ```
 
 The manifest carries BuildKit's SBOM and provenance attestations for both architectures. The
 digest `inspect` prints must match the one for `ghcr.io/decionis/agentsafe:<version>` and the one
 in the release notes. If they differ, stop and
-[report it](https://github.com/decionis/agent-safe-pipeline/blob/master/SECURITY.md). In
+[report it](https://github.com/decionis/agentsafe/blob/master/SECURITY.md). In
 production, pin that digest (never `latest`) and mirror the image into your own registry before a
 cluster pulls it.
 
@@ -188,7 +188,7 @@ helm install agentsafe oci://ghcr.io/decionis/charts/agentsafe --version <chart 
 ```
 
 `--set image.repository=docker.io/decionis/agentsafe` pulls from here instead of GHCR. The
-[Kubernetes page](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/install/kubernetes.md)
+[Kubernetes page](https://github.com/decionis/agentsafe/blob/master/docs/install/kubernetes.md)
 has the values file and the routes.
 
 ## On Docker Desktop
@@ -202,17 +202,17 @@ docker extension install decionis/desktop-extension:<version>
 
 ## Documentation
 
-- [Run in Docker](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/install/docker.md),
+- [Run in Docker](https://github.com/decionis/agentsafe/blob/master/docs/install/docker.md),
   the page this overview follows
-- [5-minute quickstart](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/quickstart/README.md)
-- [AgentSafe as an MCP server](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/authority/mcp-server.md)
-- [The Compromised Principal Test](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/compromised-principal-test.md):
+- [5-minute quickstart](https://github.com/decionis/agentsafe/blob/master/docs/quickstart/README.md)
+- [AgentSafe as an MCP server](https://github.com/decionis/agentsafe/blob/master/docs/authority/mcp-server.md)
+- [The Compromised Principal Test](https://github.com/decionis/agentsafe/blob/master/docs/compromised-principal-test.md):
   a real agent with a current credential, asking for something nobody authorized
-- [Production checklist](https://github.com/decionis/agent-safe-pipeline/blob/master/docs/deployment/production.md)
-- [Security policy](https://github.com/decionis/agent-safe-pipeline/blob/master/SECURITY.md) and
-  [threat model](https://github.com/decionis/agent-safe-pipeline/blob/master/THREAT-MODEL.md)
-- [Source, issues and releases](https://github.com/decionis/agent-safe-pipeline)
+- [Production checklist](https://github.com/decionis/agentsafe/blob/master/docs/deployment/production.md)
+- [Security policy](https://github.com/decionis/agentsafe/blob/master/SECURITY.md) and
+  [threat model](https://github.com/decionis/agentsafe/blob/master/THREAT-MODEL.md)
+- [Source, issues and releases](https://github.com/decionis/agentsafe)
 
 AgentSafe is Apache-2.0. Decionis, AgentSafe and Agent-Safe Pipeline are trademarks of Decionis,
 Inc.; `docker.io/decionis/agentsafe` is an official distribution under the
-[trademark policy](https://github.com/decionis/agent-safe-pipeline/blob/master/TRADEMARKS.md).
+[trademark policy](https://github.com/decionis/agentsafe/blob/master/TRADEMARKS.md).

@@ -1,6 +1,6 @@
 {
   "name": "@decionis/agent-safe-pipeline",
-  "version": "1.2.0",
+  "version": "1.6.0",
   "description": "Execution Authority for AI agents: agents propose, Decionis independently decides ALLOW / ESCALATE / BLOCK, Presence verifies human approval on escalation, and a SafeExecutor runs only on a single-use intent-bound grant. Every decision leaves a Decision Dossier.",
   "keywords": [
     "execution-authority",
@@ -38,13 +38,13 @@
   "author": "Decionis, Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git",
+    "url": "git+https://github.com/decionis/agentsafe.git",
     "directory": "packages/pipeline"
   },
   "bugs": {
-    "url": "https://github.com/decionis/agent-safe-pipeline/issues"
+    "url": "https://github.com/decionis/agentsafe/issues"
   },
-  "homepage": "https://github.com/decionis/agent-safe-pipeline/tree/master/packages/pipeline#readme",
+  "homepage": "https://github.com/decionis/agentsafe/tree/master/packages/pipeline#readme",
   "type": "module",
   "sideEffects": false,
   "files": [

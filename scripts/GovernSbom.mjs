@@ -28,7 +28,7 @@ const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 /** The build every govern archive is held to; the SBOM states it, and the workflow runs it. */
 export const BUILD_COMMAND = 'CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w"';
 
-const REPOSITORY = "https://github.com/decionis/agent-safe-pipeline";
+const REPOSITORY = "https://github.com/decionis/agentsafe";
 const MAIN_MODULE = "github.com/decionis/agent-safe-pipeline/govern/v2";
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;

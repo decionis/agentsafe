@@ -24,7 +24,7 @@ describe("the installer", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /https:\/\/github\.com\/\$REPO\/releases\/download/);
     // The release is tagged by the library's version, not the runtime's: the
     // archive is fetched from the release the listing says carries it, and
@@ -237,8 +237,9 @@ describe("the workflow", () => {
     assert.ok(imageJobSteps.includes("Intercept a workload's connections transparently"));
     // The govern phase on a real kernel: the interceptor hardened as the
     // manifests run it, the workload as another user trusting the operator's
-    // authority alone, the allowed payment reaching the provider and the
-    // blocked one never.
+    // authority alone. Without a Decionis key the demo authority observes in
+    // shadow, so every payment reaches the provider, and enforcing with it on
+    // a governed host is refused at start.
     const govern = workflow.jobs.image.steps.find(
       (step) => step.name === "Govern a destination transparently",
     );
@@ -256,8 +257,13 @@ describe("the workflow", () => {
       /--read-only --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges/,
     );
     assert.match(govern.run, /--user 1000:1000/);
-    assert.match(govern.run, /"amount":5000,"status":403,"decision":null,"state":"BLOCK"/);
-    assert.match(govern.run, /if grep -q '5000' <<<"\$reached"; then/);
+    assert.match(
+      govern.run,
+      /"amount":5000,"status":201,"mode":"SHADOW","execution":"PASSTHROUGH"/,
+    );
+    assert.match(govern.run, /\\"amount\\":5000\}"\}' <<<"\$reached"/);
+    assert.match(govern.run, /-e AGENTSAFE_MODE=enforcement/);
+    assert.match(govern.run, /grep -q 'PROXY_AUTHORITY_DEMO_ENFORCING' <<<"\$refused"/);
     assert.match(govern.run, /"governed":true/);
     assert.match(govern.run, /\\"governed\\":false/);
     for (const step of [...distribution.steps, ...workflow.jobs.release.steps]) {
@@ -392,16 +398,12 @@ describe("the workflow", () => {
     const links = [...page.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
     assert.ok(links.length >= 8);
     for (const link of links) {
-      assert.match(
-        link,
-        /^https:\/\/(github\.com\/decionis\/agent-safe-pipeline|decionis\.com)/,
-        link,
-      );
+      assert.match(link, /^https:\/\/(github\.com\/decionis\/agentsafe|decionis\.com)/, link);
     }
     for (const expectation of [
       "decionis/agentsafe:<version>     immutable",
       "ghcr.io/decionis/agentsafe",
-      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline",
+      "gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agentsafe",
       "oci://ghcr.io/decionis/charts/agentsafe",
       "GATEWAY_STOPPED",
       "TRADEMARKS.md",
@@ -438,7 +440,7 @@ describe("govern's distribution", () => {
     assert.match(script, /curl --proto '=https' --tlsv1\.2/);
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
-    assert.match(script, /^REPO="decionis\/agent-safe-pipeline"$/m);
+    assert.match(script, /^REPO="decionis\/agentsafe"$/m);
     assert.match(script, /"\$BASE\/\$tag\/\$archive"/);
     assert.match(script, /"\$BASE\/\$tag\/SHA256SUMS"/);
     assert.doesNotMatch(script, /\$BASE\/v\$version/);
@@ -549,7 +551,7 @@ describe("govern's distribution", () => {
     assert.match(tag.run, /gitsign verify-tag/);
     assert.equal(
       tag.env.EXPECTED_IDENTITY,
-      "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master",
+      "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master",
     );
     const create = releaseSteps.find((step) => step.name === "Create verified GitHub release");
     assert.match(create.run, /git push origin "refs\/tags\/\$GOVERN_TAG:refs\/tags\/\$GOVERN_TAG"/);

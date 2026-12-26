@@ -4,7 +4,11 @@ One binary, `agentsafe`, in every distribution. Commands exit `0` on success, `1
 ran and found something wrong (a failed check, a refusal to start), and `2` when the arguments or
 the configuration could not be read. `agentsafe <command> --help` (or `-h`, or
 `agentsafe help <command>`) prints that command's lines of the usage and exits `0`; a `--help` after
-`--` belongs to the server command it follows.
+`--` belongs to the server command it follows. A command that is not one exits `2`: on a terminal
+with `Unknown command 'tset'. Did you mean 'test'? Run 'agentsafe help' for the list.` (the
+suggestion only when a command is a slip away), and as the line
+`{"event":"UNKNOWN_COMMAND","command":…,"commands":[…]}` with `--json`, `AGENTSAFE_LOG_FORMAT=json`
+or `NODE_ENV=production`.
 
 ## Gateway commands
 
@@ -18,7 +22,7 @@ Writes `agentsafe.yaml` in the current directory and modifies nothing else. It r
 | --------------------- | ----------------------------------------------------------------------------- |
 | `--upstream <url>`    | the service to protect; else the hint, else `http://localhost:3000`           |
 | `--port <n>`          | the gateway's port, 8080 by default                                           |
-| `--mode <m>`          | `enforcement` (default) or `shadow`                                           |
+| `--mode <m>`          | `shadow` (default) or `enforcement`; anything else is refused                 |
 | `--config <file>`     | where to write, instead of `./agentsafe.yaml`                                 |
 | `--force`             | replace a file that exists                                                    |
 | `--workspace-default` | read the runtime key's workspace mode once and pin it in a fresh named config |
@@ -37,21 +41,39 @@ The gateway as a process. The three names run the same command; `run` reads as "
 file says", `proxy` as "put this in front of that". The configuration comes from the flags, the
 environment, the file and the stored login, in [that precedence](../gateway/configuration.md).
 
-| Option                                | Meaning                                                                   |
-| ------------------------------------- | ------------------------------------------------------------------------- |
-| `--upstream <url>`                    | `gateway.upstream`                                                        |
-| `--port <n>`                          | the port, on `127.0.0.1`                                                  |
-| `--listen <host:port>`                | `gateway.listen`; `:8080` binds every interface                           |
-| `--mode <shadow\|enforcement>`        | `authority.mode`                                                          |
-| `--failure-policy <p>`                | `failClosed` or `failOpen`                                                |
-| `--authority <local\|decionis\|edge>` | which authority; `edge` decides with the edge module (`AGENTSAFE_EDGE_*`) |
-| `--config <file>`                     | the file, instead of `$AGENTSAFE_CONFIG` or `./agentsafe.yaml`            |
-| `--verbose`                           | evidence lines and protocol detail on the terminal                        |
-| `--json`                              | one JSON object per line instead of the human rendering                   |
+| Option                                | Meaning                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `--upstream <url>`                    | `gateway.upstream`                                                                     |
+| `--port <n>`                          | the port, on `127.0.0.1`                                                               |
+| `--listen <host:port>`                | `gateway.listen`; `:8080` binds every interface                                        |
+| `--mode <shadow\|enforcement>`        | `authority.mode`                                                                       |
+| `--failure-policy <p>`                | `failClosed` or `failOpen`                                                             |
+| `--authority <local\|decionis\|edge>` | which authority; `edge` decides with the edge module (`AGENTSAFE_EDGE_*`)              |
+| `--config <file>`                     | the file, instead of `$AGENTSAFE_CONFIG` or `./agentsafe.yaml`                         |
+| `--policy-bundle <file>`              | your own signed policy (`agentsafe policy sign`); with `--trust-jwks`, no Decionis key |
+| `--trust-jwks <file>`                 | the JWKS your policy's key is trusted through; the only keys trusted                   |
+| `--verbose`                           | evidence lines and protocol detail on the terminal                                     |
+| `--json`                              | one JSON object per line instead of the human rendering                                |
 
 The process prints the banner once it listens, one report per intercepted request, and stops on
 `SIGTERM` or `SIGINT`: the listener closes, requests in flight get ten seconds, the gateway closes,
-the exit status is `0`. A refusal to start names the setting and never its value.
+the exit status is `0`. A refusal to start names the setting and never its value; an upstream
+given without its scheme (`--upstream localhost:4100`) is refused with the whole URL as the example.
+
+With `--policy-bundle` and `--trust-jwks` your own policy decides: the policy kernel, in this
+process, on a bundle your key signed, trusting that key alone. ALLOW and BLOCK are decided here,
+an ESCALATE is held (`202`, with a `hold_id`) until an operator on this machine runs `agentsafe approve` or `agentsafe deny`, and nothing is sent to Decionis: no entitlement is read and
+no usage counted or reported. A bundle it cannot use refuses the start, naming why under the setting you used. See
+[Enforce your own policy](../quickstart/localpolicy.md).
+
+Without a Decionis key or your own policy, the local demo authority decides, with a synthetic policy that knows nothing
+of the service behind it, and its default mode is enforcement. It enforces only in front of a
+loopback stand-in (`localhost`, `127.0.0.0/8`, `::1`): in enforcement in front of any other
+upstream, whether asked for or by default, the command refuses to start with
+`PROXY_AUTHORITY_DEMO_ENFORCING` (exit `2`; in JSON, `REFUSED_TO_START` with that reason). Connect
+Decionis with `agentsafe login` to enforce, or run `--mode shadow`, which forwards every request and
+reports what would have been decided. Under the demo authority the milestone on a terminal reads
+`✓ enforcement enabled (demo policy)`.
 
 With an [`mcp` section](../gateway/configuration.md#mcp-mcp) in the file, the gateway also serves
 `/mcp`: an MCP server over streamable HTTP, in front of one MCP server, admitted by the tenant key
@@ -95,19 +117,21 @@ server's own names and schemas. A governed call is decided before it runs and fo
 every line for the operator (`MCP_STARTED`, `MCP_CALL`, the evidence chain) is JSON on stderr, and,
 with `--evidence-file`, appended to that file as well.
 
-| Option                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--mode <m>`                            | `SHADOW` or `ENFORCEMENT`; required, no default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `--profile <f>`                         | the `agent-safe.profile.mcp/1` profile of the governed tools; required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `--read <tool>`                         | forward this tool without a decision; repeat for each; a governed tool is refused (`MCP_READ_GOVERNED`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `--actor <id>`                          | the intent's actor; else `AGENTSAFE_MCP_ACTOR`, else `mcp-agent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `--tenant <uuid>`                       | the Decionis organization when a key is set; else `DECIONIS_TENANT_ID`, else the stored login's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `--subject <id>`                        | the session subject a governed tool's subject argument must name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `--discover`                            | list the upstream server's tools, print a profile skeleton (stdout) and how to sort them (stderr), exit `0`: a `--read` line for the tools the server marks read-only (`readOnlyHint` true, `destructiveHint` not true), and every other tool to decide; no `--read` line when none is marked. A hint is the server's own claim: check it, and keep the printed `--read` line for the client entry. The skeleton does not load until every tool is sorted: a tool that changes something keeps its place and gets the four fields the profile needs (the profile's `system`, and the tool's `action`, `target` and `consequential`); a tool that changes nothing leaves the profile for `--read` |
-| `--evidence-file <path>`                | append every line stderr carries, the evidence chain included, to this file as well, in the same order, each synced before the next; else `AGENTSAFE_EVIDENCE_FILE`. An absolute path; the file is created readable by this user alone (`0600`). A relative path, or a file that cannot be opened for append, refuses to start (`MCP_EVIDENCE_FILE_INVALID`). `agentsafe verify chain <path>` checks it                                                                                                                                                                                                                                                                                          |
-| `--upstream <url>`                      | the upstream server's streamable-HTTP endpoint, instead of `-- <command>`: https, or plain http on loopback (`MCP_UPSTREAM_INVALID`); naming both is `MCP_UPSTREAM_AMBIGUOUS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `--upstream-credential <header>=<file>` | with `--upstream` only: a header AgentSafe presents to the server, its value read from the file at each request, so the agent never holds it. The header follows the gateway's [upstream credential](../gateway/configuration.md#the-upstream) rule; a file that is missing or holds no header value refuses to start (`MCP_UPSTREAM_CREDENTIAL_UNREADABLE`, `MCP_UPSTREAM_CREDENTIAL_INVALID`)                                                                                                                                                                                                                                                                                                  |
-| `--presence-managed`                    | hold a call the authority answers `ESCALATE`, and, when the agent makes the same call again (same tool, same canonical arguments, same subject), ask Decionis about the held intent instead of capturing a new one: still waiting, refused, or the held arguments forwarded once on a fresh `ALLOW`. Else `AGENTSAFE_PRESENCE_MANAGED` (`true` or `false`). `ENFORCEMENT` with a Decionis key only, refused with `MCP_PRESENCE_INVALID` in `SHADOW`, under the demo authority or with another value; the policy names who approves ([page](../authority/mcp-server.md#when-a-call-needs-a-person))                                                                                               |
+| Option                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--mode <m>`                            | `SHADOW` or `ENFORCEMENT`; required, no default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--profile <f>`                         | the `agent-safe.profile.mcp/1` profile of the governed tools; required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--read <tool>`                         | forward this tool without a decision; repeat for each; a governed tool is refused (`MCP_READ_GOVERNED`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--actor <id>`                          | the intent's actor; else `AGENTSAFE_MCP_ACTOR`, else `mcp-agent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--tenant <uuid>`                       | the Decionis organization when a key is set; else `DECIONIS_TENANT_ID`, else the stored login's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--subject <id>`                        | the session subject a governed tool's subject argument must name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--discover`                            | list the upstream server's tools, print a profile skeleton (stdout) and how to sort them (stderr), exit `0`: a `--read` line for the tools the server marks read-only (`readOnlyHint` true, `destructiveHint` not true), and every other tool to decide; no `--read` line when none is marked. A hint is the server's own claim: check it, and keep the printed `--read` line for the client entry. The skeleton does not load until every tool is sorted: a tool that changes something keeps its place and gets the four fields the profile needs (the profile's `system`, and the tool's `action`, `target` and `consequential`); a tool that changes nothing leaves the profile for `--read`                                                                                                                                         |
+| `--evidence-file <path>`                | append every line stderr carries, the evidence chain included, to this file as well, in the same order, each synced before the next; else `AGENTSAFE_EVIDENCE_FILE`. An absolute path; the file is created readable by this user alone (`0600`). A relative path, or a file that cannot be opened for append, refuses to start (`MCP_EVIDENCE_FILE_INVALID`). `agentsafe verify chain <path>` checks it                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--upstream <url>`                      | the upstream server's streamable-HTTP endpoint, instead of `-- <command>`: https, or plain http on loopback (`MCP_UPSTREAM_INVALID`); naming both is `MCP_UPSTREAM_AMBIGUOUS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--upstream-credential <header>=<file>` | with `--upstream` only: a header AgentSafe presents to the server, its value read from the file at each request, so the agent never holds it. The header follows the gateway's [upstream credential](../gateway/configuration.md#the-upstream) rule; a file that is missing or holds no header value refuses to start (`MCP_UPSTREAM_CREDENTIAL_UNREADABLE`, `MCP_UPSTREAM_CREDENTIAL_INVALID`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--presence-managed`                    | hold a call the authority answers `ESCALATE`, and, when the agent makes the same call again (same tool, same canonical arguments, same subject), ask Decionis about the held intent instead of capturing a new one: still waiting, refused, or the held arguments forwarded once on a fresh `ALLOW`. Else `AGENTSAFE_PRESENCE_MANAGED` (`true` or `false`). `ENFORCEMENT` with a Decionis key only, refused with `MCP_PRESENCE_INVALID` in `SHADOW`, under the demo authority or with another value; the policy names who approves ([page](../authority/mcp-server.md#when-a-call-needs-a-person))                                                                                                                                                                                                                                       |
+| `--policy-bundle <file>`                | your own signed policy (`agentsafe policy sign`), decided by the policy kernel in this process with no Decionis key; with `--trust-jwks`. In enforcement, an ESCALATE is held for `agentsafe approve` or `deny` on this machine: the model is told the hold id (`retry: "after-approval"`, `approver: "local"`, `hold.holdId`), and once approved the same call runs once ([page](../quickstart/localpolicy.md#through-agentsafe-mcp)); a channel that cannot be opened is `LOCAL_APPROVAL_UNAVAILABLE`, and then nobody can approve it (`approver: "none"`). A bundle it cannot use, or half the pair, refuses to start (`MCP_POLICY_INVALID`, with `setting`, `reason` and, for the single executable, `detail`); refused with `--presence-managed`. `--tenant` names the organization the policy was signed for (`policy sign --org`) |
+| `--trust-jwks <file>`                   | the JWKS your policy's key is trusted through, and the only keys trusted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 With a key (`DECIONIS_API_KEY`, `DECIONIS_API_KEY_FILE` or a login) Decionis decides; a provisional
 workspace's key refuses `ENFORCEMENT` (`MCP_AUTHORITY_SHADOW_ONLY`). With none, the local demo
@@ -131,7 +155,7 @@ start is exit `2`; the upstream server exiting, being unreachable or turning `in
 (`MCP_UPSTREAM_PROTOCOL`), is exit `1`; the agent closing stdin, `SIGTERM` or `SIGINT` is exit `0`,
 after the calls in flight have answered.
 
-### `agentsafe mcp --demo [--mode <m>] [--actor <id>]`
+### `agentsafe mcp --demo [--scenario <billing|coding|infrastructure|support>] [--mode <m>] [--actor <id>]`
 
 The MCP server with nothing to set up: a built-in synthetic billing MCP server runs in the same
 process, behind the same proxy, guard and evidence chain, governed by the profile in
@@ -139,8 +163,35 @@ process, behind the same proxy, guard and evidence chain, governed by the profil
 `refund_payment` is governed, `get_payment` is a read, and `delete_customer` is in neither, so it is
 hidden and refused. The local demo authority always decides, whatever key or login the machine
 holds, and `NODE_ENV=production` refuses it (`MCP_AUTHORITY_REQUIRED`). `--mode` defaults to
-`ENFORCEMENT`; `--mode SHADOW` and `--actor` are accepted. Any other option, or a server command
-after `--`, is refused with `MCP_DEMO_EXCLUSIVE`, naming the option, exit `2`.
+`ENFORCEMENT`; `--mode SHADOW`, `--actor` and `--scenario` are accepted. Any other option, or a
+server command after `--`, is refused with `MCP_DEMO_EXCLUSIVE`, naming the option, exit `2`.
+
+`--scenario coding` plays a coding agent instead: a built-in synthetic repository and database
+(`synthetic-devtools (built into agentsafe mcp --demo --scenario coding; nothing real)`), where
+`create_pull_request` and `execute_sql` are governed, `get_file_contents` is a read, and
+`delete_repository` is in neither. The [`coding` preset](../quickstart/presets.md#coding) decides,
+exactly as `policy init --preset coding` writes it, signed with a key made for the run and held in
+memory, on the policy kernel in this process (`"authority": "local/policy"`); the demo authority is
+not started. In a terminal it reads a file, runs `SELECT count(*) FROM users` (allowed), opens a
+draft pull request (allowed), runs a `DELETE` with a `WHERE` (stopped for a person's approval, which
+`agentsafe mcp` cannot take on your own policy yet), runs `DROP TABLE users` (refused) and calls
+`delete_repository` (hidden and refused). For a client, the entry is `agentsafe-coding-demo` with
+`--scenario coding` added to the arguments.
+
+`--scenario infrastructure` and `--scenario support` work the same way on their presets.
+`infrastructure` fronts a synthetic cluster: `get_pod_logs` is a read, `run_command` is governed and
+`delete_cluster` is in neither; `kubectl get pods -n prod` and `terraform plan` are allowed,
+`kubectl scale deployment web --replicas=0 -n prod` stops for a person's approval and
+`terraform destroy -auto-approve` is refused. `support` fronts a synthetic helpdesk:
+`search_tickets` is a read, `add_comment`, `send_email` and `post_message` are governed and
+`export_customers` is in neither; an internal note and an email to `oncall@example.com` are allowed,
+an email to a customer stops for a person's approval and an `@channel` post is refused. Their client
+entries are `agentsafe-infrastructure-demo` and `agentsafe-support-demo`.
+
+`--scenario` without `--demo` is refused (`MCP_SCENARIO_WITHOUT_DEMO`), and another name is refused
+listing the scenarios (`MCP_SCENARIO_UNKNOWN`), exit `2`. The single executable does not carry the
+kernel and refuses the preset scenarios (`MCP_POLICY_INVALID`, `setting` `--scenario <name>`);
+`--scenario billing`, the default, runs anywhere.
 
 When an MCP client starts it (stdout is not a terminal), it serves MCP on stdio like any
 `agentsafe mcp`, and the `MCP_CALL` and evidence lines go to stderr. `MCP_STARTED` says
@@ -180,12 +231,12 @@ then save its distinct connector and client credentials in separate files, each 
 Use the resource's exact gateway, route UUID, and target in both commands:
 
 ```sh
-npx @decionis/agentsafe@1.2.0 connector \
+npx @decionis/agentsafe@1.6.0 connector \
   --gateway https://acme.decionisedge.com \
   --route 00000000-0000-4000-8000-000000000123 \
   --credential-file ./connector.key --target 10.20.30.40:5432
 
-npx @decionis/agentsafe@1.2.0 tunnel \
+npx @decionis/agentsafe@1.6.0 tunnel \
   --gateway https://acme.decionisedge.com \
   --route 00000000-0000-4000-8000-000000000123 \
   --credential-file ./client.key --target 10.20.30.40:5432 --port 15432
@@ -207,7 +258,9 @@ one line per connection; `SIGTERM` prints the report of every destination the wo
 and exits `0`. With nothing to govern it decrypts nothing, decides nothing, holds no key and asks
 no authority. With `--govern`, connections to the listed hosts are taken by a gateway for that
 host, TLS terminated under the operator's authority, and the gateway's own options and environment
-apply as they do to `proxy`.
+apply as they do to `proxy`, with one difference: without a Decionis key the governed gateways run
+in shadow when no mode is named, and enforcement with the demo authority is refused
+(`PROXY_AUTHORITY_DEMO_ENFORCING`), since a governed host is never a stand-in on this machine.
 
 | Option                                                               | Meaning                                                                                 |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -238,6 +291,12 @@ against the gateway that answered: checked with the key that gateway serves, and
 with the fingerprint fields that changed, or `EXPIRED` (`acceptance_report` in `--json`). It is the
 operator's view; a buyer pins the key and runs `agentsafe verify acceptance`. Either way it is
 reported, never enforced.
+
+Run bare, with no upstream from a flag, the environment or a file, it asks the gateway on the port
+`proxy` would use (`--port`, `--listen`, `PORT` or `AGENTSAFE_LISTEN`, else `8080`). When nothing
+answers it exits `1` and says that `status` asks a running gateway: start one with
+`agentsafe proxy --upstream <your service>`, or pass the same `--upstream` and `--port` given to
+`proxy`.
 
 ### `agentsafe doctor`
 
@@ -304,10 +363,11 @@ from this machine, as `probe-containment` does, and reported as `REACHABLE`, `CO
 `shadow`, `enforcement` (and `failOpen` for the outage case), `exposure`, `workFlowed`,
 `evidence`, `verdict` (`BOUNDARY_HOLDS` or `BOUNDARY_BROKEN`), `containment` (null without
 targets), `exit`, and `activation` (`boundary_tested`, the step of the
-[adoption path](./telemetry.md#activation-milestones) the run is; on a terminal it is the last
-line, `✓ boundary tested`). The `Caller` line above the verdict says what the table shows: the
-same caller on every row, never the reason anything was refused
-([the Compromised Principal Test](../compromised-principal-test.md)).
+[adoption path](./telemetry.md#activation-milestones) the run is; a terminal reads it from the
+verdict). The `Caller` line above the verdict says what the table shows: the same valid credential
+on every request; identity stopped nothing, the action did
+([the Compromised Principal Test](../compromised-principal-test.md)). The closing `Next:` line puts
+the gateway in front of your service in shadow, and names `agentsafe login` to enforce.
 
 Beneath the table, **After the authority is issued**: six attacks that cannot be expressed as bytes
 sent at a target, because each needs an authority to exist before it can be attempted. The amount
@@ -342,7 +402,8 @@ record tells a test run from a gateway in service. It takes no targets.
 `reason_codes`, `decision_id`, `dossier_id`), `decided`, `dossiers[]`, `signed` (the first record's
 summary, or null with `signedUnavailable` naming why), `milestones` (what the shadow lane reported
 of the [adoption path](./telemetry.md#activation-milestones): `decionis_connected` among them),
-`verdict`, `exit`, `activation`.
+`verdict`, `exit`, `activation`. On a terminal, the `Save it` line under `Dossiers` is the
+command that keeps the first record: `agentsafe dossier <id>`.
 
 ### `agentsafe profile list`, `agentsafe profile openapi <id> --server URL`
 
@@ -388,6 +449,60 @@ when one is not, the gateway reports [action-space drift](../deployment-fingerpr
 A gateway that governs nothing has no action space to describe (`ACTION_MANIFEST_INVALID`); a
 configuration it cannot resolve is `ACTIONS_GATEWAY_CONFIG_INVALID`, naming the setting.
 
+### `agentsafe policy init [--preset <name>] [--out <file>] [--force]`
+
+Writes a starter policy, `policy.yaml` unless `--out` names another file, with comments that say how
+to change it. `--preset` chooses it: `coding` (database, GitHub and shell tools), `infrastructure`
+(kubectl, terraform, helm and cloud CLIs), `support` (Slack, email and tickets), `database`
+(hosted database MCP servers such as Supabase and Neon), `payments` or `strict`
+([Policy presets](../quickstart/presets.md)). With no `--preset` it writes `payments`, the
+demo's thresholds as rules (over 100000 minor units refused, over 10000 or a `DELETE` escalated, the
+rest allowed), and names the others. Another name is refused, listing the presets
+(`POLICY_PRESET_UNKNOWN`, exit `2`). An existing file is kept unless `--force` (`POLICY_FILE_EXISTS`,
+exit `1`). Nothing is sent. See [Enforce your own policy](../quickstart/localpolicy.md).
+
+### `agentsafe policy sign [<file>] [--key <file>] [--out <file>] [--jwks <file>] [--days <n>] [--org <uuid>] [--json]`
+
+Signs a policy file (`policy.yaml` by default) as a bundle the policy kernel loads, with an Ed25519
+key of yours, and writes the JWKS a gateway trusts it through.
+
+| Option          | Meaning                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `--key <file>`  | the PKCS#8 PEM Ed25519 key, `policy.key` by default; made, readable by you alone (`0600`), when it is absent |
+| `--out <file>`  | the signed bundle, `policy.jws` by default                                                                   |
+| `--jwks <file>` | the public key set, `policy.jwks.json` by default; the key's `kid` is its RFC 7638 thumbprint                |
+| `--days <n>`    | how long the bundle is valid, 1 to 366, 90 by default                                                        |
+| `--org <uuid>`  | the organization every intent names, the bundle's audience; the gateway's local one by default               |
+| `--json`        | one `POLICY_SIGNED` line instead of the human rendering                                                      |
+
+The policy is checked before any key is made: an unknown operator or action, a duplicate
+`rule_id` or a file that is not YAML is `POLICY_INVALID`, naming where, exit `1`. A key that is not
+Ed25519 is `POLICY_KEY_INVALID`. The private key is never printed. The bundle is format 3, the
+format Decionis issues, so its issuer claim reads `decionis` as the kernel requires; the key makes
+it yours. Nothing is sent.
+
+### `agentsafe approve <hold-id>`, `agentsafe deny <hold-id>` `[--as <name>] [--port <n>] [--json]`
+
+Answers a hold of your own policy on the gateway or `agentsafe mcp` running on this machine
+([page](../quickstart/localpolicy.md#approve-or-deny-a-hold)). In front of an HTTP service,
+`approve` runs the held request once, on a single-use grant bound to its intent; through
+`agentsafe mcp`, or the gateway's `/mcp`, it lets the same call run once when the agent makes it
+again ("runs once when the
+agent makes the same call again"). `deny` refuses it and nothing runs. Either is a
+`LOCAL_APPROVAL` line on the gateway's evidence chain naming the hold, the decision, when, and who:
+the operating-system user, or `--as` (letters, digits, space and `._@+-`, up to 128). It is
+`verified: false`, never Presence.
+
+The command reads `approvals/<port>.json`, which `agentsafe proxy` and `agentsafe mcp` on your own
+policy write at start (`0600`) and remove at stop; `--port` picks one when several run. It exits
+`0` when the action ran once, was approved for the agent's next call, or was refused by `deny`, and
+`1` otherwise: a second answer, or an
+approval after a denial, is `LOCAL_APPROVAL_ALREADY_DECIDED`; a lapsed or unknown hold is
+`ESCALATION_NOT_HELD`; a gateway with a Decionis authority answers `LOCAL_APPROVAL_REFUSED`.
+No gateway to ask is `LOCAL_APPROVAL_NO_GATEWAY` (exit `2`, or `1` when nothing answered), and
+several without `--port` is `LOCAL_APPROVAL_GATEWAY_AMBIGUOUS`. The service's answer to an approved
+request is never printed.
+
 ### `agentsafe config`
 
 Prints the effective configuration as YAML (`--json` for JSON), with `sources` naming the layer
@@ -404,7 +519,7 @@ endpoint (`--endpoint`), and stores them at `$AGENTSAFE_HOME/credentials.json`, 
 reads the login at all. `logout` removes the file.
 
 `login --provision` mints a free provisional Decionis workspace instead (`POST
-/v1/public/agents/provision`: no account, no email, no card, an allowance of governed decisions a
+/v1/public/agents/provision`: no account, no email, no card, an allowance of governed actions a
 month) and stores its key as the login, the same file and shape an example writes under
 `DECIONIS_HOSTED=1`. Such a workspace decides in shadow only: `agentsafe proxy` runs it there and
 refuses `--mode enforcement` with it by name; enforcement needs `login` with a key from an

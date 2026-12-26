@@ -27,10 +27,7 @@ describe("govern's release manifest", () => {
     const manifest = renderManifest("2.0.0", "v0.4.0", sums);
     assert.equal(manifest.version, "2.0.0");
     assert.equal(manifest.tag, "v0.4.0");
-    assert.equal(
-      manifest.base,
-      "https://github.com/decionis/agent-safe-pipeline/releases/download",
-    );
+    assert.equal(manifest.base, "https://github.com/decionis/agentsafe/releases/download");
     assert.deepEqual(Object.keys(manifest.sha256).sort(), [...TARGETS].sort());
     assert.equal(manifest.sha256["linux-x64"], sum("d"));
     assert.equal(manifest.sha256["windows-x64"], sum("e"));
@@ -52,10 +49,7 @@ describe("govern's release manifest", () => {
   it("is checked in beside the action, empty until a release names a version", async () => {
     const manifest = JSON.parse(await read("govern/release.json"));
     assert.deepEqual(Object.keys(manifest).sort(), ["base", "sha256", "tag", "version"]);
-    assert.equal(
-      manifest.base,
-      "https://github.com/decionis/agent-safe-pipeline/releases/download",
-    );
+    assert.equal(manifest.base, "https://github.com/decionis/agentsafe/releases/download");
     const version = (await read("govern/VERSION")).trim();
     if (manifest.version === "") {
       assert.deepEqual(manifest.sha256, {});

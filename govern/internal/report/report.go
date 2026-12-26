@@ -18,7 +18,7 @@ import (
 const Version = "agent-safe.govern-report/1"
 
 // ActionURL is where the badge and the comment send a reader.
-const ActionURL = "https://github.com/decionis/agent-safe-pipeline/tree/master/govern"
+const ActionURL = "https://github.com/decionis/agentsafe/tree/master/govern"
 
 const brandURL = "https://decionis.com"
 

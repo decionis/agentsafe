@@ -4,29 +4,29 @@
 # archive is what govern/install.sh downloads and verifies.
 class Govern < Formula
   desc "Workflow gate: one Decionis verdict before a CI step runs, with a signed record"
-  homepage "https://github.com/decionis/agent-safe-pipeline/tree/master/govern"
+  homepage "https://github.com/decionis/agentsafe/tree/master/govern"
   version "2.2.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v1.2.0/govern-2.2.0-darwin-arm64.tar.gz"
-      sha256 "5e83181384d70dd52ec57c65bc841fb23108885ddeafa87a7e65b27ab7ae927c"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-darwin-arm64.tar.gz"
+      sha256 "a2f7cb4b92e78d6666cbd408b3a095963245c1b25a46b453d75b2aa3673875c8"
     end
     on_intel do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v1.2.0/govern-2.2.0-darwin-x64.tar.gz"
-      sha256 "a04473188013a97cbcfba1e7082718a0eae23490c4acc4dfd7d5f0c0510cfc82"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-darwin-x64.tar.gz"
+      sha256 "760e96b86e0673ad206d077dd1578aa2b36f0e3c9323e73e071a6c3142d2fa8c"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v1.2.0/govern-2.2.0-linux-arm64.tar.gz"
-      sha256 "4dcee9191c3107f0fe599d7cc33207d0ce56be519c72fe2130e07b4aa055408e"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-linux-arm64.tar.gz"
+      sha256 "aea507b21801f5375b957f1302d94f56192837c413a734072342f749658fb55d"
     end
     on_intel do
-      url "https://github.com/decionis/agent-safe-pipeline/releases/download/v1.2.0/govern-2.2.0-linux-x64.tar.gz"
-      sha256 "447039a25d800c6c4b78346335df0d0786a35ef1d892b7ffe11425fc9c68f1e2"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-linux-x64.tar.gz"
+      sha256 "fb7c0c1c60d89d459ffa7b9ccff2e84594e0f7a7f4e346ec6519d0c2129a78e0"
     end
   end
 

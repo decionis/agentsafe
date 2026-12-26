@@ -10,6 +10,8 @@ import { runInitCommand } from "./Init.js";
 import { runHost } from "./Host.js";
 import { runIntercept } from "./Intercept.js";
 import { runLogin, runLogout } from "./Login.js";
+import { runLocalApproval } from "./LocalApproval.js";
+import { runPolicy } from "./Policy.js";
 import { runProxy } from "./Proxy.js";
 import { runStatus } from "./Status.js";
 import { runTest } from "./TestCommand.js";
@@ -31,6 +33,9 @@ export const GATEWAY_COMMANDS = [
   "login",
   "logout",
   "dossier",
+  "policy",
+  "approve",
+  "deny",
   "version",
   "help",
 ] as const;
@@ -88,6 +93,13 @@ export async function runGatewayCommand(
       return;
     case "dossier":
       await runDossier(io, argv);
+      return;
+    case "policy":
+      runPolicy(io, argv);
+      return;
+    case "approve":
+    case "deny":
+      await runLocalApproval(io, argv, command);
       return;
     case "version":
       io.stdout(`${packageVersion()}\n`);

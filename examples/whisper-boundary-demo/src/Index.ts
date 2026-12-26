@@ -220,7 +220,7 @@ const gate = await createHostedGate({
   local: pair,
   tenantId: SYNTHETIC_TENANT_ID,
   source: {
-    repo: "decionis/agent-safe-pipeline",
+    repo: "decionis/agentsafe",
     example: "whisper-boundary-demo",
     surface: "github",
   },

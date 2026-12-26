@@ -127,15 +127,19 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
     const held = await proxy.handle("tools/call", refund());
     expect(upstream.calls()).toHaveLength(0);
     expect(sentence(held)).toBe(
-      "Not run: this action needs a person's approval first (FIXTURE_ESCALATE). Do not retry until it is approved; then make the same call again, with the same arguments, and it runs once.",
+      "Not run: this action needs a person's approval first (PROTOCOL_OUTCOME_ESCALATE). Do not retry until it is approved; then make the same call again, with the same arguments, and it runs once.",
     );
     const content = structured(held);
     expect(content).toMatchObject({
       verdict: "ESCALATE",
       executed: false,
       retry: "after-approval",
-      reason: "FIXTURE_ESCALATE",
-      hold: { resumable: true, reasonCodes: ["FIXTURE_ESCALATE"], approvalUrl: null },
+      reason: "PROTOCOL_OUTCOME_ESCALATE",
+      hold: {
+        resumable: true,
+        reasonCodes: ["PROTOCOL_OUTCOME_ESCALATE", "POLICY_MATCHED", "POLICY_ACTION_ESCALATE"],
+        approvalUrl: null,
+      },
     });
     // The hold lapses with the intent, the earlier of the two.
     expect((content["hold"] as { expiresAt: string }).expiresAt).toMatch(/^\d{4}-\d\d-\d\dT/);
@@ -223,7 +227,7 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
     const { proxy } = setup({ resume: () => pendingResolution([]) });
     await proxy.handle("tools/call", refund());
     expect(structured(await proxy.handle("tools/call", refund()))).toMatchObject({
-      reason: "FIXTURE_ESCALATE",
+      reason: "PROTOCOL_OUTCOME_ESCALATE",
       hold: { reasonCodes: [] },
     });
   });
@@ -289,6 +293,44 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
     expect(first.presented()).toHaveLength(0);
     expect(first.evaluations()).toBe(2);
     expect(await first.proxy.handle("tools/call", refund())).toEqual(ANSWER);
+    expect(first.presented()).toHaveLength(1);
+  });
+
+  it("holds a call by who acts for the subject: another agent's same call is a new intent", async () => {
+    const first = setup({ resume: approves, subject: "synthetic-customer-1" });
+    await first.proxy.handle("tools/call", refund(), {
+      subject: "synthetic-customer-1",
+      actor: "synthetic-agent-a",
+    });
+    await first.proxy.handle("tools/call", refund(), {
+      subject: "synthetic-customer-1",
+      actor: "synthetic-agent-b",
+    });
+    expect(first.presented()).toHaveLength(0);
+    expect(first.evaluations()).toBe(2);
+    expect(
+      await first.proxy.handle("tools/call", refund(), {
+        subject: "synthetic-customer-1",
+        actor: "synthetic-agent-a",
+      }),
+    ).toEqual(ANSWER);
+    expect(first.presented()).toHaveLength(1);
+  });
+
+  it("holds a call by who delegated it: the same agent's call for another delegator is a new intent", async () => {
+    const first = setup({ resume: approves, subject: "synthetic-customer-1" });
+    const via = (orchestrator: string) => ({
+      subject: "synthetic-customer-1",
+      actor: "synthetic-agent-a",
+      actorChain: ["synthetic-agent-a", orchestrator],
+    });
+    await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-1"));
+    await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-2"));
+    expect(first.presented()).toHaveLength(0);
+    expect(first.evaluations()).toBe(2);
+    expect(
+      await first.proxy.handle("tools/call", refund(), via("synthetic-orchestrator-1")),
+    ).toEqual(ANSWER);
     expect(first.presented()).toHaveLength(1);
   });
 
@@ -417,7 +459,12 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
       reason: "ESCALATION_NOT_RESUMABLE",
       hold: {
         resumable: false,
-        reasonCodes: ["FIXTURE_ESCALATE", "ESCALATION_HANDOFF_UNAVAILABLE"],
+        reasonCodes: [
+          "PROTOCOL_OUTCOME_ESCALATE",
+          "POLICY_MATCHED",
+          "POLICY_ACTION_ESCALATE",
+          "ESCALATION_HANDOFF_UNAVAILABLE",
+        ],
         expiresAt: null,
         approvalUrl: null,
       },
@@ -435,7 +482,15 @@ describe("agentsafe mcp: a call held for a person, with managed escalation", () 
     expect(over).toMatchObject({
       retry: "never",
       reason: "ESCALATION_NOT_RESUMABLE",
-      hold: { resumable: false, reasonCodes: ["FIXTURE_ESCALATE", "HOLD_CAPACITY_EXCEEDED"] },
+      hold: {
+        resumable: false,
+        reasonCodes: [
+          "PROTOCOL_OUTCOME_ESCALATE",
+          "POLICY_MATCHED",
+          "POLICY_ACTION_ESCALATE",
+          "HOLD_CAPACITY_EXCEEDED",
+        ],
+      },
     });
     expect(linked.at(-1)).toMatchObject({ resumable: true, held: false });
   }, 30_000);
@@ -538,7 +593,12 @@ describe("agentsafe mcp: a call held for a person, without managed escalation", 
       reason: "ESCALATION_NOT_RESUMABLE",
       hold: {
         resumable: false,
-        reasonCodes: ["FIXTURE_ESCALATE", "PRESENCE_NOT_CONFIGURED"],
+        reasonCodes: [
+          "PROTOCOL_OUTCOME_ESCALATE",
+          "POLICY_MATCHED",
+          "POLICY_ACTION_ESCALATE",
+          "PRESENCE_NOT_CONFIGURED",
+        ],
         expiresAt: null,
         approvalUrl: null,
       },

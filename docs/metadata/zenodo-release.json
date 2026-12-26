@@ -1,7 +1,7 @@
 {
   "$schema": "./zenodo-release.schema.json",
   "schema_version": "1.0",
-  "repository": "decionis/agent-safe-pipeline",
+  "repository": "decionis/agentsafe",
   "package_name": "@decionis/agent-safe-pipeline",
   "creators": [
     {

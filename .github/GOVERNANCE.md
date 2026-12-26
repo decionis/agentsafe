@@ -9,15 +9,24 @@ licenses respectively, with public source indexes and attribution history preser
 
 ## Roles and current maintainers
 
-The following access snapshot is current as of 2026-08-17:
+The following access snapshot is current as of 2026-08-17, with the code-owner and merge changes
+of 2026-12-25:
 
 - **Project lead and code owner — [@ocularminds](https://github.com/ocularminds):** final authority
   for product scope, trust-boundary changes, releases, maintainer appointments, repository settings,
   npm trusted-publisher configuration, and emergency recovery.
 - **Maintainer — [@yunaremaia](https://github.com/yunaremaia):** has the GitHub `maintain` role and
   may triage issues, review changes, manage ordinary repository work, and prepare release or
-  security remediations. This role does not currently include the code-owner bypass, npm
-  organization recovery, or unilateral release authority.
+  security remediations. The project lead retains npm organization recovery and final release authority.
+- **Maintainer and code owner — [@seguna-ops](https://github.com/seguna-ops):** has the GitHub
+  `maintain` role, is listed in `CODEOWNERS`, and is on the `master` push restriction with the
+  project lead, so may approve a pull request the project lead opens and may merge an approved pull
+  request, a release pull request included: merging one publishes that release. A pull request
+  @seguna-ops opens needs the approval of another code owner. This role does not include the
+  authority to recover the npm organization.
+- **Maintainer and code owner — [@t-shaguy](https://github.com/t-shaguy):** has the GitHub
+  `maintain` role and is listed in `CODEOWNERS`, so may approve a pull request the project lead
+  opens. Merging to `master`, npm organization recovery, and releases are outside this role.
 - **Contributor:** may propose issues and pull requests and participate in review. A contributor
   does not gain execution, release, secret, or policy authority through authorship.
 - **Security responder:** receives the minimum private access needed to triage an advisory. The
@@ -29,9 +38,12 @@ same change whenever those roles materially change.
 
 ## Decision process
 
-Routine changes proceed by pull request after required checks and code-owner review pass. Reviewers
-check scope, tests, security and failure behavior, documentation claims, licensing, and whether the
-change preserves independent authorization.
+Merging to `master` requires up-to-date checks and at least one code-owner approval. New reviewable
+pushes dismiss stale approvals. Someone other than the last pusher must approve the latest push.
+The ruleset applies to every maintainer, including the project lead.
+
+Reviewers check scope, tests, security and failure behavior, documentation claims, licensing, and
+whether the change preserves independent authorization.
 
 Trust-boundary, security-policy, release, dependency-exception, governance, and maintainer-access
 changes require explicit project-lead approval. Material disagreements are recorded in a public
@@ -73,18 +85,37 @@ changes, a conflict resolution in a merge included, are not exempt. Required-rev
 
 ## Access continuity and bus factor
 
-The repository has two people with project roles, public source and operational documentation,
-protected pull requests, keyless npm publication, and independently verifiable releases. These
-controls reduce recovery knowledge and credential concentration.
-
-They do not yet establish a bus factor of two. `@ocularminds` remains the sole code owner,
-ruleset-recovery principal, npm organization recovery authority, and final release authority. If
-the project lead becomes unavailable, the maintainer can triage, review, and prepare changes but
-cannot complete every protected recovery or publication action independently. The OpenSSF
-`access_continuity` and `bus_factor` answers therefore remain **Unmet**, with this section as the
-public justification.
+Three maintainers can approve changes as code owners. Both `@ocularminds` and `@seguna-ops`
+can merge an approved release pull request. The project lead retains protected-branch recovery,
+npm organization recovery, and final release authority. The OpenSSF `access_continuity` and
+`bus_factor` answers remain **Unmet** while those recovery responsibilities rest with one person.
 
 Those answers may change only after a second person has least-privilege access to private security
 reports, code-owner or protected-branch recovery, npm organization recovery, and emergency release
 operations, and has completed a documented recovery exercise. Expanding access merely to improve a
 badge score is not sufficient.
+
+### What an adopter keeps if the project lead is unavailable
+
+If the project lead became unavailable, adopters could continue using the following resources.
+
+- **The licence.** The runtime packages are Apache-2.0, and contributions come in under the
+  Developer Certificate of Origin with no copyright assignment or relicensing right collected, so no
+  released version can be closed later ([OPEN-CORE.md](../OPEN-CORE.md#questions-a-reviewer-will-ask)).
+  Anyone may fork and maintain it under the [trademark policy](../TRADEMARKS.md).
+- **An archived copy of every release**, deposited on Zenodo under concept DOI
+  [`10.5281/zenodo.22312955`](https://doi.org/10.5281/zenodo.22312955), independent of GitHub and
+  npm ([release metadata](../docs/zenodo-release-metadata.md)).
+- **A rebuild they can check.** The npm package is byte-for-byte reproducible from its commit
+  ([reproducible builds](../docs/reproducible-builds.md)), and each release carries checksums, an
+  SBOM and build provenance that verify offline ([verifying a release](../CONTRIBUTING.md#releases)).
+- **No dependency on Decionis in the runtime.** `SafeExecutor` has no Decionis-only path: every
+  feature works against any implementation of `DecisionAuthority` and `AuthorizationVerifier`, and
+  the published contracts and conformance vectors in `spec/` and `conformance/` let another party
+  implement or test either side.
+- **Records that stay checkable.** The executor's evidence journal and Decision Dossiers verify
+  offline with the published verifiers, without the project or the hosted service.
+
+An approved release can still publish through the normal workflow. Repairing that workflow may
+require the project lead's access to repository settings or npm recovery. The hosted Decionis
+service has its own commercial continuity terms.

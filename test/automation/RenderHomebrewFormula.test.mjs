@@ -36,7 +36,7 @@ describe("the Homebrew formula renderer", () => {
     for (const [index, target] of TARGETS.entries()) {
       assert.ok(
         formula.includes(
-          `https://github.com/decionis/agent-safe-pipeline/releases/download/v4.5.6/agentsafe-1.2.3-${target}.tar.gz`,
+          `https://github.com/decionis/agentsafe/releases/download/v4.5.6/agentsafe-1.2.3-${target}.tar.gz`,
         ),
         target,
       );
@@ -89,7 +89,7 @@ describe("the Homebrew formula renderer", () => {
     for (const [index, target] of TARGETS.entries()) {
       assert.ok(
         formula.includes(
-          `https://github.com/decionis/agent-safe-pipeline/releases/download/v4.5.6/govern-2.0.0-${target}.tar.gz`,
+          `https://github.com/decionis/agentsafe/releases/download/v4.5.6/govern-2.0.0-${target}.tar.gz`,
         ),
         target,
       );

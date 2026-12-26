@@ -23,7 +23,7 @@ description: |
   authorized, and forwards exactly the authorized request once, on a claimed
   single-use grant, or holds or refuses it, leaving chained evidence of each.
 vendor: Decionis, Inc.
-homepage: https://github.com/decionis/agent-safe-pipeline
+homepage: https://github.com/decionis/agentsafe
 license: Apache-2.0
 contents:
   - src: ./packaging/linux/build/agentsafe
@@ -53,4 +53,4 @@ rpm:
   summary: Execution-authority gateway for agents and APIs
 deb:
   fields:
-    Bugs: https://github.com/decionis/agent-safe-pipeline/issues
+    Bugs: https://github.com/decionis/agentsafe/issues

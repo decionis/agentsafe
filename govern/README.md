@@ -3,7 +3,7 @@
 **One verdict before a workflow step runs — a deploy, a migration, an infrastructure change, an
 agent's action — with a signed Decision Dossier of it.**
 
-[![Governed by Decionis](https://img.shields.io/badge/Governed%20by-Decionis-6D28D9?logo=shield&logoColor=white)](https://github.com/decionis/agent-safe-pipeline/tree/master/govern)
+[![Governed by Decionis](https://img.shields.io/badge/Governed%20by-Decionis-6D28D9?logo=shield&logoColor=white)](https://github.com/decionis/agentsafe/tree/master/govern)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
 
 Govern is one binary for any workflow runner — GitHub Actions, GitLab CI, Jenkins, or anything that
@@ -15,7 +15,7 @@ is decided locally: a Decionis that cannot be reached, or an answer outside the 
 refusal, and the command does not run.
 
 > **Where this lives.** Govern's source is this directory of
-> [`decionis/agent-safe-pipeline`](https://github.com/decionis/agent-safe-pipeline).
+> [`decionis/agentsafe`](https://github.com/decionis/agentsafe).
 > [`decionis/govern`](https://github.com/decionis/govern) is the address GitHub workflows use
 > (`uses: decionis/govern@v2`; `v1` is the earlier node20 action, which spoke the evaluate-decision
 > API) and the Marketplace listing. The version here is `2.2.0` ([`VERSION`](./VERSION)).
@@ -110,7 +110,7 @@ and [`examples/Jenkinsfile`](./examples/Jenkinsfile) show a job each.
 
 ## Install
 
-Govern ships with the repository's [releases](https://github.com/decionis/agent-safe-pipeline/releases)
+Govern ships with the repository's [releases](https://github.com/decionis/agentsafe/releases)
 as one static binary per platform: `govern-<version>-<os>-<arch>.tar.gz` for macOS and Linux on
 Apple silicon, ARM and x86-64, and `govern-<version>-windows-x64.zip` for Windows, each built
 twice on its own platform and shipped only when the two builds are the same bytes. Every archive
@@ -120,14 +120,14 @@ own build information (the modules linked in, the toolchain, the build settings,
 checksum) and attested beside them. A `GOVERN_VERSION` such as `2.2.0` pins a version, and the
 installer otherwise takes the newest release that carries one.
 
-| How            | Command                                                                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Installer      | `curl -fsSL https://raw.githubusercontent.com/decionis/agent-safe-pipeline/master/govern/install.sh \| sh`                              |
-| Homebrew       | `brew tap decionis/agent-safe https://github.com/decionis/agent-safe-pipeline && brew trust decionis/agent-safe && brew install govern` |
-| Go             | `go install github.com/decionis/agent-safe-pipeline/govern/v2/cmd/govern@v2.2.0`                                                        |
-| By hand        | download the archive and `SHA256SUMS` from the release, `shasum -a 256 -c SHA256SUMS`, extract, put `govern` on the path                |
-| Windows        | download `govern-<version>-windows-x64.zip` and `SHA256SUMS`, check the zip against the list, unpack, put `govern.exe` on the path      |
-| GitHub Actions | `uses: decionis/govern@v2` (the action builds or fetches the binary itself, on Windows runners too)                                     |
+| How            | Command                                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Installer      | `curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \| sh`                                   |
+| Homebrew       | `brew tap decionis/agent-safe https://github.com/decionis/agentsafe && brew trust decionis/agent-safe && brew install govern`      |
+| Go             | `go install github.com/decionis/agent-safe-pipeline/govern/v2/cmd/govern@v2.2.0`                                                   |
+| By hand        | download the archive and `SHA256SUMS` from the release, `shasum -a 256 -c SHA256SUMS`, extract, put `govern` on the path           |
+| Windows        | download `govern-<version>-windows-x64.zip` and `SHA256SUMS`, check the zip against the list, unpack, put `govern.exe` on the path |
+| GitHub Actions | `uses: decionis/govern@v2` (the action builds or fetches the binary itself, on Windows runners too)                                |
 
 [`install.sh`](./install.sh) does one thing: it detects the platform, downloads the archive and the
 release's `SHA256SUMS`, refuses to continue unless the archive's SHA-256 is the one the release
@@ -144,7 +144,7 @@ The Go module is `github.com/decionis/agent-safe-pipeline/govern/v2`; its tag,
 `go.mod` pins the toolchain so a `go install` builds the same bytes the release shipped.
 
 A release is verified the way the runtime's is: `shasum -a 256 -c SHA256SUMS`, and
-`gh attestation verify govern-<version>-<os>-<arch>.tar.gz --repo decionis/agent-safe-pipeline`
+`gh attestation verify govern-<version>-<os>-<arch>.tar.gz --repo decionis/agentsafe`
 (or the zip); the same command with `--predicate-type https://cyclonedx.org/bom` checks the SBOM
 attestation, and the SBOM itself names each archive it describes with its SHA-256.
 

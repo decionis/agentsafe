@@ -81,7 +81,7 @@ seconds, and exits `0`; the last line is `GATEWAY_STOPPED`.
 ## Verify the image
 
 ```bash
-gh attestation verify oci://ghcr.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline
+gh attestation verify oci://ghcr.io/decionis/agentsafe:<version> --repo decionis/agentsafe
 docker buildx imagetools inspect ghcr.io/decionis/agentsafe:<version>
 ```
 
@@ -91,9 +91,12 @@ tag. The Docker Hub copy verifies the same way, against the attestation the Dock
 made for that name:
 
 ```bash
-gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agent-safe-pipeline
+gh attestation verify oci://docker.io/decionis/agentsafe:<version> --repo decionis/agentsafe
 docker buildx imagetools inspect docker.io/decionis/agentsafe:<version>
 ```
+
+For 1.2.0 and earlier, attested before the repository moved from `decionis/agent-safe-pipeline`, use
+`--owner decionis` in place of `--repo decionis/agentsafe`.
 
 The two `inspect` digests are equal for every version; a difference is a reason to stop and to
 report it. Mirror the image into your own registry before a cluster pulls it; the

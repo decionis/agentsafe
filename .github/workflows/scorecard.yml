@@ -17,6 +17,7 @@ jobs:
       contents: read
       id-token: write
       security-events: write
+    # OpenSSF checks the whole job before accepting its result. Every step must use an approved action.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
@@ -37,9 +38,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: scorecard-results
-          path: results.sarif
+          path: |
+            results.sarif
+            results.json
           if-no-files-found: warn
-          retention-days: 5
+          retention-days: 14
       - name: Upload Scorecard results to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1

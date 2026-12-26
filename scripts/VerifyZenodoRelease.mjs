@@ -14,7 +14,7 @@ const doiResolverUrl = "https://doi.org";
  * verifier and where it lives, which is also the courtesy an API owner asks.
  */
 export const REQUEST_USER_AGENT =
-  "agent-safe-pipeline-release-verifier (+https://github.com/decionis/agent-safe-pipeline)";
+  "agent-safe-pipeline-release-verifier (+https://github.com/decionis/agentsafe)";
 const versionDoiPattern = /^10\.5281\/zenodo\.\d+$/;
 
 class PermanentVerificationError extends Error {}

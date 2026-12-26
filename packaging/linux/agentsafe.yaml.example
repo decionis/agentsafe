@@ -1,6 +1,6 @@
 # AgentSafe gateway configuration for the system service. Copy to
 # /etc/agentsafe/agentsafe.yaml and edit; the reference is
-# https://github.com/decionis/agent-safe-pipeline/blob/master/docs/reference/config.md
+# https://github.com/decionis/agentsafe/blob/master/docs/reference/config.md
 version: 1
 
 gateway:

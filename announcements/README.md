@@ -16,7 +16,7 @@ product: agentsafe # agentsafe, control or commerce
 summary: >-
   One or two plain-text sentences, at most 280 characters. The organization page and the email
   show this.
-url: https://github.com/decionis/agent-safe-pipeline/blob/master/docs/gateway/xml.md
+url: https://github.com/decionis/agentsafe/blob/master/docs/gateway/xml.md
 email: false # true only for news a Decionis user would want in their inbox
 ---
 
@@ -34,7 +34,7 @@ When there is none, it writes a short post listing the release's CHANGELOG headi
 never emailed. Then it:
 
 1. posts each to this repository's
-   [Announcements](https://github.com/decionis/agent-safe-pipeline/discussions/categories/announcements),
+   [Announcements](https://github.com/decionis/agentsafe/discussions/categories/announcements),
    once: a rerun finds its marker and posts nothing;
 2. sends each to the organization's hub, [`decionis/.github`](https://github.com/decionis/.github),
    which adds it to "What's new" on [github.com/decionis](https://github.com/decionis), posts it to

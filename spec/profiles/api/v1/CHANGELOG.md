@@ -2,6 +2,16 @@
 
 Every entry names the pull request that made it and the vectors that pin it.
 
+## 2026-12-25: who acts for the subject
+
+- §7.3: a component MAY state the actor of the session's token (RFC 8693 `act`, its outermost
+  `sub`) as `session.actor` beside `session.subject`, and MUST refuse an `act` that names no `sub`
+  of 1 to 200 characters. The definition, its schema and its vectors are unchanged: this is the
+  trusted context, not the profile.
+- §7.3: a component that states the actor also states the whole delegation as `actor_chain` (the
+  one acting now first) and `actor_depth`, and refuses a chain of more than four levels or with a
+  level it cannot read. A hold for approval SHOULD end no later than the session that admitted it.
+
 ## 2026-10-31: effects, as `agent-safe.profile.api/1.1`
 
 The definition is closed, so the new field is a new minor version: every 1 definition, match and

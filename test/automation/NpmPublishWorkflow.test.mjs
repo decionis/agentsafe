@@ -38,7 +38,7 @@ describe("keyless release tag workflow", () => {
     assert.match(workflow, /GITSIGN_TOKEN_PROVIDER: github-actions/);
     assert.match(
       workflow,
-      /EXPECTED_IDENTITY: https:\/\/github\.com\/decionis\/agent-safe-pipeline\/\.github\/workflows\/deploy\.yml@refs\/heads\/master/,
+      /EXPECTED_IDENTITY: https:\/\/github\.com\/decionis\/agentsafe\/\.github\/workflows\/deploy\.yml@refs\/heads\/master/,
     );
     assert.match(workflow, /git tag --sign "\$RELEASE_TAG" "\$TARGET_SHA"/);
     assert.match(workflow, /gitsign verify-tag/);

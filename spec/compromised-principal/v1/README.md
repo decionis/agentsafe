@@ -241,7 +241,7 @@ published beside `/1`; a result keeps the version it was reported under.
 A case that a reasonable system cannot run, a statement that favors one implementation's design
 over another that meets the same property, or an error in this document is reported the same
 way, or, where it touches security, through the
-[security policy](https://github.com/decionis/agent-safe-pipeline/security/policy).
+[security policy](https://github.com/decionis/agentsafe/security/policy).
 
 ## Appendix A: the reference setup
 

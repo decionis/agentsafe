@@ -124,6 +124,59 @@ describe("SubjectSessions", () => {
   });
 });
 
+describe("who acts for the subject", () => {
+  it("is held with the session, by exchange and per request", async () => {
+    const delegated: SubjectTokenVerifier = {
+      verify: async (token) => ({
+        subject: token,
+        actor: "synthetic-agent-app",
+        actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
+        expiresAt: Date.now() + 60_000,
+      }),
+    };
+    const sessions = new SubjectSessions(delegated, { ttlSeconds: 900, clock: () => Date.now() });
+    const answer = await sessions.exchange(form("synthetic-user-1"));
+    if (answer.status !== 200) throw new Error("expected a session");
+    expect(answer.session).toMatchObject({
+      subject: "synthetic-user-1",
+      actor: "synthetic-agent-app",
+      actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
+    });
+    expect(await sessions.resolve({ "agentsafe-session": answer.body.access_token })).toMatchObject(
+      { subject: "synthetic-user-1", actor: "synthetic-agent-app" },
+    );
+    expect(await sessions.resolve({ "agentsafe-subject-token": "synthetic-user-2" })).toMatchObject(
+      {
+        subject: "synthetic-user-2",
+        actor: "synthetic-agent-app",
+        actorChain: ["synthetic-agent-app", "synthetic-orchestrator"],
+      },
+    );
+    // A token that names no actor gives a session with none.
+    const plain = new SubjectSessions(echo(Date.now() + 60_000), {
+      ttlSeconds: 900,
+      clock: () => Date.now(),
+    });
+    const alone = await plain.resolve({ "agentsafe-subject-token": "synthetic-user-3" });
+    expect(alone).not.toHaveProperty("actor");
+    expect(alone).not.toHaveProperty("actorChain");
+    // A verifier that names an actor but no chain gives neither: both, or none.
+    const half = new SubjectSessions(
+      {
+        verify: async (token) => ({
+          subject: token,
+          actor: "synthetic-agent-app",
+          expiresAt: Date.now() + 60_000,
+        }),
+      },
+      { ttlSeconds: 900, clock: () => Date.now() },
+    );
+    const partial = await half.resolve({ "agentsafe-subject-token": "synthetic-user-4" });
+    expect(partial).not.toHaveProperty("actor");
+    expect(partial).not.toHaveProperty("actorChain");
+  });
+});
+
 describe("IssuerSubjectVerifier", () => {
   it("reads the subject from the configured claim, a number as its decimal string", async () => {
     const { privateKey, publicKey } = await generateKeyPair("ES256");
@@ -150,6 +203,83 @@ describe("IssuerSubjectVerifier", () => {
     await expect(verifier.verify(await sign({ customer: true }))).rejects.toThrow(
       "JWT_SUBJECT_UNKNOWN",
     );
+  });
+
+  it("reads RFC 8693's act claim as who acts for the subject, and refuses one it cannot read", async () => {
+    const { privateKey, publicKey } = await generateKeyPair("RS256");
+    const jwk = { ...(await exportJWK(publicKey)), kid: "k2", alg: "RS256" };
+    const jwt = new WorkloadJwtVerifier({
+      audiences: ["agentsafe-gateway"],
+      keys: { keys: [jwk] },
+      clockToleranceSeconds: 0,
+    });
+    // The shape an agent platform issues for an agent acting for a person:
+    // the person as sub, the agent application in act.
+    const sign = (claims: Record<string, unknown>): Promise<string> =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: "RS256", kid: "k2", typ: "at+jwt" })
+        .setIssuer("https://synthetic-zone.idp.example")
+        .setAudience("agentsafe-gateway")
+        .setSubject("synthetic-user-1")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+    const verifier = new IssuerSubjectVerifier(jwt, "https://synthetic-zone.idp.example", "sub");
+    const delegated = await verifier.verify(
+      await sign({
+        sub_profile: "user",
+        act: { sub: "synthetic-agent-app", sub_profile: "app" },
+      }),
+    );
+    expect(delegated).toMatchObject({
+      subject: "synthetic-user-1",
+      actor: "synthetic-agent-app",
+      actorChain: ["synthetic-agent-app"],
+    });
+    // The outermost act is the one acting now; each nested one is the one before.
+    const chained = await verifier.verify(
+      await sign({ act: { sub: "synthetic-agent-b", act: { sub: "synthetic-agent-a" } } }),
+    );
+    expect(chained.actor).toBe("synthetic-agent-b");
+    expect(chained.actorChain).toEqual(["synthetic-agent-b", "synthetic-agent-a"]);
+    const nest = (subs: string[]): Record<string, unknown> =>
+      subs.reduceRight<Record<string, unknown> | null>(
+        (inner, sub) => (inner === null ? { sub } : { sub, act: inner }),
+        null,
+      ) ?? {};
+    // Four levels, the links a delegated grant chain may have, and no more.
+    expect(
+      (await verifier.verify(await sign({ act: nest(["d", "c", "b", "a"]) }))).actorChain,
+    ).toEqual(["d", "c", "b", "a"]);
+    await expect(
+      verifier.verify(await sign({ act: nest(["e", "d", "c", "b", "a"]) })),
+    ).rejects.toThrow("JWT_ACTOR_INVALID");
+    // A nested level is read as strictly as the outermost.
+    for (const inner of ["synthetic-agent-a", null, {}, { sub: 7 }, { sub: "a".repeat(201) }]) {
+      await expect(
+        verifier.verify(await sign({ act: { sub: "synthetic-agent-b", act: inner } })),
+        JSON.stringify(inner),
+      ).rejects.toThrow("JWT_ACTOR_INVALID");
+    }
+    const plain = await verifier.verify(await sign({}));
+    expect(plain).not.toHaveProperty("actor");
+    expect(plain).not.toHaveProperty("actorChain");
+    for (const act of [
+      "synthetic-agent-app",
+      ["synthetic-agent-app"],
+      null,
+      {},
+      { sub: 7 },
+      { sub: "" },
+      { sub: "a".repeat(201) },
+    ]) {
+      await expect(verifier.verify(await sign({ act })), JSON.stringify(act)).rejects.toThrow(
+        "JWT_ACTOR_INVALID",
+      );
+    }
+    expect(
+      (await verifier.verify(await sign({ act: { sub: "a".repeat(200) } }))).actor,
+    ).toHaveLength(200);
   });
 });
 

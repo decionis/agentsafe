@@ -14,7 +14,7 @@ tags and are not retroactively changed.
 The accepted signer is deliberately narrow:
 
 - certificate identity:
-  `https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master`
+  `https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master`
 - certificate issuer: `https://token.actions.githubusercontent.com`
 - target: the exact commit selected by the release workflow from `master`
 
@@ -36,7 +36,7 @@ Install gitsign using the instructions for your platform, then run:
 tag=vX.Y.Z
 git fetch origin "refs/tags/$tag:refs/tags/$tag"
 gitsign verify-tag \
-  --certificate-identity "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master" \
+  --certificate-identity "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   "$tag"
 git show --no-patch --format=fuller "$tag"
@@ -47,6 +47,12 @@ The final command prints the commit the signed tag protects. Confirm it matches
 the target commit shown by the corresponding GitHub release before using the
 attached tarball or SBOM. A valid cryptographic signature with a different
 identity, issuer, or target does not satisfy this policy.
+
+Tags up to and including `v1.2.0` were signed before the repository moved from
+`decionis/agent-safe-pipeline` to `decionis/agentsafe` on 24 December 2026, so their identity
+names the old repository:
+`https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master`.
+Use that identity for those tags and the one above for every later tag.
 
 ## Govern's module tag
 

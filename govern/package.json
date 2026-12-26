@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/decionis/agent-safe-pipeline.git",
+    "url": "git+https://github.com/decionis/agentsafe.git",
     "directory": "govern"
   },
   "scripts": {

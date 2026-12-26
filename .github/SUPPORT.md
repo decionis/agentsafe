@@ -3,13 +3,13 @@
 Where to take each kind of question about AgentSafe. Support for the hosted Decionis service is
 outside this repository.
 
-| You have                     | Where it goes                                                                                                                                                                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A suspected vulnerability    | Privately, never in a public issue: the [reporting form](https://github.com/decionis/agent-safe-pipeline/security/advisories/new) or [security@decionis.com](mailto:security@decionis.com). [SECURITY.md](../SECURITY.md) has the response targets. |
-| A question                   | [GitHub Discussions](https://github.com/decionis/agent-safe-pipeline/discussions): how to adopt AgentSafe, whether it fits, what a term or a verdict means. The [glossary](../docs/glossary.md) may answer it first.                                |
-| A bug or a documentation gap | A [GitHub issue](https://github.com/decionis/agent-safe-pipeline/issues/new).                                                                                                                                                                       |
-| A change you want to make    | A pull request, as [CONTRIBUTING.md](../CONTRIBUTING.md) describes.                                                                                                                                                                                 |
-| The hosted Decionis service  | [decionis.com/contact](https://decionis.com/contact).                                                                                                                                                                                               |
+| You have                     | Where it goes                                                                                                                                                                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A suspected vulnerability    | Privately, never in a public issue: the [reporting form](https://github.com/decionis/agentsafe/security/advisories/new) or [security@decionis.com](mailto:security@decionis.com). [SECURITY.md](../SECURITY.md) has the response targets. |
+| A question                   | [GitHub Discussions](https://github.com/decionis/agentsafe/discussions): how to adopt AgentSafe, whether it fits, what a term or a verdict means. The [glossary](../docs/glossary.md) may answer it first.                                |
+| A bug or a documentation gap | A [GitHub issue](https://github.com/decionis/agentsafe/issues/new).                                                                                                                                                                       |
+| A change you want to make    | A pull request, as [CONTRIBUTING.md](../CONTRIBUTING.md) describes.                                                                                                                                                                       |
+| The hosted Decionis service  | [decionis.com/contact](https://decionis.com/contact).                                                                                                                                                                                     |
 
 ## Before you open an issue
 

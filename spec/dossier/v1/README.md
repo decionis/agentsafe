@@ -600,7 +600,7 @@ Changes are proposed and decided in the open, in this repository:
 
 A mistake in this document, a vector that cannot be reproduced, or a disagreement between this
 document and `@decionis/verify` is reported the same way, or, where it touches security, through
-the [security policy](https://github.com/decionis/agent-safe-pipeline/security/policy).
+the [security policy](https://github.com/decionis/agentsafe/security/policy).
 
 ## 15. References
 

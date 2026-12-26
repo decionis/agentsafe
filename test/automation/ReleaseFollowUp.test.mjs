@@ -161,7 +161,7 @@ describe("the Go verifier's module tag", () => {
     assert.match(tag.run, /gitsign verify-tag/);
     assert.equal(
       tag.env.EXPECTED_IDENTITY,
-      "https://github.com/decionis/agent-safe-pipeline/.github/workflows/deploy.yml@refs/heads/master",
+      "https://github.com/decionis/agentsafe/.github/workflows/deploy.yml@refs/heads/master",
     );
     assert.match(deployText, /verifier_go_tag="verifiers\/envoy\/v\$\{verifier_go_version\}"/);
   });
@@ -220,7 +220,7 @@ const runFormulaStep = async (name, { branchExists, changesMaster, openPulls, bo
         PATH: `${bin}:${process.env.PATH}`,
         GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
         GH_TOKEN: "actions-token",
-        GH_REPO: "decionis/agent-safe-pipeline",
+        GH_REPO: "decionis/agentsafe",
         PR_BOT_TOKEN: botToken,
         RUNTIME_VERSION: "1.0.0",
         GOVERN_VERSION: "2.3.0",
