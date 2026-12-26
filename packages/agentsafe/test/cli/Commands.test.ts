@@ -39,6 +39,7 @@ describe("the command dispatch", () => {
       "verify bundle",
       "serve",
       "probe-containment",
+      "authority",
     ]) {
       expect(usage("1")).toContain(name);
     }
@@ -54,6 +55,10 @@ describe("the command dispatch", () => {
       expect(io.exits).toEqual([2]);
       expect(io.err.join("")).toContain("upstream");
     }
+    const authority = fakeProcess();
+    await runGatewayCommand("authority", [], authority);
+    expect(authority.exits).toEqual([2]);
+    expect(authority.err.join("")).toContain("AUTHORITY_POLICY_REQUIRED");
     const intercept = fakeProcess();
     await runGatewayCommand("intercept", ["--nope"], intercept);
     expect(intercept.exits).toEqual([2]);

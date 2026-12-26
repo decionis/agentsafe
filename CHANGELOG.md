@@ -5,6 +5,14 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime: `agentsafe authority` answers the Decionis SDKs' grant path on your own signed policy:
+  `POST /v1/authority/grants`, the grant's claim and its receipt, with the hosted contract's status
+  codes, body shapes and reason codes. The published `decionis-java` 0.3.0 client's
+  `enforceAndExecute` runs an allowed action once on a claimed grant and records its outcome, with
+  no change and no account; nothing is sent to Decionis. Each decision, claim and outcome is linked
+  on the `agent-safe.authority-events/1` chain (`agentsafe verify chain`). Escalations are answered
+  as the verdict, with no grant, for now; `evaluate-decision` and holds for `agentsafe approve`
+  come next. [`agentsafe authority`](./docs/authority/localauthority.md).
 - Runtime: the gateway's `/mcp` holds a tool call your own policy escalates for
   `agentsafe approve`, as `agentsafe mcp` does on stdio. In enforcement with `--policy-bundle`, the
   model is told the hold id (`approver: "local"`, `hold.holdId`); once approved, the same call made

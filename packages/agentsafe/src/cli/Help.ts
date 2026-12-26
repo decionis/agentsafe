@@ -11,6 +11,8 @@ export function usage(version: string): string {
     "                       --workspace-default pins the runtime key's workspace mode in a fresh named config",
     "  proxy                Run the gateway (--upstream URL, --port N, --mode SHADOW|ENFORCEMENT)",
     "  run                  Run the gateway from agentsafe.yaml (same command, file first)",
+    "  authority            Answer an SDK's grant, claim and receipt on your own signed policy",
+    "                       (--policy-bundle FILE --trust-jwks FILE --api-key-file FILE [--mode M] [--listen H:P])",
     "  intercept            Run the transparent interceptor: observe every destination, govern the listed ones",
     "  host                 Serve hosted gateways from a registry (--registry FILE, --tenant ID)",
     "  mcp                  Govern an MCP server's tools: an MCP server on stdio in front of it",

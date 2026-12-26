@@ -1,6 +1,7 @@
 import { packageVersion } from "../Version.js";
 import type { CliProcess } from "./CliProcess.js";
 import { runAccept } from "./Accept.js";
+import { runAuthority } from "./Authority.js";
 import { runConfig } from "./ConfigCommand.js";
 import { runDoctor } from "./Doctor.js";
 import { runDossier } from "./Dossier.js";
@@ -21,6 +22,7 @@ export const GATEWAY_COMMANDS = [
   "init",
   "proxy",
   "gateway",
+  "authority",
   "run",
   "intercept",
   "host",
@@ -60,6 +62,9 @@ export async function runGatewayCommand(
     case "gateway":
     case "run":
       await runProxy(io, argv);
+      return;
+    case "authority":
+      await runAuthority(io, argv);
       return;
     case "intercept":
       await runIntercept(io, argv);

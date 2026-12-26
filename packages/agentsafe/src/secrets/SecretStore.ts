@@ -9,6 +9,7 @@ import type { SecretHandle } from "./SecretHandle.js";
 export type SecretName =
   | (typeof SECRET_KEYS)[number]
   | "AGENTSAFE_GATEWAY_TOKEN"
+  | "AGENTSAFE_AUTHORITY_API_KEY"
   | "AGENTSAFE_MCP_UPSTREAM_CREDENTIAL"
   | "AGENTSAFE_MCP_SESSION_KEY"
   | "AGENTSAFE_ACCEPTANCE_KEY"

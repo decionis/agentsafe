@@ -2067,6 +2067,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/http/AuthorityHttpServer.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/http/ExecutorHttpServer.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -3250,6 +3256,18 @@
     },
     {
       "path": "packages/agentsafe/test/adapters/evm/JsonRpcEvmTransport.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/authority/AuthorityService.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/cli/Authority.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false

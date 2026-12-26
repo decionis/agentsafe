@@ -4,7 +4,6 @@ import {
   FileBundleSource,
   LocalAuthorizationVerifier,
   LocalGrants,
-  type AuthorizationVerifier,
   type DecisionAuthority,
   type DecisionEvaluationMode,
   type EdgeDecisionRecord,
@@ -48,7 +47,7 @@ export interface OwnPolicyOptions {
 /** A running authority on your own policy: what decides, what consumes its grants, and how to stop. */
 export interface OwnPolicyAuthority {
   readonly authority: DecisionAuthority;
-  readonly verifier: AuthorizationVerifier;
+  readonly verifier: LocalAuthorizationVerifier;
   /** Where this process's grants are issued; a local approval issues its grant here too. */
   readonly grants: LocalGrants;
   readonly kids: readonly string[];

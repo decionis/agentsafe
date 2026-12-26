@@ -27,6 +27,8 @@ you have not run anything yet.
 - [Agent frameworks](./frameworks/govern-tool.md) with `governTool()`, and
   [Python agents](./frameworks/python.md), [Java and Spring Boot](./frameworks/java.md).
 - [The library](./library.md), in-process TypeScript.
+- [`agentsafe authority`](./authority/localauthority.md), the Java, .NET and Node SDKs' grant path
+  on your own signed policy.
 - [The trusted executor](./reference/executor.md), and the [deployment kit](../deploy/README.md).
 - [Govern](./govern.md), the gate for CI workflows.
 - [Shadow mode](./shadow-mode.md), the rollout path.
