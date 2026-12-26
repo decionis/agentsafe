@@ -135,6 +135,22 @@ lapse (a few minutes), so protect it as you protect the API key. Give each repli
 `--evidence-dir`: each chain records what that replica did, so one grant's claim and outcome may be
 on another replica's chain than its decision.
 
+## When it cannot decide, it fails closed
+
+Nothing is granted on a guess. Each of these is a `503`, which the SDK treats as an authority error:
+`enforceAndExecute` runs nothing (`AUTHORITY_ERROR`), and `enforce` throws.
+
+| When                                                                                 | Answer                                     |
+| ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| The policy cannot be asked: the bundle has expired, or the kernel refuses the intent | `503 EXECUTION_AUTHORITY_UNAVAILABLE`      |
+| The store cannot be reached, or the memory store is full                             | `503 EXECUTION_GRANTS_UNAVAILABLE`         |
+| An outcome cannot be written to the evidence chain; nothing is recorded, send again  | `503 EXECUTION_AUTHORITY_UNAVAILABLE`      |
+| An escalation is asked of an authority in `SHADOW`                                   | `503 MANAGED_ESCALATION_UNAVAILABLE`       |
+| `agentsafe approve` while the store cannot be reached                                | `503`, reason `LOCAL_APPROVAL_UNAVAILABLE` |
+
+It refuses to start when the store cannot be reached, and `/_agentsafe/readyz` answers `503` once it
+is stopping.
+
 ## What it does not do
 
 - **Evidence only Decionis can verify.** A person's Presence proof or a producer's signed signal is
@@ -149,7 +165,9 @@ Each decision (`EDGE_DECISION`), claim (`AUTHORITY_GRANT_CLAIMED`), outcome
 (`EDGE_EXECUTION_FINALIZED`), hold (`AUTHORITY_ESCALATION_HELD`) and answer (`LOCAL_APPROVAL`) is a
 line on the `agent-safe.authority-events/1` chain, in
 `evidence.jsonl` under `--evidence-dir` (else on standard output), with the process's start and
-stop. A restart goes on from the last line. Check it with:
+stop. The outcome line is written before the outcome is stored; if another receipt for the same
+claim was stored first, an `AUTHORITY_RECEIPT_REFUSED` line follows it, so the chain never claims
+an outcome that was not recorded. A restart goes on from the last line. Check it with:
 
 ```sh
 agentsafe verify chain evidence/evidence.jsonl

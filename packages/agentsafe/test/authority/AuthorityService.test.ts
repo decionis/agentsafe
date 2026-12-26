@@ -358,6 +358,12 @@ describe("a decision without a grant", () => {
 
   it("never grants a shadow request, and drops the grant the kernel issued", async () => {
     const h = await harness();
+    const taken: string[] = [];
+    const take = h.own.grants.take.bind(h.own.grants);
+    h.own.grants.take = (token) => {
+      taken.push(token);
+      return take(token);
+    };
     const grant = request(h.clock, { amount_minor: 5 }, { mode: "SHADOW" });
     const decision = body(await h.service.grant(grant, null));
     expect(decision).toMatchObject({
@@ -366,6 +372,24 @@ describe("a decision without a grant", () => {
       mode: "SHADOW",
       authority_classification: "OBSERVATIONAL",
       execution_token: null,
+    });
+    // The kernel issued a grant for the ALLOW; it was taken at once, so it
+    // can be taken no more, and it was never a grant this service would claim.
+    expect(taken).toHaveLength(1);
+    const kernelToken = taken[0] as string;
+    expect(take(kernelToken)).toBeUndefined();
+    expect(
+      await h.service.claim(
+        {
+          execution_token: kernelToken,
+          intent_hash: grant["intent_hash"],
+          intent: bindingOf(grant),
+        },
+        null,
+      ),
+    ).toEqual({
+      status: 409,
+      body: { valid: false, reason_codes: ["invalid_token"], claims: null },
     });
     h.own.stop();
   });
@@ -794,6 +818,23 @@ describe("a receipt refused", () => {
     );
     // Nothing was recorded, so the receipt can still be given.
     expect((await h.service.receipt(receipt, null)).status).toBe(200);
+    h.own.stop();
+  });
+
+  it("by the store after its outcome line was written, which the chain then says", async () => {
+    const store = new MemoryAuthorityStore();
+    const h = await harness({ store });
+    const { receipt } = await claimed(h);
+    store.finalizeGrant = async () => false;
+    expect(await h.service.receipt(receipt, null)).toEqual(refused("NONCE_REPLAY_DETECTED"));
+    expect(h.lines.slice(-2).map((line) => line["event"])).toEqual([
+      "EDGE_EXECUTION_FINALIZED",
+      "AUTHORITY_RECEIPT_REFUSED",
+    ]);
+    expect(h.lines.at(-1)).toMatchObject({
+      reason_codes: ["NONCE_REPLAY_DETECTED"],
+      outcome: "COMMITTED",
+    });
     h.own.stop();
   });
 

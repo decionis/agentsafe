@@ -288,7 +288,19 @@ export class AuthorityService {
         request.outcome,
         now,
       );
-      if (!finalized) return notFinalized("NONCE_REPLAY_DETECTED");
+      if (!finalized) {
+        // Another receipt for this claim was recorded first: the line above
+        // is not this attempt's outcome, and the chain says so.
+        this.options.link({
+          event: "AUTHORITY_RECEIPT_REFUSED",
+          intent_id: grant.intentId,
+          intent_hash: grant.intentHash,
+          decision_id: grant.decisionId,
+          outcome: request.outcome,
+          reason_codes: ["NONCE_REPLAY_DETECTED"],
+        });
+        return notFinalized("NONCE_REPLAY_DETECTED");
+      }
       return {
         status: 200,
         body: {
