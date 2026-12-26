@@ -5,6 +5,15 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime: the gateway's `/mcp` holds a tool call your own policy escalates for
+  `agentsafe approve`, as `agentsafe mcp` does on stdio. In enforcement with `--policy-bundle`, the
+  model is told the hold id (`approver: "local"`, `hold.holdId`); once approved, the same call made
+  again in the same agent session runs once, on a single-use grant bound to the held intent. Before,
+  such a call was refused as one nobody could approve (`ESCALATION_NOT_RESUMABLE`,
+  `PRESENCE_NOT_CONFIGURED`). A gateway with no approval channel open still refuses it, now naming
+  no Presence (`approver: "none"`). An agent platform that reaches its MCP servers over HTTP can now
+  be run on your own policy with a person in the loop and no Decionis account.
+  [Approve or deny a hold](./docs/quickstart/localpolicy.md#through-the-gateways-mcp).
 - Runtime: a subject token's `act` claim (RFC 8693) is stated to the policy as `session.actor`:
   the outermost actor's `sub`, beside `session.subject`, on the HTTP gateway and on MCP served
   through it. An agent identity such as Keycard's, with the person in `sub` and the agent

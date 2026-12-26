@@ -486,7 +486,8 @@ it yours. Nothing is sent.
 Answers a hold of your own policy on the gateway or `agentsafe mcp` running on this machine
 ([page](../quickstart/localpolicy.md#approve-or-deny-a-hold)). In front of an HTTP service,
 `approve` runs the held request once, on a single-use grant bound to its intent; through
-`agentsafe mcp` it lets the same call run once when the agent makes it again ("runs once when the
+`agentsafe mcp`, or the gateway's `/mcp`, it lets the same call run once when the agent makes it
+again ("runs once when the
 agent makes the same call again"). `deny` refuses it and nothing runs. Either is a
 `LOCAL_APPROVAL` line on the gateway's evidence chain naming the hold, the decision, when, and who:
 the operating-system user, or `--as` (letters, digits, space and `._@+-`, up to 128). It is

@@ -543,6 +543,12 @@ mcp:
   `initialize`. A sealed session is then ended only by the agent's `DELETE`: dropped when idle,
   or when the process stops, it goes on elsewhere, and the MCP server's own expiry ends one
   nobody deletes. An id past `mcp.sessionMaxAgeSeconds`, or sealed under another key, is `404`.
+- **Escalations.** With a Decionis key and managed Presence, a held call is resumed when the
+  agent makes the same call again, once approved. With your own policy (`--policy-bundle`), an
+  operator on the gateway's machine answers it with `agentsafe approve <hold_id>`, and the same
+  call made again in the same session runs once
+  ([Through the gateway's `/mcp`](../quickstart/localpolicy.md#through-the-gateways-mcp)). Otherwise the model is told nobody
+  can approve it (`ESCALATION_NOT_RESUMABLE`).
 - **JSON only.** Each request is answered with one JSON message; the endpoint opens no event
   stream (`GET /mcp` is `405`), so `notifications/tools/list_changed` is not relayed and
   `initialize` advertises `listChanged: false`. An `Accept` that admits no JSON is `406`. Behind,

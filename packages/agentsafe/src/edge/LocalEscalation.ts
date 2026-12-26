@@ -36,7 +36,12 @@ export interface LocalAnswerOutcome {
   readonly status: number;
   readonly state: "ALLOW" | "BLOCK" | "ERROR";
   readonly execution: "AWAITING_CALL" | "NOT_FORWARDED";
-  readonly body: Record<string, unknown>;
+  readonly body: Record<string, unknown> & {
+    readonly state: "ALLOW" | "BLOCK" | "ERROR";
+    readonly verdict: "ALLOW" | "BLOCK" | null;
+    readonly reason_codes: readonly string[];
+    readonly execution: "AWAITING_CALL" | "NOT_FORWARDED";
+  };
 }
 
 export interface LocalEscalationOptions {
@@ -52,7 +57,7 @@ export interface LocalEscalationOptions {
 
 /**
  * Your own policy's `ESCALATE`, answered by an operator on this machine, for
- * `agentsafe mcp`. A held call is kept under its intent id (the hold id);
+ * `agentsafe mcp` and for the gateway's `/mcp`. A held call is kept under its intent id (the hold id);
  * `agentsafe approve` or `deny` answers it through the process's loopback
  * channel. Nothing runs at the answer: the agent is waiting for no reply, so
  * an approved call runs once when the agent makes the same call again, on a

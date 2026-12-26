@@ -11,8 +11,8 @@ What you get, and what you do not:
   the process; a `BLOCK` runs nothing.
 - **An ESCALATE is held for you to answer.** Nothing runs until an operator on the same machine
   runs `agentsafe approve <hold_id>` or `agentsafe deny <hold_id>`. In front of an HTTP service an
-  approval runs the held request once; through `agentsafe mcp` the agent is told the hold id, and
-  an approved call runs once when the agent makes it again. See
+  approval runs the held request once; through `agentsafe mcp`, or the gateway's `/mcp`, the agent
+  is told the hold id, and an approved call runs once when the agent makes it again. See
   [Approve or deny a hold](#approve-or-deny-a-hold).
 - **Nothing is sent to Decionis.** With no key there is no entitlement to fetch, no usage to count or
   report and no licence to check, and the gateway does none of them. The evidence chain is written
@@ -166,6 +166,19 @@ is refused (`LOCAL_APPROVAL_DENIED`); once it has run, the same call is a new de
 A changed argument is a different intent, decided afresh. A hold lasts five minutes, the longest
 an intent may live; after that the same call is decided afresh. The process keeps at most 1,000
 holds, in memory.
+
+### Through the gateway's `/mcp`
+
+The gateway's [`/mcp`](../gateway/configuration.md#mcp-mcp), for agents that connect over HTTP,
+holds an escalated tool call on your own policy as `agentsafe mcp` does: the model is told the
+hold id, and once you approve, the same call runs once when the agent makes it again. A hold
+belongs to the agent session that made the call: the same call from another session (after the
+client initializes again, for example) is a new intent, held on its own. It lasts as long as the gateway's intents (`intentTtlSeconds`, 120 seconds by default), and
+lives in the gateway's memory, not in `holds.dir`, so a restart drops it. `agentsafe approve`
+reaches the gateway through the channel file `agentsafe proxy` writes; the gateway answers both
+its HTTP holds and its MCP holds there. Without that channel (a gateway started some other way),
+the model is told plainly that nobody here can approve the call (`ESCALATION_NOT_RESUMABLE`,
+`approver: "none"`), and it does not run.
 
 `agentsafe mcp` writes its channel file the same way, under the port of a loopback listener of its
 own, and removes it when the client stops it. In shadow nothing is held, so no channel is opened.

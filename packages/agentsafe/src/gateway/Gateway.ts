@@ -64,7 +64,7 @@ import {
 import { coverageOf } from "../acceptance/Coverage.js";
 import { AUTHORITY_UNREACHABLE, recordingUpstream } from "../acceptance/OutageDoubles.js";
 import { EffectAwareGrantVerifier } from "../adapters/EffectAwareGrantVerifier.js";
-import { McpGuard, type McpSession } from "../adapters/mcp/McpGuard.js";
+import { McpGuard, type McpGuardOptions, type McpSession } from "../adapters/mcp/McpGuard.js";
 import { McpHttpClient } from "../adapters/mcp/McpHttpClient.js";
 import { McpHttpFront } from "../adapters/mcp/McpHttpFront.js";
 import { MAX_MESSAGE_BYTES } from "../adapters/mcp/McpJsonRpc.js";
@@ -75,6 +75,7 @@ import {
   type McpSessionState,
 } from "../adapters/mcp/McpSessionSeal.js";
 import type { LoadPg } from "../edge/EdgeReplay.js";
+import { LocalEscalation } from "../edge/LocalEscalation.js";
 import { NoHostedAuthority } from "../edge/NoHostedAuthority.js";
 import { EdgeRuntime } from "../service/EdgeRuntime.js";
 import { EffectEvidenceRegister } from "../adapters/EffectEvidenceRegister.js";
@@ -575,6 +576,12 @@ export class Gateway {
   private readonly exposure: ExposureGate | null;
   /** `/mcp`, when the configuration has an `mcp` section; null otherwise. */
   public readonly mcp: McpHttpFront | null;
+  /**
+   * With your own policy enforced and an `mcp` section: the calls `/mcp`
+   * holds for `agentsafe approve` or `deny`, shared by every agent session;
+   * null otherwise.
+   */
+  private readonly mcpLocal: LocalEscalation | null;
   private readonly mcpEgress: GuardedFetch | null;
 
   private constructor(
@@ -726,6 +733,20 @@ export class Gateway {
           ];
     this.runs = acceptance === null ? null : new AcceptanceRuns(this.acceptanceHost(acceptance));
     this.mcpEgress = mcp?.egress ?? null;
+    this.mcpLocal =
+      config.mcp === null ||
+      !config.authority.ownPolicy ||
+      config.authority.mode !== "ENFORCEMENT" ||
+      edge === null
+        ? null
+        : new LocalEscalation({
+            authority: decides,
+            grants: edge.grants,
+            link: (fields) => {
+              this.link(fields);
+            },
+            clock,
+          });
     this.mcp =
       mcp === null || config.mcp === null
         ? null
@@ -768,12 +789,8 @@ export class Gateway {
         },
         boundaryId: this.boundary.boundaryId,
         ...(this.workload?.digest === undefined ? {} : { workloadDigest: this.workload.digest }),
-        // A held call is resumed, within its session, by the same call made
-        // again, through the resolver that resumes the gateway's own holds;
-        // only enforcement, which always has one, escalates other than NONE.
-        ...(this.config.escalation.mode === "NONE"
-          ? {}
-          : { escalation: this.resolver as EscalationResolver }),
+        // A held call is resumed, within its session, by the same call made again.
+        ...this.mcpEscalation(),
         link: (fields) => {
           this.link(fields);
         },
@@ -852,6 +869,25 @@ export class Gateway {
         return session(opened, forwarded);
       },
     });
+  }
+
+  /**
+   * Who answers a `/mcp` session's escalations. Decionis, through the
+   * resolver that resumes the gateway's own holds, when an escalation mode is
+   * configured (only enforcement has one). With your own policy, an operator
+   * on this machine, once `agentsafe proxy` has opened the approval channel:
+   * the hold's id is in the model's answer, and the same call made again
+   * after `agentsafe approve` runs once. Without the channel, the model is
+   * told plainly that nobody here can approve it.
+   */
+  private mcpEscalation(): Pick<McpGuardOptions, "escalation" | "approver"> {
+    if (this.config.escalation.mode !== "NONE") {
+      return { escalation: this.resolver as EscalationResolver };
+    }
+    if (this.mcpLocal === null) return {};
+    return this.localApprovalDigest === null
+      ? { approver: "none" }
+      : { escalation: this.mcpLocal, approver: "local" };
   }
 
   /**
@@ -3488,6 +3524,11 @@ export class Gateway {
     // One answer takes the hold: a second answer, or a resume, finds it gone.
     const claimed = this.holds.claim(intentId);
     this.metrics.held.set(this.holds.sweep());
+    // Not a request this gateway holds: a call `/mcp` holds, when it serves one.
+    if (claimed === undefined && this.mcpLocal !== null) {
+      const outcome = this.mcpLocal.answer(intentId, answer, approver);
+      return this.own(outcome.status, outcome.body);
+    }
     if (claimed === undefined || claimed.expiresAt <= now) {
       return this.own(404, {
         state: "ERROR",
@@ -4291,7 +4332,8 @@ export class Gateway {
       readonly state: GatewayState;
       readonly verdict: "ALLOW" | "ESCALATE" | "BLOCK" | null;
       readonly reason_codes: readonly string[];
-      readonly execution: ExecutionDisposition;
+      /** `AWAITING_CALL`: a `/mcp` call approved here, run when its session makes it again. */
+      readonly execution: ExecutionDisposition | "AWAITING_CALL";
     },
     headers: Readonly<Record<string, string>> = {},
   ): GatewayResponse {
