@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CanonicalIntentHasher, type ExecutionIntent } from "@decionis/agent-safe-pipeline";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AUTHORITY_STREAM, lastHead, runAuthority } from "../../src/cli/Authority.js";
+import {
+  AUTHORITY_STREAM,
+  lastHead,
+  runAuthority,
+  type AuthorityDependencies,
+} from "../../src/cli/Authority.js";
+import { approvalDirectory, runLocalApproval } from "../../src/cli/LocalApproval.js";
+import type { LoadPg } from "../../src/edge/EdgeReplay.js";
 import {
   newPolicyKeyPem,
   policyJwks,
@@ -216,9 +223,13 @@ async function freePort(): Promise<number> {
 }
 
 /** Starts the command and resolves with the URL it listens on. */
-async function started(io: FakeProcess, argv: readonly string[]): Promise<string> {
+async function started(
+  io: FakeProcess,
+  argv: readonly string[],
+  dependencies: AuthorityDependencies = {},
+): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
-    void runAuthority(io, argv, { listening: resolve }).then(() => {
+    void runAuthority(io, argv, { ...dependencies, listening: resolve }).then(() => {
       if (io.exits.length > 0) reject(new Error(io.err.join("")));
     });
   });
@@ -274,6 +285,7 @@ describe("agentsafe authority serving", () => {
       url,
       mode: "ENFORCEMENT",
       org_id: ORG,
+      store: "memory",
     });
     const asked = await fetch(`${url}/v1/authority/grants`, {
       method: "POST",
@@ -325,5 +337,168 @@ describe("agentsafe authority serving", () => {
     );
     expect(events).toEqual(["AUTHORITY_STARTED", "AUTHORITY_STOPPED"]);
     expect(JSON.parse(io.out[0] ?? "{}")).toMatchObject({ mode: "SHADOW", org_id: ORG });
+  });
+});
+
+describe("agentsafe authority in enforcement", () => {
+  it("holds an escalation for agentsafe approve, and serves the grant the application waits for", async () => {
+    const port = await freePort();
+    const env = {
+      AGENTSAFE_MODE: "ENFORCEMENT",
+      AGENTSAFE_LISTEN: `127.0.0.1:${String(port)}`,
+      AGENTSAFE_AUTHORITY_API_KEY_FILE: "api.key",
+      DECIONIS_TENANT_ID: ORG,
+    };
+    const io = fakeProcess({ cwd: directory, env });
+    const url = await started(io, base);
+    const channels = approvalDirectory(io);
+    expect(io.files.list(channels)).toEqual([`${String(port)}.json`]);
+    const channelFile = join(channels, `${String(port)}.json`);
+    const channel = io.files.read(channelFile) ?? "";
+
+    const headers = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
+    const asked = await fetch(`${url}/v1/authority/grants`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...intentRequest(50_001), escalation: { mode: "MANAGED" } }),
+    });
+    const decision = (await asked.json()) as { managed_escalation: { escalation_id: string } };
+    const id = decision.managed_escalation.escalation_id;
+
+    const operator = fakeProcess({ files: { [channelFile]: channel }, fetch });
+    await runLocalApproval(operator, [id, "--as", "synthetic-approver"], "approve");
+    expect(operator.exits).toEqual([0]);
+    expect(operator.out.join("")).toBe(
+      `Approved by synthetic-approver: ${id} runs once when the waiting application claims its grant.\n`,
+    );
+    const view = await fetch(`${url}/v1/authority/escalations/${id}`, { headers });
+    expect(await view.json()).toMatchObject({ status: "GRANT_READY", outcome: "ALLOW" });
+
+    await stop(io);
+    expect(io.exits).toEqual([0]);
+    // The channel closes with the process.
+    expect(io.files.list(channels)).toBeNull();
+  });
+});
+
+describe("agentsafe authority schema", () => {
+  it("prints the DDL for the shared store, under the prefix named", async () => {
+    const io = fakeProcess({ cwd: directory });
+    await runAuthority(io, ["schema"]);
+    expect(io.exits).toEqual([0]);
+    const ddl = io.out.join("");
+    for (const table of ["decisions", "grants", "holds"]) {
+      expect(ddl).toContain(`CREATE TABLE IF NOT EXISTS agentsafe_authority_${table} (`);
+    }
+    const named = fakeProcess({ cwd: directory });
+    await runAuthority(named, ["schema", "--table-prefix", "ops.authority"]);
+    expect(named.out.join("")).toContain("CREATE TABLE IF NOT EXISTS ops.authority_grants (");
+  });
+
+  it("refuses a prefix that is not a table name, and an option it does not know", async () => {
+    for (const argv of [
+      ["schema", "--table-prefix", "x; DROP TABLE y"],
+      ["schema", "--table", "x"],
+    ]) {
+      const io = fakeProcess({ cwd: directory });
+      await runAuthority(io, argv);
+      expect(io.exits).toEqual([2]);
+      expect(refusal(io)).toMatchObject({ event: "REFUSED_TO_START", reason: "ARGUMENT_INVALID" });
+    }
+  });
+});
+
+describe("agentsafe authority on a shared store", () => {
+  /** A `pg` stand-in: every query answers as an empty table does, or fails. */
+  function fakePg(fail: boolean, ended: string[]): LoadPg {
+    return async () => ({
+      Pool: class {
+        public async query(): Promise<{ rowCount: number; rows: never[] }> {
+          if (fail) throw new Error("synthetic connection refused");
+          return { rowCount: 0, rows: [] };
+        }
+        public on(): void {}
+        public async end(): Promise<void> {
+          ended.push("ended");
+        }
+      },
+    });
+  }
+
+  let urlFile = "";
+  beforeAll(() => {
+    urlFile = join(directory, "database.url");
+    writeFileSync(urlFile, "postgres://synthetic@db.invalid/authority\n");
+    chmodSync(urlFile, 0o600);
+  });
+
+  it.each([
+    [["--store", "redis"], "AUTHORITY_STORE_INVALID", "--store or AGENTSAFE_AUTHORITY_STORE"],
+    [
+      ["--store", "postgres"],
+      "AUTHORITY_DATABASE_URL_REQUIRED",
+      "--database-url-file or AGENTSAFE_AUTHORITY_DATABASE_URL_FILE",
+    ],
+    [
+      ["--store", "postgres", "--database-url-file", "missing.url"],
+      "CONFIG_SECRET_FILE_UNREADABLE",
+      "--database-url-file",
+    ],
+  ])("refuses %j: %s", async (argv, reason, setting) => {
+    const { code, line } = await refused([
+      ...base,
+      "--api-key-file",
+      keyFile,
+      "--tenant",
+      ORG,
+      ...argv,
+    ]);
+    expect(code).toBe(2);
+    expect(line).toMatchObject({ reason, setting });
+  });
+
+  it("refuses to start when the database cannot be reached", async () => {
+    const ended: string[] = [];
+    const io = fakeProcess({ cwd: directory });
+    await runAuthority(
+      io,
+      [
+        ...base,
+        "--api-key-file",
+        keyFile,
+        "--tenant",
+        ORG,
+        "--store",
+        "postgres",
+        "--database-url-file",
+        urlFile,
+      ],
+      { loadPg: fakePg(true, ended) },
+    );
+    expect(io.exits).toEqual([1]);
+    expect(refusal(io)).toMatchObject({
+      reason: "AUTHORITY_STORE_UNAVAILABLE",
+      setting: "--store",
+    });
+    expect(ended).toEqual(["ended"]);
+  });
+
+  it("serves on the shared store, and closes its pool when it stops", async () => {
+    const ended: string[] = [];
+    const io = fakeProcess({
+      cwd: directory,
+      env: {
+        AGENTSAFE_AUTHORITY_STORE: "postgres",
+        AGENTSAFE_AUTHORITY_DATABASE_URL_FILE: urlFile,
+        AGENTSAFE_LISTEN: `127.0.0.1:${String(await freePort())}`,
+      },
+    });
+    await started(io, [...base, "--api-key-file", keyFile, "--tenant", ORG], {
+      loadPg: fakePg(false, ended),
+    });
+    expect(JSON.parse(io.err.join("").trim())).toMatchObject({ store: "postgres" });
+    await stop(io);
+    expect(io.exits).toEqual([0]);
+    expect(ended).toEqual(["ended"]);
   });
 });

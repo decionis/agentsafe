@@ -10,9 +10,14 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   codes, body shapes and reason codes. The published `decionis-java` 0.3.0 client's
   `enforceAndExecute` runs an allowed action once on a claimed grant and records its outcome, with
   no change and no account; nothing is sent to Decionis. Each decision, claim and outcome is linked
-  on the `agent-safe.authority-events/1` chain (`agentsafe verify chain`). Escalations are answered
-  as the verdict, with no grant, for now; `evaluate-decision` and holds for `agentsafe approve`
-  come next. [`agentsafe authority`](./docs/authority/localauthority.md).
+  on the `agent-safe.authority-events/1` chain (`agentsafe verify chain`). In `ENFORCEMENT`, a
+  managed escalation is held for `agentsafe approve` and `deny`, and the SDK's
+  `waitForAuthorization` receives the approved grant (`GRANT_READY`) at
+  `GET /v1/authority/escalations/{id}`; a hold lasts as long as its intent, five minutes at most.
+  `POST /v1/protocol/evaluate-decision` answers `DecionisClient.enforce` and `@DecionisGate` with a
+  decision and no grant. `--store postgres` lets several replicas share grants, decisions and holds,
+  each used once wherever it is claimed (`agentsafe authority schema` prints the tables).
+  [`agentsafe authority`](./docs/authority/localauthority.md).
 - Runtime: the gateway's `/mcp` holds a tool call your own policy escalates for
   `agentsafe approve`, as `agentsafe mcp` does on stdio. In enforcement with `--policy-bundle`, the
   model is told the hold id (`approver: "local"`, `hold.holdId`); once approved, the same call made

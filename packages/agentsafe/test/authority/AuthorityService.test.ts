@@ -13,6 +13,7 @@ import {
   CLAIM_LEASE_MS,
   type AuthorityAnswer,
 } from "../../src/authority/AuthorityService.js";
+import { MemoryAuthorityStore, type AuthorityStore } from "../../src/authority/AuthorityStore.js";
 import { startOwnPolicy, type OwnPolicyAuthority } from "../../src/edge/OwnPolicy.js";
 import {
   newPolicyKeyPem,
@@ -62,11 +63,12 @@ interface Harness {
   readonly own: OwnPolicyAuthority;
   readonly lines: Record<string, JsonValue>[];
   readonly clock: { now: number };
+  readonly store: AuthorityStore;
   failRecords: boolean;
 }
 
 async function harness(
-  options: { mode?: "SHADOW" | "ENFORCEMENT"; maxEntries?: number } = {},
+  options: { mode?: "SHADOW" | "ENFORCEMENT"; maxEntries?: number; store?: AuthorityStore } = {},
 ): Promise<Harness> {
   const lines: Record<string, JsonValue>[] = [];
   const clock = { now: Date.now() };
@@ -79,22 +81,25 @@ async function harness(
     orgId: LOCAL_TENANT_ID,
     clock: () => clock.now,
     record: (record) => {
-      if (state.failRecords && record.event === "EDGE_EXECUTION_FINALIZED") {
-        throw new Error("synthetic disk full");
-      }
       lines.push(JSON.parse(JSON.stringify(record)) as Record<string, JsonValue>);
       service?.observe(record);
     },
   });
+  const store = options.store ?? new MemoryAuthorityStore(options.maxEntries);
   service = new AuthorityService({
     own,
     mode: options.mode ?? "ENFORCEMENT",
     orgId: LOCAL_TENANT_ID,
+    store,
     clock: () => clock.now,
-    link: (fields) => lines.push({ ...fields }),
-    ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
+    link: (fields) => {
+      if (state.failRecords && fields["event"] === "EDGE_EXECUTION_FINALIZED") {
+        throw new Error("synthetic disk full");
+      }
+      lines.push({ ...fields });
+    },
   });
-  return Object.assign(state, { service, own, lines, clock });
+  return Object.assign(state, { service, own, lines, clock, store });
 }
 
 let sequence = 0;
@@ -518,19 +523,23 @@ describe("a grant request refused", () => {
     h.own.stop();
   });
 
-  it("asking Decionis to hold an ESCALATE, which this process cannot", async () => {
-    const h = await harness();
+  it("asking for a held escalation from an authority in shadow, which asks nobody", async () => {
+    const h = await harness({ mode: "SHADOW" });
     const held = await h.service.grant(
       { ...request(h.clock, { amount_minor: 50_000 }), escalation: { mode: "MANAGED" } },
       null,
     );
     expect(held).toEqual({ status: 503, body: { error: "MANAGED_ESCALATION_UNAVAILABLE" } });
-    // An ALLOW needs no hold: the request is granted as asked.
-    const allowed = await h.service.grant(
-      { ...request(h.clock, { amount_minor: 5 }), escalation: { mode: "MANAGED" } },
+    h.own.stop();
+  });
+
+  it("asking for an escalation of a kind this process does not hold", async () => {
+    const h = await harness();
+    const answer = await h.service.grant(
+      { ...request(h.clock, { amount_minor: 50_000 }), escalation: { mode: "PRESENCE" } },
       null,
     );
-    expect(body(allowed)).toMatchObject({ status: "ALLOW", should_execute: true });
+    expect(answer.status).toBe(400);
     h.own.stop();
   });
 
@@ -677,11 +686,14 @@ describe("a claim refused", () => {
     h.own.stop();
   });
 
-  it("once the kernel's grant was taken another way", async () => {
-    const h = await harness();
+  it("when another replica claimed it first", async () => {
+    const store = new MemoryAuthorityStore();
+    const h = await harness({ store });
     const { claim } = await granted(h);
-    h.own.grants.take(claim.execution_token);
+    const original = store.claimGrant.bind(store);
+    store.claimGrant = async () => false;
     expect(await h.service.claim(claim, null)).toEqual(refused("NONCE_REPLAY_DETECTED"));
+    store.claimGrant = original;
     h.own.stop();
   });
 });
@@ -795,6 +807,374 @@ describe("a receipt refused", () => {
     });
     h.failRecords = false;
     expect((await h.service.receipt(receipt, null)).status).toBe(200);
+    h.own.stop();
+  });
+});
+
+/** A request whose escalation is held here, for a person to answer with `agentsafe approve`. */
+async function held(
+  h: Harness,
+  escalation: JsonObject = { mode: "MANAGED" },
+  overrides: { capturedAt?: number; expiresAt?: number } = {},
+) {
+  const grant: Record<string, JsonValue> = {
+    ...request(h.clock, { amount_minor: 50_000 }, overrides),
+    escalation,
+  };
+  const answer = await h.service.grant(grant, grant["intent_id"] as string);
+  const decision = body(answer);
+  const reference = decision["managed_escalation"] as Record<string, JsonValue>;
+  return { grant, answer, decision, reference, id: reference["escalation_id"] as string };
+}
+
+describe("a managed escalation", () => {
+  it("is held, approved here, and its grant claimed once by the application that waited", async () => {
+    const h = await harness();
+    const { grant, decision, reference, id } = await held(h);
+    expect(decision).toMatchObject({
+      status: "ESCALATE",
+      should_execute: false,
+      execution_eligible: false,
+      execution_token: null,
+      execution_token_jti: null,
+      execution_token_expires_at: null,
+      approval_request_id: id,
+    });
+    expect(reference).toEqual({
+      outcome: "ESCALATE_PENDING",
+      escalation_id: id,
+      intent_id: grant["intent_id"],
+      status: "AWAITING_APPROVER",
+      expires_at: grant["expires_at"],
+      reason_codes: ["LOCAL_APPROVAL_PENDING"],
+    });
+    expect(h.lines.at(-1)).toEqual({
+      event: "AUTHORITY_ESCALATION_HELD",
+      escalation_id: id,
+      intent_id: grant["intent_id"],
+      intent_hash: grant["intent_hash"],
+      decision_id: decision["decision_id"],
+      expires_at: grant["expires_at"],
+    });
+    // Asked again, the same intent gets the same locator, and nothing new is held.
+    expect(await h.service.grant(grant, null)).toEqual({ status: 200, body: decision });
+
+    const pending = await h.service.escalation(id);
+    expect(pending).toEqual({
+      status: 200,
+      body: {
+        escalation_id: id,
+        intent_id: grant["intent_id"],
+        action_hash: grant["intent_hash"],
+        expires_at: grant["expires_at"],
+        approval_tier: null,
+        approval_chain: null,
+        status: "AWAITING_APPROVER",
+        outcome: "ESCALATE_PENDING",
+        reason_codes: ["LOCAL_APPROVAL_PENDING"],
+        decision: null,
+      },
+    });
+
+    const approved = await h.service.answer(id, "APPROVE", "synthetic-approver");
+    expect(approved).toEqual({
+      status: 200,
+      headers: { "agentsafe-state": "ALLOW", "agentsafe-execution": "GRANT_READY" },
+      body: {
+        state: "ALLOW",
+        verdict: "ALLOW",
+        reason_codes: ["LOCAL_APPROVAL_GRANTED"],
+        execution: "GRANT_READY",
+        escalation_id: id,
+        intent_id: grant["intent_id"],
+        intent_hash: grant["intent_hash"],
+      },
+    });
+    expect(h.lines.at(-1)).toEqual({
+      event: "LOCAL_APPROVAL",
+      hold_id: id,
+      intent_id: grant["intent_id"],
+      intent_hash: grant["intent_hash"],
+      escalation_decision_id: decision["decision_id"],
+      decision: "APPROVED",
+      approver: "synthetic-approver",
+      approver_kind: "LOCAL_OPERATOR",
+      verified: false,
+      decided_at: new Date(h.clock.now).toISOString(),
+    });
+
+    const ready = body(await h.service.escalation(id));
+    expect(ready).toMatchObject({
+      status: "GRANT_READY",
+      outcome: "ALLOW",
+      reason_codes: ["LOCAL_APPROVAL_GRANTED"],
+    });
+    const granted = ready["decision"] as Record<string, JsonValue>;
+    expect(granted).toMatchObject({
+      status: "ALLOW",
+      should_execute: true,
+      execution_eligible: true,
+      mode: "ENFORCEMENT",
+      action_hash: grant["intent_hash"],
+      reason_codes: ["LOCAL_APPROVAL_GRANTED"],
+      approval_request_id: id,
+      dossier_id: decision["dossier_id"],
+    });
+    expect(granted["decision_id"]).toMatch(/^local-approval:[0-9a-f]{40}$/);
+
+    const claim = {
+      execution_token: granted["execution_token"] as string,
+      intent_hash: grant["intent_hash"] as string,
+      intent: bindingOf(grant),
+    };
+    const claimed = await h.service.claim(claim, granted["execution_token_jti"] as string);
+    expect(claimed.status).toBe(200);
+    expect(body(claimed)["claims"]).toMatchObject({ decision_id: granted["decision_id"] });
+    expect((await h.service.claim(claim, null)).body).toMatchObject({
+      reason_codes: ["NONCE_REPLAY_DETECTED"],
+    });
+    // One answer per hold.
+    expect(await h.service.answer(id, "DENY", "synthetic-approver")).toMatchObject({
+      status: 409,
+      body: { reason_codes: ["LOCAL_APPROVAL_ALREADY_DECIDED"], intent_id: grant["intent_id"] },
+    });
+    h.own.stop();
+  });
+
+  it("is refused by a denial, and nothing is granted", async () => {
+    const h = await harness();
+    const { grant, id } = await held(h);
+    expect(await h.service.answer(id, "DENY", "synthetic-approver")).toEqual({
+      status: 403,
+      headers: { "agentsafe-state": "BLOCK", "agentsafe-execution": "NOT_FORWARDED" },
+      body: {
+        state: "BLOCK",
+        verdict: "BLOCK",
+        reason_codes: ["LOCAL_APPROVAL_DENIED"],
+        execution: "NOT_FORWARDED",
+        escalation_id: id,
+        intent_id: grant["intent_id"],
+        intent_hash: grant["intent_hash"],
+      },
+    });
+    expect(h.lines.at(-1)).toMatchObject({ event: "LOCAL_APPROVAL", decision: "DENIED" });
+    expect(body(await h.service.escalation(id))).toMatchObject({
+      status: "REJECTED",
+      outcome: "BLOCK",
+      reason_codes: ["LOCAL_APPROVAL_DENIED"],
+      decision: null,
+    });
+    h.own.stop();
+  });
+
+  it("lapses with its intent: expired to the application, no longer held for anyone to answer", async () => {
+    const h = await harness();
+    const { id } = await held(h);
+    h.clock.now += 120_000;
+    expect(body(await h.service.escalation(id))).toMatchObject({
+      status: "EXPIRED",
+      outcome: "BLOCK",
+      reason_codes: ["INTENT_EXPIRED"],
+      decision: null,
+    });
+    expect(await h.service.answer(id, "APPROVE", "synthetic-approver")).toMatchObject({
+      status: 404,
+      headers: { "agentsafe-state": "ERROR", "agentsafe-execution": "NOT_FORWARDED" },
+      body: { reason_codes: ["ESCALATION_NOT_HELD"], escalation_id: id },
+    });
+    h.own.stop();
+  });
+
+  it("that was never held is not found", async () => {
+    const h = await harness();
+    const unknown = "00000000-0000-4000-8000-000000000009";
+    expect(await h.service.escalation(unknown)).toEqual({
+      status: 404,
+      body: { error: "MANAGED_ESCALATION_NOT_FOUND" },
+    });
+    expect((await h.service.answer(unknown, "APPROVE", "synthetic-approver")).status).toBe(404);
+    h.own.stop();
+  });
+
+  it("lives no longer than its intent, which the policy kernel bounds at five minutes", async () => {
+    const h = await harness();
+    const refused = await h.service.grant(
+      {
+        ...request(h.clock, {}, { expiresAt: h.clock.now + 2 * 24 * 60 * 60 * 1_000 }),
+        escalation: { mode: "MANAGED" },
+      },
+      null,
+    );
+    expect(refused).toEqual({ status: 400, body: { error: "INTENT_LIFETIME_TOO_LONG" } });
+    const { grant, id } = await held(h);
+    await h.service.answer(id, "APPROVE", "synthetic-approver");
+    const granted = body(await h.service.escalation(id))["decision"] as Record<string, JsonValue>;
+    expect(granted["execution_token_expires_at"]).toBe(grant["expires_at"]);
+    h.own.stop();
+  });
+
+  it("records whom the request asked for, which a local approval does not verify", async () => {
+    const h = await harness();
+    await held(h, {
+      mode: "MANAGED",
+      approver: { principal_id: "synthetic-approver", role_id: "synthetic-treasury" },
+      verification_requirements: { methods: ["passkey"], level: "high" },
+    });
+    expect(h.lines.at(-1)).toMatchObject({
+      event: "AUTHORITY_ESCALATION_HELD",
+      requested_approver: "synthetic-approver",
+      requested_role: "synthetic-treasury",
+      requested_verification: { methods: ["passkey"], level: "high" },
+    });
+    h.own.stop();
+  });
+
+  it("answered on another replica first is already decided here", async () => {
+    const store = new MemoryAuthorityStore();
+    const h = await harness({ store });
+    const { id } = await held(h);
+    store.answerHold = async () => false;
+    expect(await h.service.answer(id, "APPROVE", "synthetic-approver")).toMatchObject({
+      status: 409,
+      body: { reason_codes: ["LOCAL_APPROVAL_ALREADY_DECIDED"] },
+    });
+    h.own.stop();
+  });
+
+  it("cannot be answered while the store cannot be reached", async () => {
+    const store = new MemoryAuthorityStore();
+    const h = await harness({ store });
+    const { id } = await held(h);
+    store.hold = async () => {
+      throw new Error("synthetic connection refused");
+    };
+    expect(await h.service.answer(id, "APPROVE", "synthetic-approver")).toMatchObject({
+      status: 503,
+      body: { reason_codes: ["LOCAL_APPROVAL_UNAVAILABLE"] },
+    });
+    expect(await h.service.escalation(id)).toEqual({
+      status: 503,
+      body: { error: "EXECUTION_GRANTS_UNAVAILABLE" },
+    });
+    h.own.stop();
+  });
+});
+
+describe("the gate's decision", () => {
+  /** `evaluate-decision` as decionis-java's DecionisClient sends it. */
+  function asked(
+    amount: number,
+    overrides: Record<string, JsonValue> = {},
+  ): Record<string, JsonValue> {
+    return {
+      org_id: LOCAL_TENANT_ID,
+      decision_type: "payment.create",
+      amount,
+      objective_profile: "governance_default",
+      mode: "ENFORCEMENT",
+      context: {
+        tenant_id: LOCAL_TENANT_ID,
+        actor: { id: "synthetic-payments-agent", type: "AI_AGENT" },
+        action: { type: "payment.create", resource: "payments:ledger", amount_minor: amount },
+        policy_refs: [],
+        sdk_surface: "decionis-java",
+      },
+      ...overrides,
+    };
+  }
+
+  it.each([
+    [5_000, "APPROVE"],
+    [50_000, "ESCALATE"],
+    [500_000, "REJECT"],
+  ])("for %d is %s, and issues no grant", async (amount, outcome) => {
+    const h = await harness();
+    const answer = await h.service.evaluate(asked(amount), null);
+    expect(answer.status).toBe(200);
+    expect(body(answer)).toMatchObject({
+      outcome,
+      mode: "ENFORCEMENT",
+      policy_version: expect.any(String) as string,
+    });
+    expect(body(answer)["evaluation_id"]).toMatch(/^edge:[0-9a-f]{40}$/);
+    expect(body(answer)["action_hash"]).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(h.lines.map((line) => line["event"])).toEqual(["EDGE_DECISION"]);
+    expect(h.lines[0]).toMatchObject({ action_type: "payment.create" });
+    h.own.stop();
+  });
+
+  it("answers a retried idempotency key with the decision already made, and another body with a conflict", async () => {
+    const h = await harness();
+    const first = await h.service.evaluate(asked(5_000, { idempotency_key: "synthetic-1" }), null);
+    const again = await h.service.evaluate(asked(5_000, { idempotency_key: "synthetic-1" }), null);
+    expect(again).toEqual(first);
+    expect(h.lines).toHaveLength(1);
+    expect(
+      await h.service.evaluate(asked(6_000, { idempotency_key: "synthetic-1" }), null),
+    ).toEqual({
+      status: 409,
+      body: { error: "AUTHORITY_IDEMPOTENCY_CONFLICT" },
+    });
+    // The header's key holds when the body names none.
+    const headed = await h.service.evaluate(asked(5_000), "synthetic-2");
+    expect(await h.service.evaluate(asked(5_000), "synthetic-2")).toEqual(headed);
+    h.own.stop();
+  });
+
+  it("is observational on an authority in shadow, or when the request asks for it", async () => {
+    const shadow = await harness({ mode: "SHADOW" });
+    expect(body(await shadow.service.evaluate(asked(5_000), null))).toMatchObject({
+      mode: "SHADOW",
+    });
+    expect(
+      body(await shadow.service.evaluate(asked(5_000, { mode: "PARALLEL" }), null)),
+    ).toMatchObject({ mode: "PARALLEL" });
+    shadow.own.stop();
+    const h = await harness();
+    const unstated = asked(5_000);
+    delete unstated["mode"];
+    expect(body(await h.service.evaluate(unstated, null))).toMatchObject({ mode: "ENFORCEMENT" });
+    h.own.stop();
+  });
+
+  it("is refused for a body that is not the contract, another organisation, or an intent too large", async () => {
+    const h = await harness();
+    expect((await h.service.evaluate({ org_id: LOCAL_TENANT_ID }, null)).status).toBe(400);
+    expect((await h.service.evaluate(asked(5_000, { org_id: OTHER_TENANT }), null)).status).toBe(
+      403,
+    );
+    const context = asked(5_000)["context"] as Record<string, JsonValue>;
+    expect(
+      await h.service.evaluate(
+        asked(5_000, { context: { ...context, notes: "x".repeat(110_000) } }),
+        null,
+      ),
+    ).toEqual({ status: 400, body: { error: "INTENT_TOO_LARGE" } });
+    h.own.stop();
+  });
+
+  it("cannot be made when the policy cannot be asked", async () => {
+    const h = await harness();
+    h.clock.now += 2 * 24 * 60 * 60 * 1_000;
+    expect(await h.service.evaluate(asked(5_000), null)).toEqual({
+      status: 503,
+      body: { error: "EXECUTION_AUTHORITY_UNAVAILABLE" },
+    });
+    h.own.stop();
+  });
+});
+
+describe("a store that cannot be reached", () => {
+  it("answers that no grant can be issued, never a decision it could not keep", async () => {
+    const store = new MemoryAuthorityStore();
+    store.decision = async () => {
+      throw new Error("synthetic connection refused");
+    };
+    const h = await harness({ store });
+    expect(await h.service.grant(request(h.clock, { amount_minor: 5 }), null)).toEqual({
+      status: 503,
+      body: { error: "EXECUTION_GRANTS_UNAVAILABLE" },
+    });
     h.own.stop();
   });
 });

@@ -10,16 +10,29 @@
  *   --listen          host:port (AGENTSAFE_LISTEN); 127.0.0.1:8080 when unset
  *   --api-key-file    the key callers present (AGENTSAFE_AUTHORITY_API_KEY_FILE)
  *   --evidence-dir    where the evidence chain is kept (AGENTSAFE_EVIDENCE_DIR)
+ *   --store           memory or postgres (AGENTSAFE_AUTHORITY_STORE); memory when unset
+ *   --database-url-file  the Postgres connection string, for --store postgres
+ *                     (AGENTSAFE_AUTHORITY_DATABASE_URL_FILE)
+ *   --table-prefix    the tables' prefix (AGENTSAFE_AUTHORITY_TABLE_PREFIX)
  *
- * Exit 0 on SIGTERM or SIGINT, 1 when it could not start, 2 when a setting
- * is missing or wrong.
+ * `agentsafe authority schema [--table-prefix <name>]` prints the DDL for
+ * the shared store. Exit 0 on SIGTERM or SIGINT, 1 when it could not start,
+ * 2 when a setting is missing or wrong.
  */
+import { timingSafeEqual } from "node:crypto";
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import type { DecisionEvaluationMode, JsonValue } from "@decionis/agent-safe-pipeline";
 import { HashChain, type ChainHead } from "../audit/HashChain.js";
 import { AuthorityHttpServer } from "../http/AuthorityHttpServer.js";
 import { AuthorityService } from "../authority/AuthorityService.js";
+import { MemoryAuthorityStore, type AuthorityStore } from "../authority/AuthorityStore.js";
+import {
+  DEFAULT_AUTHORITY_TABLE_PREFIX,
+  PostgresAuthorityStore,
+  postgresAuthorityStore,
+} from "../authority/PostgresAuthorityStore.js";
+import type { LoadPg } from "../edge/EdgeReplay.js";
 import { OwnPolicyRefused, startOwnPolicy } from "../edge/OwnPolicy.js";
 import type { EdgeEngine, KernelJwks } from "@decionis/agent-safe-pipeline";
 import { LOCAL_TENANT_ID, parseListen, GatewayConfigError } from "../gateway/GatewayConfig.js";
@@ -28,11 +41,13 @@ import { FileSecretStore } from "../secrets/FileSecretStore.js";
 import { SecretError } from "../secrets/SecretStore.js";
 import { ArgumentError, optionValue, parseArguments } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
+import { openApprovalChannel } from "./LocalApproval.js";
 
 /** The chain the authority's lines are linked on. */
 export const AUTHORITY_STREAM = "agent-safe.authority-events/1";
 
 const API_KEY = "AGENTSAFE_AUTHORITY_API_KEY";
+const DATABASE_URL = "AGENTSAFE_AUTHORITY_DATABASE_URL";
 
 const SPEC = {
   valued: [
@@ -43,9 +58,14 @@ const SPEC = {
     "listen",
     "api-key-file",
     "evidence-dir",
+    "store",
+    "database-url-file",
+    "table-prefix",
   ],
   flags: [],
 } as const;
+
+const SCHEMA_SPEC = { valued: ["table-prefix"], flags: [] } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,6 +76,8 @@ export interface AuthorityDependencies {
   readonly enforceKeyPermissions?: boolean;
   /** Told where the process listens, once it does. */
   readonly listening?: (url: string) => void;
+  /** Loads `pg` for the shared store; the package's optional dependency unless a test hands in its own. */
+  readonly loadPg?: LoadPg;
 }
 
 /** A setting that stops the start: which one, and why, never its value. */
@@ -86,6 +108,22 @@ export async function runAuthority(
     io.exit(exitCode);
   };
 
+  if (argv[0] === "schema") {
+    try {
+      const parsed = parseArguments(argv.slice(1), SCHEMA_SPEC);
+      const prefix =
+        optionValue(parsed, "table-prefix") ??
+        io.env["AGENTSAFE_AUTHORITY_TABLE_PREFIX"] ??
+        DEFAULT_AUTHORITY_TABLE_PREFIX;
+      io.stdout(PostgresAuthorityStore.schema(prefix));
+      io.exit(0);
+    } catch (error) {
+      const setting = error instanceof ArgumentError ? error.message : "--table-prefix";
+      refuse(new Refusal("ARGUMENT_INVALID", setting), 2);
+    }
+    return;
+  }
+
   let settings: Settings;
   try {
     settings = readSettings(io, argv);
@@ -101,13 +139,48 @@ export async function runAuthority(
   let keys: FileSecretStore;
   try {
     keys = FileSecretStore.open({
-      files: { [API_KEY]: settings.apiKeyFile },
+      files: {
+        [API_KEY]: settings.apiKeyFile,
+        ...(settings.databaseUrlFile === null ? {} : { [DATABASE_URL]: settings.databaseUrlFile }),
+      },
       events,
       ...(dependencies.enforceKeyPermissions === false ? { enforcePermissions: false } : {}),
     });
   } catch (error) {
-    if (error instanceof SecretError) return refuse(new Refusal(error.code, "--api-key-file"), 2);
+    if (error instanceof SecretError) {
+      const setting = error.message.includes(DATABASE_URL)
+        ? "--database-url-file"
+        : "--api-key-file";
+      return refuse(new Refusal(error.code, setting), 2);
+    }
     throw error;
+  }
+
+  // Where grants, decisions and holds are kept: this process, or a database its replicas share.
+  let store: AuthorityStore | null = null;
+  try {
+    store =
+      settings.store === "postgres"
+        ? postgresAuthorityStore({
+            databaseUrl: () => keys.get(DATABASE_URL).use((value) => value.toString("utf8").trim()),
+            namespace: settings.tenant,
+            prefix: settings.tablePrefix,
+            ...(dependencies.loadPg === undefined ? {} : { load: dependencies.loadPg }),
+          })
+        : new MemoryAuthorityStore();
+    await store.ready();
+  } catch (error) {
+    await store?.close().catch(() => undefined);
+    keys.close();
+    const detail = error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : null;
+    return refuse(
+      new Refusal(
+        "AUTHORITY_STORE_UNAVAILABLE",
+        "--store",
+        detail ?? "run agentsafe authority schema against the database first",
+      ),
+      1,
+    );
   }
 
   // The evidence chain, going on from the last line the directory kept.
@@ -118,6 +191,7 @@ export async function runAuthority(
   try {
     head = evidenceFile === null ? null : lastHead(evidenceFile);
   } catch (error) {
+    await store.close();
     keys.close();
     if (error instanceof Refusal) return refuse(error, 1);
     throw error;
@@ -146,29 +220,47 @@ export async function runAuthority(
       ...(dependencies.loadKernel === undefined ? {} : { loadKernel: dependencies.loadKernel }),
     });
   } catch (error) {
+    await store.close();
     keys.close();
     if (error instanceof OwnPolicyRefused) {
       return refuse(new Refusal(error.reason, error.setting, error.detail), 1);
     }
     throw error;
   }
-  service = new AuthorityService({ own, mode: settings.mode, orgId: settings.tenant, link });
+  service = new AuthorityService({
+    own,
+    mode: settings.mode,
+    orgId: settings.tenant,
+    store,
+    link,
+  });
   let stopping = false;
+  let channel: { readonly token: string; close(): void } | null = null;
   const server = new AuthorityHttpServer(service, {
-    keyDigest: () => keys.get(API_KEY).digestBytes(),
+    // The key's own bytes, compared in constant time; a key of another length is simply not it.
+    keyMatches: (presented) =>
+      keys
+        .get(API_KEY)
+        .use((key) => key.length === presented.length && timingSafeEqual(key, presented)),
     ready: () => !stopping,
+    approvalToken: () => channel?.token ?? null,
   });
   let address;
   try {
     address = await server.listen(settings.listen.port, settings.listen.host);
   } catch (error) {
     own.stop();
+    await store.close();
     keys.close();
     const code = (error as { code?: string }).code ?? "LISTEN_FAILED";
     return refuse(new Refusal(code, "--listen"), 1);
   }
   const host = address.address.includes(":") ? `[${address.address}]` : address.address;
   const url = `http://${host}:${address.port}`;
+  // Only an authority that enforces holds anything for a person to answer.
+  if (settings.mode === "ENFORCEMENT") {
+    channel = openApprovalChannel(io, settings.listen.host, address.port);
+  }
   link({
     event: "AUTHORITY_STARTED",
     mode: settings.mode,
@@ -176,7 +268,7 @@ export async function runAuthority(
     kids: [...own.kids],
   });
   io.stderr(
-    `${JSON.stringify({ event: "AUTHORITY_LISTENING", url, mode: settings.mode, org_id: settings.tenant })}\n`,
+    `${JSON.stringify({ event: "AUTHORITY_LISTENING", url, mode: settings.mode, org_id: settings.tenant, store: store.kind })}\n`,
   );
   dependencies.listening?.(url);
 
@@ -184,8 +276,10 @@ export async function runAuthority(
     if (stopping) return;
     stopping = true;
     link({ event: "AUTHORITY_STOPPED", signal });
-    void server.close().then(() => {
+    channel?.close();
+    void server.close().then(async () => {
       own.stop();
+      await store.close().catch(() => undefined);
       keys.close();
       io.exit(0);
     });
@@ -202,6 +296,9 @@ interface Settings {
   readonly listen: { readonly host: string; readonly port: number };
   readonly apiKeyFile: string;
   readonly evidenceDir: string | null;
+  readonly store: "memory" | "postgres";
+  readonly databaseUrlFile: string | null;
+  readonly tablePrefix: string;
 }
 
 function readSettings(io: CliProcess, argv: readonly string[]): Settings {
@@ -265,6 +362,24 @@ function readSettings(io: CliProcess, argv: readonly string[]): Settings {
       "an absolute path",
     );
   }
+  const storeText = (named("store", "AGENTSAFE_AUTHORITY_STORE") ?? "memory").toLowerCase();
+  if (storeText !== "memory" && storeText !== "postgres") {
+    throw new Refusal(
+      "AUTHORITY_STORE_INVALID",
+      "--store or AGENTSAFE_AUTHORITY_STORE",
+      "memory or postgres",
+    );
+  }
+  const databaseUrlFile = named("database-url-file", "AGENTSAFE_AUTHORITY_DATABASE_URL_FILE");
+  if (storeText === "postgres" && databaseUrlFile === undefined) {
+    throw new Refusal(
+      "AUTHORITY_DATABASE_URL_REQUIRED",
+      "--database-url-file or AGENTSAFE_AUTHORITY_DATABASE_URL_FILE",
+      "a file holding the Postgres connection string, readable by this user alone",
+    );
+  }
+  const tablePrefix =
+    named("table-prefix", "AGENTSAFE_AUTHORITY_TABLE_PREFIX") ?? DEFAULT_AUTHORITY_TABLE_PREFIX;
   return {
     policyBundle: resolve(io.cwd, policyBundle),
     trustJwks: resolve(io.cwd, trustJwks),
@@ -273,6 +388,12 @@ function readSettings(io: CliProcess, argv: readonly string[]): Settings {
     listen,
     apiKeyFile: resolve(io.cwd, apiKeyFile),
     evidenceDir,
+    store: storeText,
+    databaseUrlFile:
+      storeText === "postgres" && databaseUrlFile !== undefined
+        ? resolve(io.cwd, databaseUrlFile)
+        : null,
+    tablePrefix,
   };
 }
 

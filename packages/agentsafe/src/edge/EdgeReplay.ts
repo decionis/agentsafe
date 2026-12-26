@@ -7,7 +7,10 @@ import { InMemoryReplayStore } from "@decionis/agent-safe-pipeline/testing";
 
 /** The part of a `pg` `Pool` this host uses. */
 export interface PgPool {
-  query(text: string, values: unknown[]): Promise<{ rowCount: number | null }>;
+  query(
+    text: string,
+    values: unknown[],
+  ): Promise<{ rowCount: number | null; rows?: readonly Readonly<Record<string, unknown>>[] }>;
   on(event: "error", listener: (error: Error) => void): unknown;
   end(): Promise<void>;
 }

@@ -7,7 +7,8 @@ import { credentialsDirectory } from "./Credentials.js";
 
 /**
  * How `agentsafe approve` and `deny` reach a gateway running your own
- * policy on this machine. When `agentsafe proxy` starts on your own policy,
+ * policy on this machine. When `agentsafe proxy` starts on your own policy
+ * (or `agentsafe authority` starts in enforcement),
  * it makes a token and writes it, with the gateway's loopback address, to a
  * file in AgentSafe's own directory that only its user can read
  * (`approvals/<port>.json`, mode `0600`, in a `0700` directory). The
@@ -147,7 +148,7 @@ export async function runLocalApproval(
         names.length === 0
           ? {
               detail:
-                "nothing on your own policy is running here; local approval answers only agentsafe proxy or agentsafe mcp on --policy-bundle (or a preset demo served to a client), never a Decionis deployment",
+                "nothing on your own policy is running here; local approval answers only agentsafe proxy, agentsafe mcp or agentsafe authority on --policy-bundle (or a preset demo served to a client), never a Decionis deployment",
             }
           : {
               detail: "several gateways on your own policy are running; name one with --port",
@@ -206,6 +207,8 @@ export async function runLocalApproval(
   const ran = answer === "approve" && execution === "FORWARDED";
   // agentsafe mcp: nothing runs at the answer; the agent's same call runs it once.
   const awaiting = answer === "approve" && status === 200 && execution === "AWAITING_CALL";
+  // agentsafe authority: the approval issues a grant; the application waiting on it claims it once.
+  const ready = answer === "approve" && status === 200 && execution === "GRANT_READY";
   const denied = answer === "deny" && status === 403 && state === "BLOCK";
   if (json) {
     io.stdout(`${JSON.stringify(summary)}\n`);
@@ -215,6 +218,10 @@ export async function runLocalApproval(
     io.stdout(
       `Approved by ${approver}: ${holdId} runs once when the agent makes the same call again.\n`,
     );
+  } else if (ready) {
+    io.stdout(
+      `Approved by ${approver}: ${holdId} runs once when the waiting application claims its grant.\n`,
+    );
   } else if (denied) {
     io.stdout(`Denied by ${approver}: ${holdId} was refused; nothing ran.\n`);
   } else {
@@ -222,5 +229,5 @@ export async function runLocalApproval(
       `Not ${answer === "approve" ? "approved" : "denied"}: ${String(status)} ${JSON.stringify(summary.reason_codes)}\n`,
     );
   }
-  io.exit(ran || awaiting || denied ? 0 : 1);
+  io.exit(ran || awaiting || ready || denied ? 0 : 1);
 }

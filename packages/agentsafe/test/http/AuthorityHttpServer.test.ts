@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -16,7 +16,7 @@ const KEY = "synthetic-authority-key-0001";
 const LOOPBACK = "http://127.0.0.1";
 
 interface Call {
-  readonly route: "grant" | "claim" | "receipt";
+  readonly route: "grant" | "claim" | "receipt" | "evaluate" | "escalation" | "answer";
   readonly body: unknown;
   readonly argument: string | null;
 }
@@ -28,8 +28,20 @@ afterEach(async () => {
   server = null;
 });
 
+const CHANNEL = "synthetic-channel-token";
+
+const keyMatches = (presented: Buffer): boolean => {
+  const key = Buffer.from(KEY, "utf8");
+  return key.length === presented.length && timingSafeEqual(key, presented);
+};
+
 async function start(
-  options: { ready?: () => boolean; answer?: AuthorityAnswer; fail?: boolean } = {},
+  options: {
+    ready?: () => boolean;
+    answer?: AuthorityAnswer;
+    fail?: boolean;
+    channel?: string | null;
+  } = {},
 ): Promise<{ origin: string; calls: Call[] }> {
   const calls: Call[] = [];
   const answer = options.answer ?? { status: 200, body: { ok: true } };
@@ -45,9 +57,21 @@ async function start(
     grant: record("grant"),
     claim: record("claim"),
     receipt: record("receipt"),
+    evaluate: record("evaluate"),
+    escalation: (id: string) => record("escalation")(null, id),
+    answer: (id: string, decision: string, approver: string) => {
+      calls.push({ route: "answer", body: { decision, approver }, argument: id });
+      return Promise.resolve({
+        status: 200,
+        headers: { "agentsafe-state": "ALLOW", "agentsafe-execution": "GRANT_READY" },
+        body: { reason_codes: ["LOCAL_APPROVAL_GRANTED"] },
+      });
+    },
   } as unknown as AuthorityService;
+  const channel = options.channel === undefined ? CHANNEL : options.channel;
   server = new AuthorityHttpServer(service, {
-    keyDigest: () => createHash("sha256").update(KEY).digest(),
+    keyMatches,
+    approvalToken: () => channel,
     ...(options.ready === undefined ? {} : { ready: options.ready }),
   });
   const address = await server.listen(0, "127.0.0.1");
@@ -99,6 +123,7 @@ describe("the authority's routes", () => {
     ["/v1/execution/claim-token", "claim", null],
     ["/v1/authority/grants/grant-3/receipts?x=1", "receipt", "grant-3"],
     ["/v1/execution/finalize-token", "receipt", null],
+    ["/v1/protocol/evaluate-decision", "evaluate", null],
   ])("send %s to the %s", async (path, route, argument) => {
     const { origin, calls } = await start({ answer: { status: 201, body: { answered: true } } });
     const reply = await send(origin, path, {
@@ -119,6 +144,80 @@ describe("the authority's routes", () => {
     });
     await send(origin, "/v1/authority/grants", { headers: authorized, body: "{}" });
     expect(calls.map((call) => call.argument)).toEqual(["intent-1", null]);
+  });
+
+  it("read a held escalation under the key, by GET only", async () => {
+    const { origin, calls } = await start();
+    const id = "00000000-0000-4000-8000-000000000009";
+    const reply = await send(origin, `/v1/authority/escalations/${id}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${KEY}` },
+    });
+    expect(reply).toMatchObject({ status: 200, body: { ok: true } });
+    expect(calls).toEqual([{ route: "escalation", body: null, argument: id }]);
+    expect(
+      await send(origin, `/v1/authority/escalations/${id}`, { headers: authorized, body: "{}" }),
+    ).toMatchObject({ status: 405 });
+    expect(await send(origin, `/v1/authority/escalations/${id}`, { method: "GET" })).toMatchObject({
+      status: 401,
+    });
+  });
+});
+
+describe("agentsafe approve and deny", () => {
+  const id = "00000000-0000-4000-8000-000000000009";
+  const local = { authorization: `Bearer ${CHANNEL}`, "content-type": "application/json" };
+
+  it.each([
+    ["approve", "APPROVE"],
+    ["deny", "DENY"],
+  ])("%s a hold from this machine with the channel's token", async (answer, decision) => {
+    const { origin, calls } = await start();
+    const reply = await send(origin, `/_agentsafe/v1/escalations/${id}/${answer}`, {
+      headers: local,
+      body: JSON.stringify({ approver: "synthetic-approver" }),
+    });
+    expect(reply).toMatchObject({
+      status: 200,
+      body: { reason_codes: ["LOCAL_APPROVAL_GRANTED"] },
+    });
+    expect(reply.headers["agentsafe-execution"]).toBe("GRANT_READY");
+    expect(calls).toEqual([
+      { body: { approver: "synthetic-approver", decision }, route: "answer", argument: id },
+    ]);
+  });
+
+  it("refuse another token, a name that cannot be recorded, a GET, and an authority holding nothing", async () => {
+    const { origin, calls } = await start();
+    const path = `/_agentsafe/v1/escalations/${id}/approve`;
+    const wrong = await send(origin, path, {
+      headers: { ...local, authorization: `Bearer ${KEY}` },
+      body: JSON.stringify({ approver: "synthetic-approver" }),
+    });
+    expect(wrong).toMatchObject({
+      status: 401,
+      body: { reason_codes: ["LOCAL_APPROVAL_TOKEN_INVALID"] },
+    });
+    expect(wrong.headers["www-authenticate"]).toBe("Bearer");
+    const unnamed = JSON.stringify({ approver: "a\nb" });
+    for (const body of ["{}", "not json", unnamed]) {
+      expect(await send(origin, path, { headers: local, body })).toMatchObject({
+        status: 400,
+        body: { reason_codes: ["LOCAL_APPROVER_INVALID"] },
+      });
+    }
+    expect(await send(origin, path, { method: "GET", headers: local })).toMatchObject({
+      status: 405,
+    });
+    expect(calls).toEqual([]);
+    await server?.close();
+    const shadow = await start({ channel: null });
+    expect(
+      await send(shadow.origin, path, {
+        headers: local,
+        body: JSON.stringify({ approver: "synthetic-approver" }),
+      }),
+    ).toMatchObject({ status: 409, body: { reason_codes: ["LOCAL_APPROVAL_REFUSED"] } });
   });
 });
 
@@ -218,9 +317,7 @@ describe("listening", () => {
   it("refuses a port that is taken", async () => {
     const first = await start();
     const port = Number(new URL(first.origin).port);
-    const second = new AuthorityHttpServer({} as AuthorityService, {
-      keyDigest: () => Buffer.alloc(32),
-    });
+    const second = new AuthorityHttpServer({} as AuthorityService, { keyMatches });
     await expect(second.listen(port, "127.0.0.1")).rejects.toMatchObject({ code: "EADDRINUSE" });
   });
 });

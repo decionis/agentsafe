@@ -35,11 +35,26 @@ export type WireBinding = z.infer<typeof WireBindingSchema>;
 export const GrantRequestSchema = WireBindingSchema.extend({
   intent_hash: sha256Digest,
   mode: z.enum(["SHADOW", "ENFORCEMENT"]),
-  // A person's proof and producers' signals are verified by Decionis, and a
-  // managed escalation is orchestrated by it; their shape is read only so the
-  // answer can say which of them this process cannot take.
+  // A person's proof and producers' signals are verified by Decionis; their
+  // shape is read only so the answer can say this process cannot take them.
   evidence: z.record(z.string(), z.unknown()).optional(),
-  escalation: z.record(z.string(), z.unknown()).optional(),
+  escalation: z
+    .object({
+      mode: z.literal("MANAGED"),
+      approver: z
+        .object({ principal_id: boundedId.optional(), role_id: boundedId.optional() })
+        .strict()
+        .optional(),
+      verification_requirements: z
+        .object({
+          methods: z.array(z.string().min(1).max(64)).max(10).optional(),
+          level: z.string().min(1).max(64).optional(),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict()
+    .optional(),
 }).strict();
 
 export type GrantRequest = z.infer<typeof GrantRequestSchema>;
@@ -72,6 +87,35 @@ export const ReceiptRequestSchema = z
   .strict();
 
 export type ReceiptRequest = z.infer<typeof ReceiptRequestSchema>;
+
+/**
+ * `POST /v1/protocol/evaluate-decision` as the SDKs' gate calls it: a
+ * decision type, the actor and action in the context, and a mode. Only what
+ * the policy is asked about is read; the rest of the context rides along.
+ */
+export const EvaluateDecisionRequestSchema = z
+  .object({
+    org_id: z.string().uuid(),
+    decision_type: z
+      .string()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z][a-z0-9._:-]*$/),
+    mode: z.enum(["SHADOW", "PARALLEL", "ENFORCEMENT"]).optional(),
+    transaction_type: z.string().min(1).max(120).optional(),
+    workflow_key: z.string().min(1).max(120).optional(),
+    channel: z.string().min(1).max(120).optional(),
+    idempotency_key: z.string().min(1).max(180).optional(),
+    context: z
+      .object({
+        actor: z.object({ id: boundedId, type: boundedId.optional() }).catchall(JsonValueSchema),
+        action: z.record(z.string(), JsonValueSchema).optional(),
+      })
+      .catchall(JsonValueSchema),
+  })
+  .catchall(JsonValueSchema);
+
+export type EvaluateDecisionRequest = z.infer<typeof EvaluateDecisionRequestSchema>;
 
 /** The binding a claim restates, checked as strictly as the grant request's. */
 export function bindingOf(value: unknown): WireBinding | null {

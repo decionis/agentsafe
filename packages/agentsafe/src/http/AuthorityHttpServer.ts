@@ -7,13 +7,18 @@ import type { AuthorityAnswer, AuthorityService } from "../authority/AuthoritySe
 export const MAX_AUTHORITY_BODY_BYTES = 256 * 1024;
 
 export interface AuthorityHttpServerOptions {
-  /** The SHA-256 of the API key a caller must present as `Authorization: Bearer`, read per request so a rotated key holds at once. */
-  readonly keyDigest: () => Buffer;
+  /** Whether the bearer a caller presents is the API key, compared in constant time and read per request so a rotated key holds at once. */
+  readonly keyMatches: (presented: Buffer) => boolean;
   /** Whether the process can decide: false once the policy is gone. */
   readonly ready?: () => boolean;
+  /** The approval channel's token for `agentsafe approve`; null when nothing can be held. */
+  readonly approvalToken?: () => string | null;
 }
 
 const GRANT_RESOURCE = /^\/v1\/authority\/grants\/([^/]+)\/(claims|receipts)$/;
+const ESCALATION = /^\/v1\/authority\/escalations\/([^/]+)$/;
+const LOCAL_ANSWER = /^\/_agentsafe\/v1\/escalations\/([0-9a-f-]{36})\/(approve|deny)$/;
+const LOCAL_APPROVER = /^[\w .@+-]{1,128}$/;
 
 /**
  * The HTTP face of `agentsafe authority`: the bound-path routes under the
@@ -58,12 +63,23 @@ export class AuthorityHttpServer {
       const ready = this.options.ready?.() ?? true;
       return send(res, ready ? 200 : 503, { status: ready ? "ready" : "unavailable" });
     }
+    const local = LOCAL_ANSWER.exec(path);
+    if (local !== null) {
+      if (req.method !== "POST") return send(res, 405, { error: "METHOD_NOT_ALLOWED" });
+      return await this.answerLocally(req, res, local[1] ?? "", local[2] === "approve");
+    }
     const presented = req.headers.authorization;
     if (presented === undefined) {
       return send(res, 401, { error: "UNAUTHORIZED", message: "Missing API key" });
     }
     if (!this.authorized(presented)) {
       return send(res, 401, { error: "UNAUTHORIZED", message: "Invalid API key" });
+    }
+    const escalation = ESCALATION.exec(path);
+    if (escalation !== null) {
+      if (req.method !== "GET") return send(res, 405, { error: "METHOD_NOT_ALLOWED" });
+      const answer = await this.service.escalation(decodeSegment(escalation[1] ?? ""));
+      return send(res, answer.status, answer.body);
     }
     const resource = GRANT_RESOURCE.exec(path);
     const route =
@@ -77,12 +93,14 @@ export class AuthorityHttpServer {
             ? "claim"
             : path === "/v1/execution/finalize-token"
               ? "receipt"
-              : null;
+              : path === "/v1/protocol/evaluate-decision"
+                ? "evaluate"
+                : null;
     if (route === null) return send(res, 404, { error: "NOT_FOUND" });
     if (req.method !== "POST") return send(res, 405, { error: "METHOD_NOT_ALLOWED" });
     const type = (req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
     if (type !== "application/json") return send(res, 415, { error: "UNSUPPORTED_MEDIA_TYPE" });
-    const raw = await readBody(req);
+    const raw = await readBody(req, MAX_AUTHORITY_BODY_BYTES);
     if (raw === null) return send(res, 413, { error: "PAYLOAD_TOO_LARGE" });
     let body: unknown;
     try {
@@ -91,31 +109,77 @@ export class AuthorityHttpServer {
       return send(res, 400, { error: "BAD_REQUEST", message: "Invalid request body" });
     }
     const grantId = resource === null ? null : decodeSegment(resource[1] ?? "");
+    const header = req.headers["idempotency-key"];
+    const idempotencyKey = typeof header === "string" ? header : null;
     let answer: AuthorityAnswer;
     switch (route) {
-      case "grant": {
-        const header = req.headers["idempotency-key"];
-        answer = await this.service.grant(body, typeof header === "string" ? header : null);
+      case "grant":
+        answer = await this.service.grant(body, idempotencyKey);
         break;
-      }
       case "claim":
         answer = await this.service.claim(body, grantId);
         break;
       case "receipt":
         answer = await this.service.receipt(body, grantId);
         break;
+      case "evaluate":
+        answer = await this.service.evaluate(body, idempotencyKey);
+        break;
     }
     send(res, answer.status, answer.body);
   }
 
-  /** A bearer whose digest equals the key's, compared in constant time. */
+  /**
+   * `agentsafe approve` and `deny`: an operator on this machine answering a
+   * held escalation. Only from a loopback peer, and only with the token this
+   * process wrote to a file its user alone can read, as on the gateway.
+   */
+  private async answerLocally(
+    req: IncomingMessage,
+    res: ServerResponse,
+    escalationId: string,
+    approve: boolean,
+  ): Promise<void> {
+    const refuse = (status: number, code: string, headers: Record<string, string> = {}): void =>
+      send(res, status, { reason_codes: [code] }, headers);
+    const token = this.options.approvalToken?.() ?? null;
+    if (token === null) return refuse(409, "LOCAL_APPROVAL_REFUSED");
+    if (!fromLoopback(req.socket.remoteAddress)) return refuse(403, "LOCAL_APPROVAL_NOT_LOCAL");
+    if (!sameDigest(req.headers.authorization ?? "", `Bearer ${token}`)) {
+      return refuse(401, "LOCAL_APPROVAL_TOKEN_INVALID", { "www-authenticate": "Bearer" });
+    }
+    const raw = await readBody(req, 1024);
+    let approver: unknown;
+    try {
+      approver = (JSON.parse(raw ?? "") as { approver?: unknown }).approver;
+    } catch {
+      approver = undefined;
+    }
+    if (typeof approver !== "string" || !LOCAL_APPROVER.test(approver)) {
+      return refuse(400, "LOCAL_APPROVER_INVALID");
+    }
+    const answer = await this.service.answer(escalationId, approve ? "APPROVE" : "DENY", approver);
+    send(res, answer.status, answer.body, answer.headers);
+  }
+
+  /** A well-formed bearer the key accepts. */
   private authorized(header: string): boolean {
     const presented = /^Bearer ([\x21-\x7e]{1,4096})$/.exec(header)?.[1];
-    if (presented === undefined) return false;
-    const digest = createHash("sha256").update(presented, "utf8").digest();
-    const expected = this.options.keyDigest();
-    return expected.length === digest.length && timingSafeEqual(expected, digest);
+    return presented !== undefined && this.options.keyMatches(Buffer.from(presented, "utf8"));
   }
+}
+
+/** Whether a peer is this machine: 127.0.0.0/8 or `::1`, as IPv4 or mapped into IPv6. */
+function fromLoopback(address: string | undefined): boolean {
+  if (address === undefined) return false;
+  const v4 = address.startsWith("::ffff:") ? address.slice(7) : address;
+  return address === "::1" || /^127(?:\.\d{1,3}){3}$/.test(v4);
+}
+
+/** Equality of two values of any length, in constant time, through their digests. */
+function sameDigest(left: string, right: string): boolean {
+  const digest = (value: string): Buffer => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(left), digest(right));
 }
 
 function decodeSegment(segment: string): string {
@@ -126,10 +190,16 @@ function decodeSegment(segment: string): string {
   }
 }
 
-function send(res: ServerResponse, status: number, body: unknown): void {
+function send(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Readonly<Record<string, string>> = {},
+): void {
   if (res.headersSent) return;
   const raw = JSON.stringify(body);
   res.writeHead(status, {
+    ...headers,
     "content-type": "application/json",
     "content-length": String(Buffer.byteLength(raw, "utf8")),
     "cache-control": "no-store",
@@ -138,7 +208,7 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /** The body as text, or null once it passes the limit. */
-function readBody(req: IncomingMessage): Promise<string | null> {
+function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -146,7 +216,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
     req.on("data", (chunk: Buffer) => {
       if (over) return;
       size += chunk.length;
-      if (size > MAX_AUTHORITY_BODY_BYTES) {
+      if (size > limit) {
         over = true;
         chunks.length = 0;
         resolve(null);

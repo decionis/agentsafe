@@ -81,21 +81,25 @@ like every other request, in the gateway's mode ([ADR 0013](../architecture/deci
 
 ### `agentsafe authority`
 
-The bound path of the execution-authority API (grant, claim, receipt) answered on your own signed
-policy, for an application whose Decionis SDK calls `enforceAndExecute`. Nothing is sent to
-Decionis. Every line it prints is JSON; `SIGTERM` and `SIGINT` stop it and exit `0`. It refuses to
+The execution-authority API the Decionis SDKs call (grant, claim, receipt, held escalations and
+`evaluate-decision`) answered on your own signed policy. Nothing is sent to Decionis. In
+`ENFORCEMENT` it holds a managed escalation for `agentsafe approve`.
+`agentsafe authority schema [--table-prefix <name>]` prints the tables `--store postgres` needs. Every line it prints is JSON; `SIGTERM` and `SIGINT` stop it and exit `0`. It refuses to
 start with exit `2` for a missing or wrong setting and `1` for a policy, port or evidence chain it
 cannot use. See [`agentsafe authority`](../authority/localauthority.md).
 
-| Option                   | Meaning                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `--policy-bundle <file>` | the signed bundle (`policy sign`); required                                                     |
-| `--trust-jwks <file>`    | the JWKS its key is trusted through; required                                                   |
-| `--api-key-file <file>`  | the key callers present as a bearer; else `AGENTSAFE_AUTHORITY_API_KEY_FILE`; required          |
-| `--tenant <uuid>`        | the organization the bundle was signed for; else `DECIONIS_TENANT_ID`, else the local one       |
-| `--mode <m>`             | `SHADOW` or `ENFORCEMENT`; else `AGENTSAFE_MODE`, else `SHADOW`                                 |
-| `--listen <h:p>`         | where to listen; else `AGENTSAFE_LISTEN`, else `127.0.0.1:8080`                                 |
-| `--evidence-dir <dir>`   | an absolute directory for `evidence.jsonl`; else `AGENTSAFE_EVIDENCE_DIR`, else standard output |
+| Option                       | Meaning                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--policy-bundle <file>`     | the signed bundle (`policy sign`); required                                                          |
+| `--trust-jwks <file>`        | the JWKS its key is trusted through; required                                                        |
+| `--api-key-file <file>`      | the key callers present as a bearer; else `AGENTSAFE_AUTHORITY_API_KEY_FILE`; required               |
+| `--tenant <uuid>`            | the organization the bundle was signed for; else `DECIONIS_TENANT_ID`, else the local one            |
+| `--mode <m>`                 | `SHADOW` or `ENFORCEMENT`; else `AGENTSAFE_MODE`, else `SHADOW`                                      |
+| `--listen <h:p>`             | where to listen; else `AGENTSAFE_LISTEN`, else `127.0.0.1:8080`                                      |
+| `--evidence-dir <dir>`       | an absolute directory for `evidence.jsonl`; else `AGENTSAFE_EVIDENCE_DIR`, else standard output      |
+| `--store <s>`                | `memory` or `postgres`; else `AGENTSAFE_AUTHORITY_STORE`, else `memory` (one replica)                |
+| `--database-url-file <file>` | the Postgres connection string, for `--store postgres`; else `AGENTSAFE_AUTHORITY_DATABASE_URL_FILE` |
+| `--table-prefix <name>`      | the shared tables' prefix; else `AGENTSAFE_AUTHORITY_TABLE_PREFIX`, else `agentsafe_authority`       |
 
 ### `agentsafe host`
 
