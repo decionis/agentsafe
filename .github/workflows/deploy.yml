@@ -284,11 +284,23 @@ jobs:
             printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           fi
           node scripts/ResolveBaseImages.mjs packages/agentsafe/Dockerfile
+      # The Maven steps below run this branch's own code on the host, so the
+      # Docker Hub token must not outlive the build: sign out whatever happens.
       - name: Build the gateway image
         shell: bash
         run: |
           set -euo pipefail
+          trap 'docker logout >/dev/null 2>&1 || true' EXIT
           docker build -f packages/agentsafe/Dockerfile $BASE_IMAGE_BUILD_ARGS -t agentsafe:ci .
+      - name: Sign out of Docker Hub
+        if: always()
+        shell: bash
+        run: |
+          docker logout >/dev/null 2>&1 || true
+          if [[ -f "$HOME/.docker/config.json" ]] && grep -q '"auth"' "$HOME/.docker/config.json"; then
+            echo "Docker credentials are still stored" >&2
+            exit 1
+          fi
       - name: Set up Java
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:

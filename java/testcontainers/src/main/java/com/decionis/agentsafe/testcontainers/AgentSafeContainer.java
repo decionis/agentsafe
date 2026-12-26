@@ -89,8 +89,13 @@ public class AgentSafeContainer extends GenericContainer<AgentSafeContainer> {
 
   /** The image to run: {@value #IMAGE_VARIABLE}, then {@code agentsafe.image}, then the default. */
   public static DockerImageName defaultImage() {
-    String named = System.getenv(IMAGE_VARIABLE);
-    if (named == null || named.isBlank()) named = System.getProperty("agentsafe.image");
+    return imageFrom(System.getenv(IMAGE_VARIABLE), System.getProperty("agentsafe.image"));
+  }
+
+  /** The image the variable names, else the property, else the pinned release. */
+  static DockerImageName imageFrom(String variable, String property) {
+    String named = variable;
+    if (named == null || named.isBlank()) named = property;
     return DockerImageName.parse(named == null || named.isBlank() ? DEFAULT_IMAGE : named.trim());
   }
 

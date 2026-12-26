@@ -16,23 +16,21 @@ import org.testng.annotations.Test;
 public class AgentSafeContainerConfigTest {
   @Test
   public void namesThePinnedImageByDefault() {
-    if (System.getenv(AgentSafeContainer.IMAGE_VARIABLE) != null) return;
     assertEquals(
-        AgentSafeContainer.defaultImage().asCanonicalNameString(),
+        AgentSafeContainer.imageFrom(null, null).asCanonicalNameString(),
+        AgentSafeContainer.DEFAULT_IMAGE);
+    assertEquals(
+        AgentSafeContainer.imageFrom(" ", "").asCanonicalNameString(),
         AgentSafeContainer.DEFAULT_IMAGE);
   }
 
   @Test
-  public void takesAnotherImageFromTheSystemProperty() {
-    if (System.getenv(AgentSafeContainer.IMAGE_VARIABLE) != null) return;
-    System.setProperty("agentsafe.image", "registry.bank.example/mirror/agentsafe:1.6.0");
-    try {
-      assertEquals(
-          AgentSafeContainer.defaultImage().asCanonicalNameString(),
-          "registry.bank.example/mirror/agentsafe:1.6.0");
-    } finally {
-      System.clearProperty("agentsafe.image");
-    }
+  public void takesAnotherImageFromTheSystemPropertyOrTheVariableFirst() {
+    String mirror = "registry.bank.example/mirror/agentsafe:1.6.0";
+    assertEquals(AgentSafeContainer.imageFrom(null, mirror).asCanonicalNameString(), mirror);
+    assertEquals(
+        AgentSafeContainer.imageFrom(" agentsafe:ci ", mirror).asCanonicalNameString(),
+        "agentsafe:ci");
   }
 
   @Test
