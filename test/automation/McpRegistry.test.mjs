@@ -49,6 +49,14 @@ describe("the MCP Registry entry", () => {
     assert.equal(mode.default, undefined);
     assert.match(command, /there is no default/);
     assert.ok(named.some((argument) => argument.name === "--upstream-credential"));
+    // Your own signed policy enforces with no key, so the entry offers it and says so.
+    for (const flag of ["--policy-bundle", "--trust-jwks"]) {
+      assert.ok(
+        named.some((argument) => argument.name === flag),
+        flag,
+      );
+    }
+    assert.match(mode.description, /--policy-bundle/);
     const key = npm.environmentVariables.find((variable) => variable.name === "DECIONIS_API_KEY");
     assert.equal(key.isSecret, true);
     assert.notEqual(key.isRequired, true, "without a key, the demo authority decides");

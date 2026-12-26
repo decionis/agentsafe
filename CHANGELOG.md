@@ -28,6 +28,9 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 - Runtime: a held call ends when the subject token or session that admitted it does, if that is
   before its intent expires; the `202` names that time in `expires_at`. An approval given after it
   runs nothing (`ESCALATION_NOT_HELD`), since the token is not kept to check again.
+- MCP Registry entry: fixed. `--mode` said ENFORCEMENT needs a Decionis key; your own signed
+  policy enforces with none. The entry now offers `--policy-bundle` and `--trust-jwks`, and says
+  so. It reaches the registry with the next release.
 
 ## Library 1.6.0, runtime 1.6.0 — 2026-12-25
 
