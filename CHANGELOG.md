@@ -3,6 +3,12 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Java: the release publishes `com.decionis:agentsafe-testcontainers` to Maven Central, starting
+  with 0.1.0, as it does the Java verifier: when the module's version is not yet there.
+  [Java and Spring Boot](./docs/frameworks/java.md#testing-with-testcontainers).
+
 ## Library 1.7.0, runtime 1.7.0 — 2026-12-27
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):

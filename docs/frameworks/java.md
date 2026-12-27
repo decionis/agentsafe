@@ -41,6 +41,21 @@ Start the service with `PAYMENTS_GATEWAY_TOKEN_FILE` naming the same file, and p
 container for a test, on a policy it signs for the run with a key made for it. No Node, no CLI
 and no account on the test machine; JUnit and TestNG both work.
 
+Add it as a test dependency:
+
+```xml
+<dependency>
+  <groupId>com.decionis</groupId>
+  <artifactId>agentsafe-testcontainers</artifactId>
+  <version>0.1.0</version>
+  <scope>test</scope>
+</dependency>
+```
+
+```kotlin
+testImplementation("com.decionis:agentsafe-testcontainers:0.1.0")
+```
+
 ```java
 Testcontainers.exposeHostPorts(port);
 try (AgentSafeContainer agentsafe = new AgentSafeContainer()
