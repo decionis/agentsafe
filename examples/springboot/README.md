@@ -1,7 +1,13 @@
-# Spring Boot: a payments service behind AgentSafe
+# Spring Boot: signing authority for AI agents
 
-A Spring Boot payments service an agent writes to through the AgentSafe gateway, on your own
-signed policy: no Decionis account, nothing leaves the machine.
+Your agent writes to a Spring Boot service only through the AgentSafe gateway, within the
+authority your own signed policy gives it: no Decionis account, nothing leaves the machine.
+The Maven module is `spring-agentsafe`.
+
+The worked example is a payment ledger, but the shape is the same for any write a bank or finance
+team gates: a limit the agent acts within, a person who approves above it, and a ceiling no one
+crosses. Swap the `payments` preset for your own policy (`withPolicy`) and the service for your
+own write, such as a loan disbursement, a card limit change or a journal entry.
 
 - [`PaymentTool`](./src/main/java/com/decionis/examples/payments/agent/PaymentTool.java): the
   agent's tool. It sends the payment to the gateway and returns what a model can act on: paid,

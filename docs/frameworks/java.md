@@ -4,8 +4,9 @@ Banks and finance teams build on Java. You do not need an SDK to put AgentSafe i
 Java agent's writes: the gateway speaks HTTP, so the agent's tool sends each write to the gateway
 instead of the service, and reads the gateway's answer. With your own signed policy there is no
 Decionis account and nothing leaves your network, so the same setup runs on-prem and air-gapped.
-[`examples/springboot`](../../examples/springboot) is a Spring Boot payments service with the
-agent's tool and tests that run the gateway in a container.
+[`examples/springboot`](../../examples/springboot) (`spring-agentsafe`) gives an agent signing
+authority in a Spring Boot service: the agent's tool and tests that run the gateway in a
+container, with a payment ledger as the worked example.
 
 ## Introduction
 

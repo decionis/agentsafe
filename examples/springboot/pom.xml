@@ -12,10 +12,10 @@
   </parent>
 
   <groupId>com.decionis.examples</groupId>
-  <artifactId>agentsafe-springboot-payments</artifactId>
+  <artifactId>spring-agentsafe</artifactId>
   <version>0.1.0</version>
-  <name>AgentSafe in front of a Spring Boot service</name>
-  <description>A Spring Boot payments service an agent writes to through the AgentSafe gateway, on your own signed policy, tested with Testcontainers.</description>
+  <name>Signing authority for AI agents in a Spring Boot service</name>
+  <description>An agent writes to a Spring Boot service only through the AgentSafe gateway, within the authority your own signed policy gives it, tested with Testcontainers. The worked example is a payment ledger.</description>
 
   <properties>
     <java.version>17</java.version>

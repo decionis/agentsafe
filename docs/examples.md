@@ -40,10 +40,12 @@ pnpm --filter @decionis/agent-safe-example-changed-conditions demo
 - [`examples/python`](../examples/python): a Python agent's tools, standard library only, sending
   their writes through `agentsafe proxy` and reading `ALLOW`, `ESCALATE`, `BLOCK` and an
   unreachable authority as tool results ([Python agents](./frameworks/python.md)).
-- [`examples/springboot`](../examples/springboot): a Spring Boot payments service an agent writes
-  to through the gateway on your own signed policy, tested with the gateway in a Testcontainers
-  container: a routine payment runs once, a large one waits for `agentsafe approve`, one over the
-  limit is refused, and the service refuses any request without the gateway's token
+- [`examples/springboot`](../examples/springboot) (`spring-agentsafe`): signing authority for
+  AI agents in a Spring Boot service. An agent writes to it only through the gateway, within your
+  own signed policy, tested with the gateway in a Testcontainers container. In the worked
+  example, a payment ledger, a routine payment runs once, a large one waits for
+  `agentsafe approve`, one over the limit is refused, and the service refuses any request without
+  the gateway's token
   ([Java and Spring Boot](./frameworks/java.md)).
 - [`examples/legacy`](../examples/legacy): an agent in front of an unchanged SOAP maintenance
   system; the gateway reads the XML bodies and alone holds the service key, so a routine allocation
