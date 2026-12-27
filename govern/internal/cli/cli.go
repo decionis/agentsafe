@@ -463,6 +463,12 @@ func configure(s settings, rest []string, p Process) (gate.Config, string, error
 	default:
 		return cfg, "", errors.New("--host must be github, gitlab, azure, jenkins or generic")
 	}
+	if (hostName == host.AzurePipelines || hostName == "azure") && cfg.Comment &&
+		strings.TrimSpace(s.env("GOVERN_AZURE_TOKEN")) == "" && strings.TrimSpace(s.env("SYSTEM_ACCESSTOKEN")) != "" {
+		// The job token was mapped for Govern's pull request thread; the gated
+		// command does not inherit it.
+		cfg.Withhold = append(cfg.Withhold, "SYSTEM_ACCESSTOKEN")
+	}
 	return cfg, hostName, nil
 }
 

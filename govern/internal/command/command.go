@@ -157,11 +157,54 @@ type Spec struct {
 	Shell string
 	Line  string
 	// Env is added to the process environment; the executor's identifiers ride here.
-	Env    map[string]string
+	Env map[string]string
+	// Withhold names further variables the command must not inherit, beyond
+	// the credentials in Withheld.
+	Withhold []string
 	Dir    string
 	Stdout io.Writer
 	Stderr io.Writer
 	Stdin  io.Reader
+}
+
+// Withheld are the credentials Govern reads to authenticate itself. The gated
+// command never inherits them: it gets the decision's identifiers and the
+// claim attestation, never the key that asked for them.
+var Withheld = []string{"DECIONIS_API_KEY", "DECIONIS_API_KEY_FILE", "GOVERN_AZURE_TOKEN", "GOVERN_GITLAB_TOKEN", "GOVERN_GITHUB_TOKEN"}
+
+// Environment is base without Withheld and the withhold names, then add.
+// Names compare case-insensitively on Windows, as its environment does.
+func Environment(base, withhold []string, add map[string]string) []string {
+	drop := map[string]bool{}
+	for _, name := range append(append([]string{}, Withheld...), withhold...) {
+		drop[envKey(name)] = true
+	}
+	for name := range add {
+		drop[envKey(name)] = true
+	}
+	out := make([]string, 0, len(base)+len(add))
+	for _, entry := range base {
+		name, _, _ := strings.Cut(entry, "=")
+		if name == "" && strings.HasPrefix(entry, "=") {
+			// Windows keeps per-drive directories as "=C:=C:\..."; pass them on.
+			out = append(out, entry)
+			continue
+		}
+		if !drop[envKey(name)] {
+			out = append(out, entry)
+		}
+	}
+	for name, value := range add {
+		out = append(out, name+"="+value)
+	}
+	return out
+}
+
+func envKey(name string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(name)
+	}
+	return name
 }
 
 // Shell runs a Spec through the operating system's shell.
@@ -183,10 +226,7 @@ func (Shell) Run(ctx context.Context, spec Spec) Result {
 	if cmd.Stderr == nil {
 		cmd.Stderr = os.Stderr
 	}
-	cmd.Env = os.Environ()
-	for key, value := range spec.Env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	cmd.Env = Environment(os.Environ(), spec.Withhold, spec.Env)
 	started := time.Now()
 	if err := cmd.Start(); err != nil {
 		return Result{Started: false, ExitCode: 127}

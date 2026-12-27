@@ -196,7 +196,10 @@ The command's environment carries `DECIONIS_INTENT_ID`, `DECIONIS_INTENT_HASH`,
 `DECIONIS_DECISION_ID`, `DECIONIS_DOSSIER_ID`, `DECIONIS_GRANT_ID`, `GOVERN_MODE` and, in
 enforcement, `DECIONIS_CLAIM_ATTESTATION`: the authority's own signed statement that this claim was
 made, which a system of record verifies before it acts ([Verifying Provider Profile](../docs/authority/verifying-provider.md)).
-The grant itself never leaves the gate.
+The grant itself never leaves the gate, and neither do the credentials Govern authenticates with:
+the command does not inherit `DECIONIS_API_KEY`, `DECIONIS_API_KEY_FILE`, `GOVERN_GITHUB_TOKEN`,
+`GOVERN_GITLAB_TOKEN` or `GOVERN_AZURE_TOKEN`, nor `SYSTEM_ACCESSTOKEN` when Govern posts the
+Azure Repos thread with it. A command that needs a token of its own reads it under another name.
 
 ### Change records
 

@@ -314,6 +314,39 @@ func TestRunEnforcesOnAzurePipelines(t *testing.T) {
 	}
 }
 
+// The gated command gets the decision, never the credentials that asked for it.
+func TestTheGatedCommandDoesNotInheritGovernsCredentials(t *testing.T) {
+	double := authoritytest.New()
+	defer double.Close()
+	dir := t.TempDir()
+	env := map[string]string{
+		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/contoso/", "SYSTEM_TEAMPROJECT": "Payments",
+		"BUILD_REPOSITORY_PROVIDER": "TfsGit", "BUILD_REPOSITORY_NAME": "api", "BUILD_SOURCEBRANCH": "refs/heads/main",
+		"BUILD_SOURCEVERSION": "1111111111111111111111111111111111111111", "BUILD_BUILDID": "991", "SYSTEM_JOBATTEMPT": "1",
+		"AGENT_TEMPDIRECTORY": dir, "GOVERN_WORKSPACE": dir, "GOVERN_COMMENT": "true", "SYSTEM_ACCESSTOKEN": "job-token",
+		"DECIONIS_API_KEY": authoritytest.APIKey, "DECIONIS_TENANT_ID": authoritytest.TenantID, "DECIONIS_API_URL": double.URL(), "DECIONIS_ALLOW_INSECURE_LOOPBACK": "true",
+	}
+	for _, name := range []string{"DECIONIS_API_KEY", "SYSTEM_ACCESSTOKEN"} {
+		t.Setenv(name, env[name])
+	}
+	t.Setenv("GOVERN_GITLAB_TOKEN", "glpat")
+	line := `echo "key=${DECIONIS_API_KEY:-none} job=${SYSTEM_ACCESSTOKEN:-none} gl=${GOVERN_GITLAB_TOKEN:-none} decision=$DECIONIS_DECISION_ID attestation=${DECIONIS_CLAIM_ATTESTATION:+yes}"`
+	var stdout bytes.Buffer
+	if code := Main(context.Background(), Process{Args: []string{"run", "--shell", "sh", "--run", line}, Env: environment(env), Stdout: &stdout, Stderr: &stdout, Version: "t"}); code != 0 {
+		t.Fatalf("exit %d\n%s", code, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "key=none job=none gl=none decision=synthetic-decision-1") {
+		t.Fatalf("%s", stdout.String())
+	}
+	// Without a comment, the job token was mapped for the command, and it keeps it.
+	env["GOVERN_COMMENT"] = "false"
+	stdout.Reset()
+	Main(context.Background(), Process{Args: []string{"run", "--shell", "sh", "--run", line}, Env: environment(env), Stdout: &stdout, Stderr: &stdout, Version: "t"})
+	if !strings.Contains(stdout.String(), "key=none job=job-token") {
+		t.Fatalf("%s", stdout.String())
+	}
+}
+
 // A run without a key is never a silent green: each runner raises a warning
 // its own way, and the summary says the step was not governed.
 func TestKeylessRunsWarnOnEveryRunner(t *testing.T) {

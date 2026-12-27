@@ -18,7 +18,7 @@ We acknowledge reports within **2 business days** and aim to provide a remediati
 
 ## What the Action handles
 
-- Your `DECIONIS_API_KEY` is read only from the workflow input you provide and is sent solely to the configured `api-base-url` over HTTPS. It is never logged.
+- Your `DECIONIS_API_KEY` is read only from the workflow input you provide and is sent solely to the configured `api-base-url` over HTTPS. It is never logged. The gated command does not inherit it, nor any other credential Govern authenticates with.
 - Execution Grants are short-lived, single-use, and signed; they are verifiable against the published JWKS.
 - The Action runs with zero third-party dependencies (Node 20 built-ins only), minimizing supply-chain surface.
 

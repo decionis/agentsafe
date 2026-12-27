@@ -17,6 +17,26 @@ func TestShellRunsTheLineWithTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestTheCommandNeverInheritsGovernsCredentials(t *testing.T) {
+	for _, name := range Withheld {
+		t.Setenv(name, "secret-"+name)
+	}
+	t.Setenv("SYSTEM_ACCESSTOKEN", "job-token")
+	t.Setenv("DEPLOY_TARGET", "prod")
+	var out bytes.Buffer
+	line := "env | grep -E '^(DECIONIS_|GOVERN_|SYSTEM_ACCESSTOKEN|DEPLOY_TARGET)' | sort"
+	result := Shell{}.Run(context.Background(), Spec{Shell: "sh", Line: line, Withhold: []string{"SYSTEM_ACCESSTOKEN"}, Env: map[string]string{"DECIONIS_DECISION_ID": "d-1", "DECIONIS_CLAIM_ATTESTATION": "att"}, Stdout: &out, Stderr: &out})
+	want := "DECIONIS_CLAIM_ATTESTATION=att\nDECIONIS_DECISION_ID=d-1\nDEPLOY_TARGET=prod\n"
+	if result.ExitCode != 0 || out.String() != want {
+		t.Fatalf("%+v %q", result, out.String())
+	}
+	// A variable the command is handed replaces the inherited one, once.
+	env := Environment([]string{"A=1", "DECIONIS_API_KEY=k", "DECIONIS_GRANT_ID=old"}, nil, map[string]string{"DECIONIS_GRANT_ID": "new"})
+	if strings.Join(env, ",") != "A=1,DECIONIS_GRANT_ID=new" {
+		t.Fatalf("%v", env)
+	}
+}
+
 func TestShellReportsTheExitCodeAndStopsOnTheFirstFailure(t *testing.T) {
 	var out bytes.Buffer
 	result := Shell{}.Run(context.Background(), Spec{Shell: "bash", Line: "false; echo reached", Stdout: &out, Stderr: &out})

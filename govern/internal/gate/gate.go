@@ -86,6 +86,9 @@ type Config struct {
 	BaseRef string
 	// AgentAccounts are change-request author ids the workspace names as agents.
 	AgentAccounts []string
+	// Withhold names variables the gated command must not inherit, beyond
+	// command.Withheld: a runner token Govern itself authenticates with.
+	Withhold []string
 }
 
 // Dependencies are the run's collaborators; tests supply doubles.
@@ -345,7 +348,7 @@ func (r *run) runCommand(ctx context.Context, claim *authority.Claim) int {
 			env["DECIONIS_CLAIM_ATTESTATION"] = claim.Attestation
 		}
 	}
-	result := r.deps.Runner.Run(ctx, command.Spec{Shell: r.cfg.Shell, Line: r.cfg.Command, Env: env, Dir: r.cfg.Workspace, Stdout: r.deps.Stdout, Stderr: r.deps.Stderr})
+	result := r.deps.Runner.Run(ctx, command.Spec{Shell: r.cfg.Shell, Line: r.cfg.Command, Env: env, Withhold: r.cfg.Withhold, Dir: r.cfg.Workspace, Stdout: r.deps.Stdout, Stderr: r.deps.Stderr})
 	code := result.ExitCode
 	r.rep.Command.Executed = result.Started
 	r.rep.Command.ExitCode = &code
