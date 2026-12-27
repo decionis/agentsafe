@@ -10,23 +10,23 @@ class Govern < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-darwin-arm64.tar.gz"
-      sha256 "a2f7cb4b92e78d6666cbd408b3a095963245c1b25a46b453d75b2aa3673875c8"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-darwin-arm64.tar.gz"
+      sha256 "85b13dc0bea12f75ded96c7bd9f9003328e16d6967d4df8bdb33b1b60967843f"
     end
     on_intel do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-darwin-x64.tar.gz"
-      sha256 "760e96b86e0673ad206d077dd1578aa2b36f0e3c9323e73e071a6c3142d2fa8c"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-darwin-x64.tar.gz"
+      sha256 "a03ba26892900cf1cf270abe21424dab17e0a984e10ffbe9eba1b4a5a6c1b223"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-linux-arm64.tar.gz"
-      sha256 "aea507b21801f5375b957f1302d94f56192837c413a734072342f749658fb55d"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-linux-arm64.tar.gz"
+      sha256 "4b64aeb000c8577542da79b9d50d0bb05420f8209f4ac792bcfaa84bacecc628"
     end
     on_intel do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.6.0/govern-2.2.0-linux-x64.tar.gz"
-      sha256 "fb7c0c1c60d89d459ffa7b9ccff2e84594e0f7a7f4e346ec6519d0c2129a78e0"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-linux-x64.tar.gz"
+      sha256 "e747898baa649c66803dfc844f83683f0c78613bc2b4e22daaad484711290ff1"
     end
   end
 
