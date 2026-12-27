@@ -17,7 +17,13 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   `POST /v1/protocol/evaluate-decision` answers `DecionisClient.enforce` and `@DecionisGate` with a
   decision and no grant. `--store postgres` lets several replicas share grants, decisions and holds,
   each used once wherever it is claimed (`agentsafe authority schema` prints the tables).
+  Where its approval channel cannot be written, it still decides, logs `LOCAL_APPROVAL_UNAVAILABLE`
+  once, and lets a hold lapse, as the gateway does.
   [`agentsafe authority`](./docs/authority/localauthority.md).
+- Image: `/var/lib/agent-safe` now exists, owned by the runtime's user (`65532`), so a named volume
+  mounted there starts writable: `-v agentsafe-evidence:/var/lib/agent-safe` with
+  `AGENTSAFE_EVIDENCE_DIR` needs no `chown`. Before, a new named volume was owned by root and the
+  process could not create its evidence directory.
 - Runtime: the gateway's `/mcp` holds a tool call your own policy escalates for
   `agentsafe approve`, as `agentsafe mcp` does on stdio. In enforcement with `--policy-bundle`, the
   model is told the hold id (`approver: "local"`, `hold.holdId`); once approved, the same call made

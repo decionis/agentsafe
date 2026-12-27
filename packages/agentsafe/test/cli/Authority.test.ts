@@ -381,6 +381,54 @@ describe("agentsafe authority in enforcement", () => {
   });
 });
 
+describe("agentsafe authority where its approval channel cannot be written", () => {
+  it("still decides and grants, says so once, and refuses a local approval", async () => {
+    const port = await freePort();
+    const env = {
+      AGENTSAFE_MODE: "ENFORCEMENT",
+      AGENTSAFE_LISTEN: `127.0.0.1:${String(port)}`,
+      AGENTSAFE_AUTHORITY_API_KEY_FILE: "api.key",
+      DECIONIS_TENANT_ID: ORG,
+    };
+    const writable = fakeProcess({ cwd: directory, env });
+    // A container's home is read-only: the channel's directory cannot be made.
+    const io: FakeProcess = {
+      ...writable,
+      files: {
+        ...writable.files,
+        mkdir: () => {
+          throw new Error("EACCES: synthetic read-only home");
+        },
+      },
+    };
+    const url = await started(io, base);
+    const said = io.err.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(said.filter((line) => line.event === "LOCAL_APPROVAL_UNAVAILABLE")).toEqual([
+      { event: "LOCAL_APPROVAL_UNAVAILABLE", directory: approvalDirectory(io) },
+    ]);
+    expect(said.at(-1)).toMatchObject({ event: "AUTHORITY_LISTENING", mode: "ENFORCEMENT" });
+
+    const headers = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
+    const asked = await fetch(`${url}/v1/authority/grants`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(intentRequest(5_002)),
+    });
+    expect(asked.status).toBe(200);
+    expect(await asked.json()).toMatchObject({ status: "ALLOW", should_execute: true });
+
+    const approve = await fetch(
+      `${url}/_agentsafe/v1/escalations/00000000-0000-4000-8000-000000000123/approve`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+    );
+    expect(approve.status).toBe(409);
+    expect(await approve.json()).toMatchObject({ reason_codes: ["LOCAL_APPROVAL_REFUSED"] });
+
+    await stop(io);
+    expect(io.exits).toEqual([0]);
+  });
+});
+
 describe("agentsafe authority schema", () => {
   it("prints the DDL for the shared store, under the prefix named", async () => {
     const io = fakeProcess({ cwd: directory });

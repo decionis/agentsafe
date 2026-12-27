@@ -74,7 +74,8 @@ COPY packages/pipeline ./packages/pipeline
 COPY packages/agentsafe ./packages/agentsafe
 RUN pnpm --filter @decionis/agent-safe-pipeline build \
   && pnpm --filter @decionis/agentsafe build \
-  && pnpm deploy --filter @decionis/agentsafe --prod /app/deploy
+  && pnpm deploy --filter @decionis/agentsafe --prod /app/deploy \
+  && mkdir -p /app/state
 
 # The interception init: the one image in this file that is not the runtime.
 # It holds iptables and packaging/intercept/Redirect.sh, runs once as root
@@ -117,6 +118,10 @@ ENV AGENTSAFE_WORKLOAD_IMAGE="" \
     AGENTSAFE_WORKLOAD_DIGEST="" \
     AGENTSAFE_WORKLOAD_PUBLISHER=""
 COPY --from=builder /app/deploy ./
+# The one writable path, owned by the runtime's user: a named volume mounted
+# here starts with this owner, so `-v agentsafe-evidence:/var/lib/agent-safe`
+# needs no chown. A bind mount keeps the host's owner, as it always does.
+COPY --from=builder --chown=65532:65532 /app/state /var/lib/agent-safe
 # The gateway listens on 8080 in plain HTTP behind the platform's TLS; the
 # executor's listener is TLS on 8443 with its certificate and key mounted.
 EXPOSE 8080 8443

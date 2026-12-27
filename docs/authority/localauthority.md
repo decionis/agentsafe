@@ -40,14 +40,21 @@ It starts in `SHADOW` unless told otherwise: it decides and records, and issues 
 In the container image, from the first release that carries it, the command is the same:
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 \
+docker run --rm --name agentsafe-authority -p 127.0.0.1:8080:8080 \
   -v "$PWD:/etc/agentsafe:ro" -v agentsafe-evidence:/var/lib/agent-safe \
   -e AGENTSAFE_LISTEN=0.0.0.0:8080 -e AGENTSAFE_MODE=ENFORCEMENT \
   -e AGENTSAFE_AUTHORITY_API_KEY_FILE=/etc/agentsafe/api.key \
   -e AGENTSAFE_EVIDENCE_DIR=/var/lib/agent-safe/evidence \
+  -e XDG_CONFIG_HOME=/var/lib/agent-safe/config \
   ghcr.io/decionis/agentsafe authority \
   --policy-bundle /etc/agentsafe/policy.jws --trust-jwks /etc/agentsafe/policy.jwks.json
 ```
+
+`/var/lib/agent-safe` is the only path the process may write, and a named volume mounted there
+starts owned by the image's user (`65532`). The evidence and the approval channel both live on it:
+`XDG_CONFIG_HOME` puts the channel there, so `agentsafe approve` works through `docker exec` (see
+below). Without it the authority still decides and grants; it logs `LOCAL_APPROVAL_UNAVAILABLE`
+once at start, and a hold then lapses unanswered.
 
 The key file must be readable by the process's user alone (mode `0400` or `0600`), or by root and
 the process's group, as a Kubernetes Secret volume mounts it. A rotated key takes effect without a
@@ -97,7 +104,9 @@ agentsafe deny 1cab1153-8ba9-4f13-81b1-bf07e6e48bcd --as alice
 
 The command finds the authority through `approvals/<port>.json`, which the authority writes when it
 starts in `ENFORCEMENT` and removes when it stops; the route answers a loopback peer with that
-file's token and nothing else. In a container, run the command inside it (`docker exec`). An
+file's token and nothing else. In the container started above, run it inside, with the image's own
+node (it has no shell):
+`docker exec agentsafe-authority /nodejs/bin/node /app/dist/Cli.js approve <id> --as alice`. An
 approval issues the grant the waiting application claims (`GRANT_READY`); a denial ends the wait
 with `REJECTED`. Either is chained as `LOCAL_APPROVAL`, naming the approver as the operator gave it,
 `verified: false`. The approver and verification the request asked for are recorded on the hold

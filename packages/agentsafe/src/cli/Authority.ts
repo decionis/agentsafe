@@ -41,7 +41,7 @@ import { FileSecretStore } from "../secrets/FileSecretStore.js";
 import { SecretError } from "../secrets/SecretStore.js";
 import { ArgumentError, optionValue, parseArguments } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
-import { openApprovalChannel } from "./LocalApproval.js";
+import { approvalDirectory, openApprovalChannel } from "./LocalApproval.js";
 
 /** The chain the authority's lines are linked on. */
 export const AUTHORITY_STREAM = "agent-safe.authority-events/1";
@@ -257,9 +257,17 @@ export async function runAuthority(
   }
   const host = address.address.includes(":") ? `[${address.address}]` : address.address;
   const url = `http://${host}:${address.port}`;
-  // Only an authority that enforces holds anything for a person to answer.
+  // Only an authority that enforces holds anything for a person to answer. Where
+  // the channel cannot be written (a container whose home is read-only), the
+  // authority still decides; a hold then lapses unanswered, as the gateway's does.
   if (settings.mode === "ENFORCEMENT") {
-    channel = openApprovalChannel(io, settings.listen.host, address.port);
+    try {
+      channel = openApprovalChannel(io, settings.listen.host, address.port);
+    } catch {
+      io.stderr(
+        `${JSON.stringify({ event: "LOCAL_APPROVAL_UNAVAILABLE", directory: approvalDirectory(io) })}\n`,
+      );
+    }
   }
   link({
     event: "AUTHORITY_STARTED",
