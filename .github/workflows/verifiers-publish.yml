@@ -1,7 +1,8 @@
 # Publishes the implementations of the Verifying Provider Profile in other
 # languages: com.decionis:verifying-provider to Maven Central,
 # Decionis.VerifyingProvider to NuGet and decionis-verifying-provider to
-# crates.io. The release in deploy.yml calls it after every release it creates,
+# crates.io. It also publishes com.decionis:agentsafe-testcontainers, the
+# gateway as a Testcontainers container, to Maven Central. The release in deploy.yml calls it after every release it creates,
 # in publish mode for every verifier; a maintainer can also run it by hand from
 # master. "verify" tests a verifier against the profile's vectors and builds
 # exactly what would be published, unsigned, as a workflow artifact; "publish"
@@ -18,7 +19,7 @@ on:
   workflow_call:
     inputs:
       verifier:
-        description: Which verifier to verify or publish (all, spring, dotnet or rust)
+        description: Which verifier to verify or publish (all, spring, dotnet, rust or testcontainers)
         required: false
         default: all
         type: string
@@ -52,6 +53,7 @@ on:
           - spring
           - dotnet
           - rust
+          - testcontainers
       mode:
         description: Verify only, or publish to the registry
         required: true
@@ -152,6 +154,96 @@ jobs:
         env:
           VERSION: ${{ steps.registry.outputs.version }}
         run: echo "::notice::com.decionis:verifying-provider ${VERSION} is already on Maven Central; nothing was published."
+
+  testcontainers:
+    if: ${{ (inputs.verifier == 'all' || inputs.verifier == 'testcontainers') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    name: ${{ inputs.mode }} com.decionis:agentsafe-testcontainers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: package-publish
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        with:
+          egress-policy: audit
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: java/testcontainers/pom.xml
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+      # The container tests ran in CI against the image built from this
+      # commit; here the release's own image may not be pushed yet, so only
+      # the tests that need no container run.
+      - name: Test and build the release artifacts, unsigned
+        working-directory: java/testcontainers
+        run: mvn -B --no-transfer-progress -Pcentral-release -Dgpg.skip -Dtest=AgentSafeContainerConfigTest verify
+      - name: Keep the artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agentsafe-testcontainers
+          path: java/testcontainers/target/agentsafe-testcontainers-*.jar
+          if-no-files-found: error
+      - name: Check Maven Central for this version
+        id: registry
+        working-directory: java/testcontainers
+        run: |
+          set -euo pipefail
+          mvn -B --no-transfer-progress -q help:evaluate -Dexpression=project.version -Doutput="${RUNNER_TEMP}/testcontainers-version"
+          version="$(cat "${RUNNER_TEMP}/testcontainers-version")"
+          url="https://repo.maven.apache.org/maven2/com/decionis/agentsafe-testcontainers/${version}/agentsafe-testcontainers-${version}.pom"
+          status="$(curl --retry 2 -sSL -o /dev/null -w '%{http_code}' "${url}")"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          case "${status}" in
+            200) echo "exists=true" >> "${GITHUB_OUTPUT}" ;;
+            404) echo "exists=false" >> "${GITHUB_OUTPUT}" ;;
+            *) echo "::error::Maven Central returned HTTP ${status}"; exit 1 ;;
+          esac
+      - name: Require the publishing secrets
+        if: ${{ inputs.mode == 'publish' && steps.registry.outputs.exists != 'true' }}
+        env:
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in MAVEN_USERNAME MAVEN_PASSWORD MAVEN_GPG_PRIVATE_KEY MAVEN_GPG_PASSPHRASE; do
+            if [ -z "${!name:-}" ]; then missing="${missing} ${name}"; fi
+          done
+          if [ -n "${missing}" ]; then
+            echo "::error::The package-publish environment lacks:${missing}"
+            exit 1
+          fi
+      - name: Sign and publish to Maven Central
+        if: ${{ inputs.mode == 'publish' && steps.registry.outputs.exists != 'true' }}
+        working-directory: java/testcontainers
+        env:
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          # maven-gpg-plugin reads the passphrase from this variable itself,
+          # so it never appears on a command line.
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "${MAVEN_GPG_PRIVATE_KEY}" | gpg --batch --quiet --import
+          unset MAVEN_GPG_PRIVATE_KEY
+          mvn -B --no-transfer-progress -Pcentral-release -DskipTests deploy
+      - name: Version already on Maven Central
+        if: ${{ inputs.mode == 'publish' && steps.registry.outputs.exists == 'true' }}
+        env:
+          VERSION: ${{ steps.registry.outputs.version }}
+        run: echo "::notice::com.decionis:agentsafe-testcontainers ${VERSION} is already on Maven Central; nothing was published."
 
   dotnet:
     if: ${{ (inputs.verifier == 'all' || inputs.verifier == 'dotnet') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
