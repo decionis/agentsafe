@@ -15,7 +15,7 @@ import type { EdgeEngine } from "../../../src/decision/edge/EdgeEngine.js";
 import {
   EDGE_MODULE_ABI,
   EdgeModule,
-  EdgeModuleError,
+  EdgeAuthorityReasonError,
 } from "../../../src/decision/edge/EdgeModule.js";
 import { KernelEdgeEngine } from "../../../src/decision/edge/KernelEdgeEngine.js";
 import { ActionRegistry } from "../../../src/execution/ActionRegistry.js";
@@ -99,7 +99,7 @@ it.skipIf(!corpusAvailable || !wasmAvailable || !existsSync(join(CORPUS, "decide
       if (!entry) throw new Error("Missing reason parity bundle");
       if (setting === "enabled" && !supportsReason) {
         expect(() => EdgeModule.fromFile(WASM, setting)).toThrow(
-          new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
+          new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
         );
         continue;
       }

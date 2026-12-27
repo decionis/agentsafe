@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   EdgeBundleManager,
+  EdgeAuthorityReasonError,
   EdgeModule,
   EdgeModuleError,
   FileBundleSource,
@@ -431,12 +432,11 @@ export class EdgeRuntime {
         edge.presenceAuthorityReason,
       );
     } catch (error) {
+      if (error instanceof EdgeAuthorityReasonError) {
+        throw new Error(`CONFIG_INVALID: ${EdgeConfigLoader.reasonVariable} (${error.code})`);
+      }
       const code = error instanceof EdgeModuleError ? error.code : "EDGE_MODULE_INVALID";
-      const setting =
-        code === "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
-          ? EdgeConfigLoader.reasonVariable
-          : `${prefix(options)}_WASM_PATH`;
-      throw new Error(`CONFIG_INVALID: ${setting} (${code})`);
+      throw new Error(`CONFIG_INVALID: ${prefix(options)}_WASM_PATH (${code})`);
     }
   }
 

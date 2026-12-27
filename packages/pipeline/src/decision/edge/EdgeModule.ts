@@ -23,13 +23,22 @@ export const EDGE_MODULE_ABI_VERSION = EDGE_MODULE_ABI.minimum;
 
 export type PresenceAuthorityReason = "enabled" | "disabled";
 
+/** Refusal of an explicit approval-reason setting before the engine starts. */
+export class EdgeAuthorityReasonError extends Error {
+  public constructor(
+    public readonly code:
+      "EDGE_PRESENCE_AUTHORITY_REASON_INVALID" | "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED",
+  ) {
+    super(code);
+    this.name = "EdgeAuthorityReasonError";
+  }
+}
+
 /** Why a module was refused, or why a call into it failed. Never a message from the module. */
 export type EdgeModuleErrorCode =
   | "EDGE_MODULE_UNREADABLE"
   | "EDGE_MODULE_INVALID"
   | "EDGE_MODULE_ABI_UNSUPPORTED"
-  | "EDGE_PRESENCE_AUTHORITY_REASON_INVALID"
-  | "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
   | "EDGE_MODULE_FAULTED";
 
 export class EdgeModuleError extends Error {
@@ -110,7 +119,7 @@ export class EdgeModule implements EdgeEngine {
     reason: PresenceAuthorityReason = "disabled",
   ): EdgeModule {
     if (reason !== "enabled" && reason !== "disabled") {
-      throw new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_INVALID");
+      throw new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_INVALID");
     }
     let compiled: WebAssembly.Module;
     let instance: WebAssembly.Instance;
@@ -135,7 +144,8 @@ export class EdgeModule implements EdgeEngine {
           // A malformed declaration cannot establish support.
         }
       }
-      if (!supported) throw new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED");
+      if (!supported)
+        throw new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED");
       module.includeAuthorityReason = true;
     }
     return module;

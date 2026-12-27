@@ -2,7 +2,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { EdgeModule, EdgeModuleError, KernelEdgeEngine } from "@decionis/agent-safe-pipeline";
+import {
+  EdgeAuthorityReasonError,
+  EdgeModule,
+  EdgeModuleError,
+  KernelEdgeEngine,
+} from "@decionis/agent-safe-pipeline";
 import {
   PolicyKernelTesting,
   TEST_JWKS_PATH,
@@ -148,7 +153,7 @@ describe("PolicyKernelEngine", () => {
       );
     }
     expect(() => EdgeModule.fromFile(undeclaredModule(), "enabled")).toThrow(
-      new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
+      new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
     );
   });
 
