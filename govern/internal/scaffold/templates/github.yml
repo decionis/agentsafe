@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the whole history, so the verdict names what the pull request changed
       - name: Govern
         uses: decionis/govern@v2
         with:

@@ -40,6 +40,17 @@ type Facts struct {
 	Environment   string
 	WorkflowRef   string
 	ChangeRequest string
+	// BaseRef is the branch or commit the change request targets, and HeadRef
+	// its source branch, when the run is for one; the change facts are the
+	// diff between the two.
+	BaseRef string
+	HeadRef string
+	// ChangeAuthor is the change request's author as the platform names it,
+	// ChangeAuthorBot whether the platform says it is an app or bot, and
+	// ChangeVia the app that acted for it, when the platform says so.
+	ChangeAuthor    string
+	ChangeAuthorBot bool
+	ChangeVia       string
 }
 
 // Context is the facts as the intent's context carries them: snake_case keys,

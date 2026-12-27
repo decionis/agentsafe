@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change/facts"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
 )
 
@@ -97,7 +98,11 @@ type Report struct {
 	Policy     *Policy     `json:"policy,omitempty"`
 	Command    *Command    `json:"command,omitempty"`
 	Dossier    *Dossier    `json:"dossier,omitempty"`
-	Notes      []string    `json:"notes,omitempty"`
+	// ChangeFacts and Authorship are what the change request changes and who
+	// wrote it, read from the checkout, when the run is for one.
+	ChangeFacts *facts.Facts      `json:"change_facts,omitempty"`
+	Authorship  *facts.Authorship `json:"authorship,omitempty"`
+	Notes       []string          `json:"notes,omitempty"`
 	// Keyless is true when no DECIONIS_API_KEY was configured: nothing was
 	// decided, and every surface says so rather than passing quietly.
 	Keyless bool `json:"keyless,omitempty"`

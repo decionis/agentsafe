@@ -80,6 +80,10 @@ func (h *Host) readFacts() host.Facts {
 		Environment:   h.env("ENVIRONMENT_NAME"),
 		ChangeRequest: changeRequest,
 	}
+	if changeRequest != "" {
+		facts.BaseRef = strings.TrimPrefix(h.env("SYSTEM_PULLREQUEST_TARGETBRANCH"), "refs/heads/")
+		facts.HeadRef = strings.TrimPrefix(h.env("SYSTEM_PULLREQUEST_SOURCEBRANCH"), "refs/heads/")
+	}
 	if collection != "" && project != "" && facts.RunID != "" {
 		facts.RunURL = strings.TrimRight(collection, "/") + "/" + url.PathEscape(project) + "/_build/results?buildId=" + url.QueryEscape(facts.RunID)
 	}

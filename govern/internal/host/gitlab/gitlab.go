@@ -54,6 +54,14 @@ func New(env host.Environment, out io.Writer, client *http.Client) *Host {
 	if h.facts.RunURL == "" {
 		h.facts.RunURL = env("CI_JOB_URL")
 	}
+	if h.facts.ChangeRequest != "" {
+		h.facts.BaseRef = env("CI_MERGE_REQUEST_DIFF_BASE_SHA")
+		if h.facts.BaseRef == "" {
+			h.facts.BaseRef = env("CI_MERGE_REQUEST_TARGET_BRANCH_NAME")
+		}
+		h.facts.HeadRef = env("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
+		h.facts.ChangeAuthor = env("CI_MERGE_REQUEST_AUTHOR")
+	}
 	return h
 }
 

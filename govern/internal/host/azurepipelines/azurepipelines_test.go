@@ -29,7 +29,7 @@ func azureRepos(extra map[string]string) map[string]string {
 		"SYSTEM_PULLREQUEST_SOURCECOMMITID": "2222222222222222222222222222222222222222", "SYSTEM_PULLREQUEST_PULLREQUESTID": "42",
 		"BUILD_REASON": "PullRequest", "BUILD_REQUESTEDFORID": "a1b2c3", "BUILD_REQUESTEDFOREMAIL": "dev@example.com",
 		"BUILD_BUILDID": "991", "SYSTEM_JOBATTEMPT": "2", "BUILD_DEFINITIONNAME": "api-ci", "SYSTEM_JOBDISPLAYNAME": "Deploy",
-		"ENVIRONMENT_NAME": "production",
+		"ENVIRONMENT_NAME": "production", "SYSTEM_PULLREQUEST_TARGETBRANCH": "refs/heads/main", "SYSTEM_PULLREQUEST_SOURCEBRANCH": "refs/heads/claude/retry",
 	}
 	for k, v := range extra {
 		values[k] = v
@@ -43,7 +43,7 @@ func TestFactsComeFromThePredefinedVariables(t *testing.T) {
 		System: host.AzurePipelines, Repository: "Payments Platform/api", Ref: "refs/pull/42/merge",
 		SHA: "2222222222222222222222222222222222222222", Event: "PullRequest", Actor: "a1b2c3", RunID: "991", RunAttempt: "2",
 		RunURL: "https://dev.azure.com/contoso/Payments%20Platform/_build/results?buildId=991", Workflow: "api-ci", Job: "Deploy",
-		ServerURL: "https://dev.azure.com/contoso", Environment: "production", ChangeRequest: "42",
+		ServerURL: "https://dev.azure.com/contoso", Environment: "production", ChangeRequest: "42", BaseRef: "main", HeadRef: "claude/retry",
 	}
 	if facts != want {
 		t.Fatalf("\n got %+v\nwant %+v", facts, want)

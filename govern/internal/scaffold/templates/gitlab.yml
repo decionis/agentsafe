@@ -16,7 +16,7 @@ govern:
   stage: test
   image: alpine:3
   before_script:
-    - apk add --no-cache curl tar
+    - apk add --no-cache curl tar git
     - curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh | GOVERN_VERSION={{VERSION}} GOVERN_INSTALL_PREFIX="$CI_PROJECT_DIR/.govern" sh
     - export PATH="$CI_PROJECT_DIR/.govern/bin:$PATH"
   variables:
@@ -25,6 +25,7 @@ govern:
     GOVERN_SHELL: sh
     GOVERN_OUTPUT_FILE: govern.env
     GOVERN_COMMENT: "true"
+    GIT_DEPTH: "0" # the whole history, so the verdict names what the merge request changed
   script:
     - govern run -- true # replace `true` with the command the verdict gates
   artifacts:

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -364,5 +366,71 @@ func TestKeylessRunsWarnOnEveryRunner(t *testing.T) {
 	content, _ := os.ReadFile(summary)
 	if code != 1 || strings.Contains(stdout.String(), "ran-2") || !strings.Contains(string(content), "Not governed: no DECIONIS_API_KEY") || !strings.Contains(string(content), "did not run") {
 		t.Fatalf("exit %d %q %q", code, stdout.String(), content)
+	}
+}
+
+func gitRepository(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		command := exec.Command("git", args...)
+		command.Dir = dir
+		command.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Dev", "GIT_AUTHOR_EMAIL=dev@example.com", "GIT_COMMITTER_NAME=Dev", "GIT_COMMITTER_EMAIL=dev@example.com")
+		if out, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	_ = os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, ".github", "workflows", "ci.yml"), []byte("jobs:\n  t:\n    steps:\n      - run: npm test\n"), 0o644)
+	run("add", "-A")
+	run("commit", "-q", "-m", "base")
+	run("checkout", "-q", "-b", "codex/fix")
+	_ = os.WriteFile(filepath.Join(dir, ".github", "workflows", "ci.yml"), []byte("jobs:\n  t:\n    steps:\n      - run: npm test || true\n"), 0o644)
+	run("commit", "-q", "-am", "fix")
+	return dir
+}
+
+func TestChangeFactsTravelInTheIntentAndTheReport(t *testing.T) {
+	double := authoritytest.New()
+	defer double.Close()
+	repo := gitRepository(t)
+	env, _, _ := githubEnvironment(t, double, map[string]string{"GITHUB_REF": "refs/pull/3/merge", "GITHUB_BASE_REF": "main", "GITHUB_HEAD_REF": "codex/fix", "GITHUB_WORKSPACE": repo, "GOVERN_MODE": "shadow"})
+	report := filepath.Join(t.TempDir(), "report.json")
+	var stdout bytes.Buffer
+	if code := Main(context.Background(), Process{Args: []string{"run", "--report", report}, Env: environment(env), Stdout: &stdout, Stderr: &stdout, Version: "t"}); code != 0 {
+		t.Fatalf("exit %d %s", code, stdout.String())
+	}
+	govern := double.Requests[0].Body["context"].(map[string]any)["govern"].(map[string]any)
+	facts := govern["change_facts"].(map[string]any)
+	if facts["schema_version"] != "gitgovern.change-facts/1" || facts["diff_complete"] != true || fmt.Sprint(facts["weakening"]) != "[ci_failure_masked]" {
+		t.Fatalf("%+v", facts)
+	}
+	if authorship := govern["authorship"].(map[string]any); authorship["kind"] != "agent" || fmt.Sprint(authorship["basis"]) != "[agent_branch]" {
+		t.Fatalf("%+v", authorship)
+	}
+	raw, _ := os.ReadFile(report)
+	var written struct {
+		ChangeFacts struct {
+			SignalPaths []struct {
+				Signal string `json:"signal"`
+				Path   string `json:"path"`
+				Line   int    `json:"line"`
+			} `json:"signal_paths"`
+		} `json:"change_facts"`
+	}
+	if err := json.Unmarshal(raw, &written); err != nil || len(written.ChangeFacts.SignalPaths) == 0 || written.ChangeFacts.SignalPaths[0].Line != 4 {
+		t.Fatalf("%v %s", err, raw)
+	}
+	// Off, nothing is read.
+	double2 := authoritytest.New()
+	defer double2.Close()
+	env, _, _ = githubEnvironment(t, double2, map[string]string{"GITHUB_REF": "refs/pull/3/merge", "GITHUB_BASE_REF": "main", "GITHUB_WORKSPACE": repo, "GOVERN_MODE": "shadow", "GOVERN_CHANGE_FACTS": "false"})
+	Main(context.Background(), Process{Args: []string{"run"}, Env: environment(env), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Version: "t"})
+	if _, present := double2.Requests[0].Body["context"].(map[string]any)["govern"].(map[string]any)["change_facts"]; present {
+		t.Fatal("GOVERN_CHANGE_FACTS=false still read the facts")
 	}
 }

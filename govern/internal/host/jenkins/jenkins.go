@@ -38,6 +38,9 @@ func New(env host.Environment, out io.Writer) *Host {
 		Job:           env("STAGE_NAME"),
 		ServerURL:     strings.TrimRight(env("JENKINS_URL"), "/"),
 		ChangeRequest: env("CHANGE_ID"),
+		BaseRef:       env("CHANGE_TARGET"),
+		HeadRef:       env("CHANGE_BRANCH"),
+		ChangeAuthor:  env("CHANGE_AUTHOR"),
 	}
 	return h
 }

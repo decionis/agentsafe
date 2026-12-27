@@ -1,6 +1,7 @@
 // Package generic is any other runner: the facts come from GOVERN_* variables
 // the pipeline sets (GOVERN_REPOSITORY, GOVERN_REF, GOVERN_SHA,
-// GOVERN_RUN_URL, GOVERN_RUN_ID, GOVERN_ACTOR, GOVERN_ENVIRONMENT), outputs
+// GOVERN_RUN_URL, GOVERN_RUN_ID, GOVERN_ACTOR, GOVERN_ENVIRONMENT,
+// GOVERN_BASE_REF, GOVERN_HEAD_REF), outputs
 // go to a dotenv file, and lines are plain.
 package generic
 
@@ -35,6 +36,8 @@ func New(env host.Environment, out io.Writer) *Host {
 		RunURL:      env("GOVERN_RUN_URL"),
 		Workflow:    env("GOVERN_WORKFLOW"),
 		Environment: env("GOVERN_ENVIRONMENT"),
+		BaseRef:     env("GOVERN_BASE_REF"),
+		HeadRef:     env("GOVERN_HEAD_REF"),
 	}}
 }
 

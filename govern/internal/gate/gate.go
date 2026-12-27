@@ -19,6 +19,7 @@ import (
 
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change"
+	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change/facts"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/intent"
@@ -78,6 +79,13 @@ type Config struct {
 	// Credentials is false when no key was configured: shadow then runs the
 	// command and records nothing; enforcement refuses.
 	Credentials bool
+	// ChangeFacts reads what the change request changes from the checkout
+	// (`gitgovern.change-facts/1` and its authorship) when the run is for one.
+	ChangeFacts bool
+	// BaseRef overrides the branch or commit the change is read against.
+	BaseRef string
+	// AgentAccounts are change-request author ids the workspace names as agents.
+	AgentAccounts []string
 }
 
 // Dependencies are the run's collaborators; tests supply doubles.
@@ -98,9 +106,10 @@ type Result struct {
 }
 
 type run struct {
-	cfg  Config
-	deps Dependencies
-	rep  report.Report
+	cfg    Config
+	deps   Dependencies
+	rep    report.Report
+	change *facts.Read
 }
 
 // Run performs the step and returns its report and exit code. It does not exit
@@ -165,7 +174,13 @@ func (r *run) execute(ctx context.Context) int {
 		return 1
 	}
 
+	r.readChange(ctx)
 	captured, err := r.capture(source)
+	if err != nil && r.change != nil && strings.HasPrefix(err.Error(), "INTENT_TOO_LARGE") {
+		// The facts stay in the report and the comment; the intent goes without them.
+		r.rep.Notes = append(r.rep.Notes, "The change facts were too large for the intent and were left out of it.")
+		captured, err = r.captureWithout(source)
+	}
 	if err != nil {
 		h.Error("Decionis could not capture the intent: " + err.Error())
 		r.rep.Decision = report.Decision{Verdict: "BLOCK", ReasonCodes: []string{firstToken(err.Error())}, FailClosed: true}
@@ -427,11 +442,49 @@ func writeReport(path string, rep report.Report, stdout io.Writer) error {
 	return os.WriteFile(path, append(encoded, '\n'), 0o644)
 }
 
+// readChange reads the change request's facts from the checkout, when the run
+// is for one and the base it targets is known.
+func (r *run) readChange(ctx context.Context) {
+	f := r.deps.Host.Facts()
+	base := r.cfg.BaseRef
+	if base == "" && f.ChangeRequest != "" {
+		base = f.BaseRef
+	}
+	if !r.cfg.ChangeFacts || base == "" {
+		return
+	}
+	read := facts.FromGit(ctx, facts.Source{
+		Dir: r.cfg.Workspace, Base: base, Branch: f.HeadRef,
+		Author: facts.Author{ID: f.ChangeAuthor, Bot: f.ChangeAuthorBot, App: f.ChangeVia}, AgentAccounts: r.cfg.AgentAccounts,
+	})
+	r.change = &read
+	r.rep.ChangeFacts = &read.Facts
+	r.rep.Authorship = &read.Authorship
+	if !read.Facts.DiffComplete && read.Base == "" {
+		r.deps.Host.Notice("Decionis could not read what the change changes: the checkout does not hold " + base + ". Fetch the full history (fetch-depth: 0) for the facts.")
+	}
+}
+
+func (r *run) captureWithout(source *policy.Source) (intent.Captured, error) {
+	change := r.change
+	r.change = nil
+	defer func() { r.change = change }()
+	return r.capture(source)
+}
+
 // capture builds the intent from the run's facts and the configuration.
 func (r *run) capture(source *policy.Source) (intent.Captured, error) {
 	facts := r.deps.Host.Facts()
 	context := facts.Context()
-	context["govern"] = map[string]any{"version": r.deps.Version}
+	governContext := map[string]any{"version": r.deps.Version}
+	if r.change != nil {
+		// Inside the hashed intent: what the change changes and who wrote it,
+		// as the runner's checkout says. Decionis reads them as policy facts
+		// under context.govern; the dossier keeps them.
+		governContext["change_facts"] = r.change.Facts
+		governContext["authorship"] = r.change.Authorship
+	}
+	context["govern"] = governContext
 	if source != nil {
 		context["decionis_policy"] = source.Context()
 	}

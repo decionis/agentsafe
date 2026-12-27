@@ -68,20 +68,48 @@ func (h *Host) readFacts() host.Facts {
 			facts.ChangeRequest = number
 		}
 	}
-	if facts.ChangeRequest == "" {
-		if path := h.env("GITHUB_EVENT_PATH"); path != "" {
-			if raw, err := h.readEvent(path); err == nil {
-				var event struct {
-					Number      *json.Number `json:"number"`
-					PullRequest *struct {
-						Number json.Number `json:"number"`
-					} `json:"pull_request"`
-				}
-				if json.Unmarshal(raw, &event) == nil {
+	facts.BaseRef, facts.HeadRef = h.env("GITHUB_BASE_REF"), h.env("GITHUB_HEAD_REF")
+	if path := h.env("GITHUB_EVENT_PATH"); path != "" {
+		if raw, err := h.readEvent(path); err == nil {
+			var event struct {
+				Number      *json.Number `json:"number"`
+				PullRequest *struct {
+					Number json.Number `json:"number"`
+					User   *struct {
+						Login string `json:"login"`
+						Type  string `json:"type"`
+					} `json:"user"`
+					Head *struct {
+						Ref string `json:"ref"`
+					} `json:"head"`
+					Base *struct {
+						Ref string `json:"ref"`
+					} `json:"base"`
+					PerformedVia *struct {
+						Slug string `json:"slug"`
+					} `json:"performed_via_github_app"`
+				} `json:"pull_request"`
+			}
+			if json.Unmarshal(raw, &event) == nil {
+				if facts.ChangeRequest == "" {
 					if event.PullRequest != nil && isNumber(event.PullRequest.Number.String()) {
 						facts.ChangeRequest = event.PullRequest.Number.String()
 					} else if event.Number != nil && isNumber(event.Number.String()) {
 						facts.ChangeRequest = event.Number.String()
+					}
+				}
+				if pr := event.PullRequest; pr != nil {
+					if pr.User != nil {
+						facts.ChangeAuthor, facts.ChangeAuthorBot = pr.User.Login, pr.User.Type == "Bot"
+					}
+					if pr.PerformedVia != nil {
+						facts.ChangeVia = pr.PerformedVia.Slug
+					}
+					if facts.HeadRef == "" && pr.Head != nil {
+						facts.HeadRef = pr.Head.Ref
+					}
+					if facts.BaseRef == "" && pr.Base != nil {
+						facts.BaseRef = pr.Base.Ref
 					}
 				}
 			}

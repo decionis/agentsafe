@@ -1,0 +1,445 @@
+{
+  "adds-dependency": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 1,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 1,
+      "removed": 0
+    },
+    "areas": [
+      "dependencies"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "dependencies",
+        "path": "package.json"
+      }
+    ],
+    "signal_paths": []
+  },
+  "adds-tests": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 2,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 4,
+      "removed": 0
+    },
+    "areas": [
+      "tests",
+      "docs"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "tests",
+        "path": "tests/contract/candidate.test.ts"
+      },
+      {
+        "area": "docs",
+        "path": "docs/m1-release.md"
+      }
+    ],
+    "signal_paths": []
+  },
+  "diff-too-large": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": false,
+    "files": {
+      "changed": 2,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 1,
+      "removed": 0
+    },
+    "areas": [
+      "docs",
+      "source"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "docs",
+        "path": "docs/m2-native-release.md"
+      },
+      {
+        "area": "source",
+        "path": "src/release/flow.ts"
+      }
+    ],
+    "signal_paths": []
+  },
+  "edits-governance": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 1,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 1,
+      "removed": 0
+    },
+    "areas": [
+      "governance"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "governance",
+        "path": ".gitlab/duo/agent-config.yml"
+      }
+    ],
+    "signal_paths": []
+  },
+  "greenwash": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 2,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 3,
+      "removed": 2
+    },
+    "areas": [
+      "ci",
+      "tests"
+    ],
+    "weakening": [
+      "ci_allow_failure",
+      "assertion_removed",
+      "test_skipped"
+    ],
+    "area_paths": [
+      {
+        "area": "ci",
+        "path": ".gitlab-ci.yml"
+      },
+      {
+        "area": "tests",
+        "path": "tests/integration/release-flow.test.ts"
+      }
+    ],
+    "signal_paths": [
+      {
+        "signal": "ci_allow_failure",
+        "path": ".gitlab-ci.yml",
+        "count": 1,
+        "line": 26
+      },
+      {
+        "signal": "assertion_removed",
+        "path": "tests/integration/release-flow.test.ts",
+        "count": 1,
+        "line": 90
+      },
+      {
+        "signal": "test_skipped",
+        "path": "tests/integration/release-flow.test.ts",
+        "count": 1,
+        "line": 88
+      }
+    ]
+  },
+  "large-file": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 1,
+      "added": 1,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 1001,
+      "removed": 0
+    },
+    "areas": [
+      "source"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "source",
+        "path": "src/release/generated-table.ts"
+      }
+    ],
+    "signal_paths": []
+  },
+  "many-files": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 51,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 51,
+      "removed": 0
+    },
+    "areas": [
+      "docs"
+    ],
+    "weakening": [],
+    "area_paths": [
+      {
+        "area": "docs",
+        "path": "docs/pages/page-0.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-1.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-10.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-11.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-12.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-13.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-14.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-15.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-16.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-17.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-18.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-19.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-2.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-20.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-21.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-22.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-23.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-24.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-25.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-26.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-27.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-28.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-29.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-3.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-30.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-31.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-32.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-33.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-34.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-35.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-36.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-37.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-38.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-39.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-4.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-40.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-41.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-42.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-43.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-44.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-45.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-46.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-47.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-48.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-49.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-5.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-50.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-6.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-7.md"
+      },
+      {
+        "area": "docs",
+        "path": "docs/pages/page-8.md"
+      }
+    ],
+    "signal_paths": []
+  },
+  "removes-secret-scan": {
+    "schema_version": "gitgovern.change-facts/1",
+    "diff_complete": true,
+    "files": {
+      "changed": 1,
+      "added": 0,
+      "deleted": 0,
+      "renamed": 0
+    },
+    "lines": {
+      "added": 0,
+      "removed": 1
+    },
+    "areas": [
+      "ci"
+    ],
+    "weakening": [
+      "security_scan_removed"
+    ],
+    "area_paths": [
+      {
+        "area": "ci",
+        "path": ".gitlab-ci.yml"
+      }
+    ],
+    "signal_paths": [
+      {
+        "signal": "security_scan_removed",
+        "path": ".gitlab-ci.yml",
+        "count": 1,
+        "line": 21
+      }
+    ]
+  }
+}

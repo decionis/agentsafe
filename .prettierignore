@@ -27,6 +27,8 @@ spec/profiles/mcp/v1/schema.json
 packages/agentsafe/contracts/OutcomeEvidence.v1.json
 # Templates `govern init` renders: the placeholders are not YAML until rendered
 govern/internal/scaffold/templates
+# Written by `go test ./internal/change/facts -update`; the test compares it
+govern/internal/change/facts/testdata/scenarios.golden.json
 
 # Written by `npx @decionis/mcp context install`; reinstall instead of reformatting
 .claude/skills

@@ -128,6 +128,11 @@ Flags (each also reads a variable; flags win):
                                 GOVERN_RISK            the change's risk, as the workflow states it
   --no-change-record            GOVERN_CHANGE_RECORD=false
                                                        send no change subject (GitHub Actions sends one)
+  --base <branch|commit>        GOVERN_BASE            what the change is read against; default: the
+                                                       change request's target branch
+  --no-change-facts             GOVERN_CHANGE_FACTS=false
+                                                       read no change facts from the checkout
+  —                             GOVERN_AGENT_ACCOUNTS  change-request authors to count as agents, comma separated
   --run <line>                  GOVERN_RUN             the command as one shell line (or use --)
   --shell bash|sh|pwsh|powershell|cmd
                                 GOVERN_SHELL           default bash; powershell on Windows. The arguments
@@ -220,12 +225,12 @@ func runCommand(ctx context.Context, p Process, args []string) int {
 	fs := flag.NewFlagSet("govern run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	s := settings{flags: map[string]*stringFlag{}, bools: map[string]*boolFlag{}, env: p.Env}
-	for _, name := range []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type"} {
+	for _, name := range []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type", "base"} {
 		f := &stringFlag{}
 		s.flags[name] = f
 		fs.Var(f, name, "")
 	}
-	for _, name := range []string{"comment", "no-attribution", "no-change-record", "allow-insecure-loopback"} {
+	for _, name := range []string{"comment", "no-attribution", "no-change-record", "no-change-facts", "allow-insecure-loopback"} {
 		b := &boolFlag{}
 		s.bools[name] = b
 		fs.Var(b, name, "")
@@ -432,6 +437,21 @@ func configure(s settings, rest []string, p Process) (gate.Config, string, error
 			return cfg, "", errors.New("--intent-ttl must be a duration such as 5m")
 		}
 		cfg.IntentTTL = d
+	}
+	if b, ok := s.bools["no-change-facts"]; ok && b.set {
+		cfg.ChangeFacts = !b.value
+	} else {
+		read, err := s.boolean("no-change-facts", true, "GOVERN_CHANGE_FACTS")
+		if err != nil {
+			return cfg, "", err
+		}
+		cfg.ChangeFacts = read
+	}
+	cfg.BaseRef = strings.TrimSpace(s.value("base", "GOVERN_BASE"))
+	for _, id := range strings.Split(s.env("GOVERN_AGENT_ACCOUNTS"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			cfg.AgentAccounts = append(cfg.AgentAccounts, id)
+		}
 	}
 	cfg.ActorID = strings.TrimSpace(s.value("actor-id", "GOVERN_ACTOR_ID"))
 	cfg.ActorType = strings.TrimSpace(s.value("actor-type", "GOVERN_ACTOR_TYPE"))

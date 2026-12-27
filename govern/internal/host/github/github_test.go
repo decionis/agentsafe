@@ -33,6 +33,21 @@ func TestFactsAndPullRequestNumber(t *testing.T) {
 	}
 }
 
+func TestPullRequestAuthorAndBranchesComeFromTheEvent(t *testing.T) {
+	dir := t.TempDir()
+	event := filepath.Join(dir, "event.json")
+	_ = os.WriteFile(event, []byte(`{"pull_request":{"number":42,"user":{"login":"Copilot","type":"Bot"},"head":{"ref":"copilot/fix-retry"},"base":{"ref":"main"},"performed_via_github_app":{"slug":"copilot-swe-agent"}}}`), 0o644)
+	facts := New(env(map[string]string{"GITHUB_REF": "refs/pull/42/merge", "GITHUB_EVENT_PATH": event}), &bytes.Buffer{}, nil).Facts()
+	if facts.ChangeRequest != "42" || facts.ChangeAuthor != "Copilot" || !facts.ChangeAuthorBot || facts.ChangeVia != "copilot-swe-agent" || facts.HeadRef != "copilot/fix-retry" || facts.BaseRef != "main" {
+		t.Fatalf("%+v", facts)
+	}
+	// The runner's own variables win over the payload.
+	facts = New(env(map[string]string{"GITHUB_BASE_REF": "release", "GITHUB_HEAD_REF": "fix", "GITHUB_EVENT_PATH": event}), &bytes.Buffer{}, nil).Facts()
+	if facts.BaseRef != "release" || facts.HeadRef != "fix" {
+		t.Fatalf("%+v", facts)
+	}
+}
+
 func TestOutputsUseTheDelimitedForm(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "outputs")
 	h := New(env(map[string]string{"GITHUB_OUTPUT": path}), &bytes.Buffer{}, nil)
