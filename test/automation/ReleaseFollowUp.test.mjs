@@ -79,6 +79,7 @@ describe("the verifiers workflow", () => {
       "spring",
       "dotnet",
       "rust",
+      "testcontainers",
     ]);
     // By hand, the safe mode is the default.
     assert.equal(verifiers.on.workflow_dispatch.inputs.mode.default, "verify");
@@ -87,6 +88,7 @@ describe("the verifiers workflow", () => {
 
   for (const [name, registry] of [
     ["spring", "Maven Central"],
+    ["testcontainers", "Maven Central"],
     ["dotnet", "NuGet"],
     ["rust", "crates.io"],
   ]) {

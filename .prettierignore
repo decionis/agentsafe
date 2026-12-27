@@ -9,6 +9,7 @@ packaging/sea/out
 packaging/sea/cache
 Formula/*.rb
 charts/*/templates
+java/testcontainers/target
 verifiers/spring/target
 verifiers/rust/target
 verifiers/dotnet/**/bin

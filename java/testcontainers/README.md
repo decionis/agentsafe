@@ -5,19 +5,10 @@ tests of a service an agent writes to. It decides on your own policy, signed for
 made for it, so a test needs no Decionis account, no Node and no CLI, and sends nothing anywhere.
 Java 17; works under JUnit and TestNG.
 
-Add it as a test dependency:
+From the AgentSafe repository root, install the module into your local Maven repository.
 
-```xml
-<dependency>
-  <groupId>com.decionis</groupId>
-  <artifactId>agentsafe-testcontainers</artifactId>
-  <version>0.1.0</version>
-  <scope>test</scope>
-</dependency>
-```
-
-```kotlin
-testImplementation("com.decionis:agentsafe-testcontainers:0.1.0")
+```sh
+mvn -f java/testcontainers/pom.xml -DskipTests install
 ```
 
 ```java
