@@ -89,12 +89,16 @@ type Double struct {
 	// Verification attaches a page URL to decisions, as the hosted
 	// evaluate-decision does and enforce-and-bind may.
 	Verification bool
-	decisions    int
-	grants       map[string]*grant
-	dossiers     map[string]map[string]any
-	escalations  map[string]*managed
-	byIntent     map[string]*managed
-	now          func() time.Time
+	// Summary, when set, is the next summaries answer as given; SummaryFail
+	// answers with that status instead.
+	Summary     map[string]any
+	SummaryFail int
+	decisions   int
+	grants      map[string]*grant
+	dossiers    map[string]map[string]any
+	escalations map[string]*managed
+	byIntent    map[string]*managed
+	now         func() time.Time
 }
 
 // New starts the double on the loopback interface.
@@ -202,8 +206,41 @@ func (d *Double) handle(w http.ResponseWriter, r *http.Request) {
 	case "/v1/execution/finalize-token":
 		status, response := d.finalize(body)
 		d.send(w, status, response)
+	case "/v1/govern/summaries":
+		status, response := d.summarize(r, body)
+		d.send(w, status, response)
 	default:
 		d.send(w, 404, map[string]any{"error": "NOT_FOUND"})
+	}
+}
+
+// summarize answers `govern.summary-request/1`: a why line, a next line, and
+// a flag on every weakening signal the facts cite, plus one outside the change
+// that a client must drop.
+func (d *Double) summarize(r *http.Request, body map[string]any) (int, any) {
+	if d.SummaryFail != 0 {
+		status := d.SummaryFail
+		d.SummaryFail = 0
+		return status, map[string]any{"error": "SYNTHETIC_FAILURE"}
+	}
+	if str(body["schema_version"]) != "govern.summary-request/1" || str(body["decision_id"]) == "" || r.URL.Query().Get("org_id") == "" {
+		return 400, map[string]any{"error": "REQUEST_INVALID"}
+	}
+	if d.Summary != nil {
+		return 200, d.Summary
+	}
+	flags := []any{map[string]any{"kind": "network_or_exfiltration_path", "path": "not/in/the/change.go", "line": 1}}
+	facts, _ := body["facts"].(map[string]any)
+	signals, _ := facts["signal_paths"].([]any)
+	for _, raw := range signals {
+		signal, _ := raw.(map[string]any)
+		flags = append(flags, map[string]any{"kind": "check_or_test_bypass", "path": signal["path"], "line": signal["line"]})
+	}
+	return 200, map[string]any{
+		"schema_version": "govern.summary/1", "status": "reviewed",
+		"why":   "The change masks a CI failure in a workflow file.",
+		"next":  "Restore the failing step's exit code and push again.",
+		"flags": flags, "cached": false,
 	}
 }
 
@@ -466,7 +503,7 @@ func (d *Double) remember(body map[string]any, decision map[string]any) map[stri
 			"service": "synthetic-authority", "protocol_version": "synthetic",
 			"dossier": map[string]any{"dossier_payload": map[string]any{
 				"schema_version": "decionis.decision_dossier/2.0", "dossier_id": dossierID, "generated_at": generated,
-				"routing_decision":  map[string]any{"decision_id": decision["decision_id"], "outcome": decision["status"], "authority": decision["authority_classification"], "policy_version": decision["policy_version"], "reason_codes": decision["reason_codes"]},
+				"routing_decision":  map[string]any{"decision_id": decision["decision_id"], "outcome": decision["status"], "authority": decision["authority_classification"], "policy_version": decision["policy_version"], "reason_codes": decision["reason_codes"], "policy_evaluation": map[string]any{"selected_rule_id": "synthetic.amount." + strings.ToLower(str(decision["status"]))}},
 				"inputs_snapshot":   map[string]any{"tenant_id": body["tenant_id"], "actor_id": actor["id"], "action": action["type"], "target": action["resource"]},
 				"portable_artifact": map[string]any{"issuer_context": map[string]any{"tier": "synthetic_loopback"}},
 				"integrity":         map[string]any{"proof_bundle": map[string]any{"bundle_type": "decionis.decision_dossier.proof_bundle", "version": "2.0", "issued_at": generated, "algorithm": "Ed25519", "key_id": "synthetic-key-1", "artifacts": []any{}}},

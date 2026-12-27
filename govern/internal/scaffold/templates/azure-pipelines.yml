@@ -33,6 +33,12 @@ parameters:
   - name: comment
     type: boolean
     default: true
+  - name: ai
+    type: string
+    # off: ask Decionis for no AI summary. On, a BLOCK, an ESCALATE or a gated
+    # deploy gets an unsigned why and next line from the facts and paths only.
+    default: "on"
+    values: ["on", "off"]
 
 steps:
   # The release's binary for this platform, govern {{VERSION}}, verified against
@@ -64,7 +70,7 @@ steps:
       $expected = ($line -split '\s+')[0].ToLowerInvariant()
       $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
       if ($actual -ne $expected) { throw ("checksum mismatch for " + $archive + "; refusing to install") }
-      Write-Host ("Verified SHA-256 " + $actual)
+      Write-Host ("SHA-256 matches the release: " + $actual)
       Expand-Archive -Force -Path $zip -DestinationPath $dir
       Write-Host ("##vso[task.prependpath]" + (Join-Path $dir $name))
     displayName: Install govern {{VERSION}} (Windows)
@@ -75,9 +81,12 @@ steps:
     env:
       DECIONIS_API_KEY: $(DECIONIS_API_KEY)
       DECIONIS_TENANT_ID: $(DECIONIS_TENANT_ID)
-      # The pull request thread; the build service needs "Contribute to pull requests".
-      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      # The pull request thread; the build service needs "Contribute to pull
+      # requests". Only mapped to post it; the gated command never inherits it.
+      ${{ if eq(parameters.comment, true) }}:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       GOVERN_MODE: ${{ parameters.mode }}
       GOVERN_ACTION: ${{ parameters.action }}
       GOVERN_RUN: ${{ parameters.run }}
       GOVERN_COMMENT: ${{ parameters.comment }}
+      GOVERN_AI: ${{ parameters.ai }}

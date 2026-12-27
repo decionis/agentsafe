@@ -103,9 +103,13 @@ inputs:
     required: false
     default: "DECIONIS_POLICY.md"
   comment:
-    description: "`true`: post (and update in place) the verdict on the pull request. Needs `pull-requests: write`."
+    description: "`true`: post (and update in place) the verdict on the pull request, with the job's token. Needs `pull-requests: write`."
     required: false
     default: "false"
+  ai:
+    description: "`off`: ask Decionis for no AI summary. On, a BLOCK, an ESCALATE or a gated deploy gets an unsigned why and next line from the facts and paths; no code leaves the runner."
+    required: false
+    default: "on"
   show-attribution:
     description: "`false` drops the footer from the comment."
     required: false
@@ -286,6 +290,8 @@ runs:
         GOVERN_APPROVER_ROLE: ${{ inputs.approver-role }}
         GOVERN_POLICY_FILE: ${{ inputs.policy-file }}
         GOVERN_COMMENT: ${{ inputs.comment }}
+        GOVERN_GITHUB_TOKEN: ${{ inputs.comment == 'true' && github.token || '' }}
+        GOVERN_AI: ${{ inputs.ai }}
         GOVERN_ATTRIBUTION: ${{ inputs.show-attribution }}
         GOVERN_TIMEOUT: ${{ inputs.timeout }}
         GOVERN_INTENT_TTL: ${{ inputs.intent-ttl }}

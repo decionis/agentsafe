@@ -35,7 +35,9 @@ func renamedFrom(old string) func(*Entry) {
 }
 func modes(a, b string) func(*Entry) { return func(e *Entry) { e.AMode, e.BMode = a, b } }
 
-func hunk(lines ...string) string { return strings.Join(append([]string{"@@ -1,9 +1,9 @@"}, lines...), "\n") }
+func hunk(lines ...string) string {
+	return strings.Join(append([]string{"@@ -1,9 +1,9 @@"}, lines...), "\n")
+}
 
 func weakening(entries ...Entry) []string { return Build(entries, true).Weakening }
 

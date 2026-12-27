@@ -81,9 +81,11 @@ var (
 type Options struct {
 	BaseURL string
 	// APIKey is read at each request, so a rotated credential is the next request's.
-	APIKey                func() string
-	Timeout               time.Duration
-	UserAgent             string
+	APIKey    func() string
+	Timeout   time.Duration
+	UserAgent string
+	// Headers ride on every request, such as the ledger source.
+	Headers               map[string]string
 	AllowInsecureLoopback bool
 	HTTPClient            *http.Client
 	Now                   func() time.Time
@@ -96,6 +98,7 @@ type Client struct {
 	apiKey    func() string
 	timeout   time.Duration
 	userAgent string
+	headers   map[string]string
 	http      *http.Client
 	now       func() time.Time
 	sleep     func(context.Context, time.Duration) error
@@ -141,7 +144,7 @@ func New(options Options) (*Client, error) {
 			}
 		}
 	}
-	return &Client{baseURL: base, apiKey: options.APIKey, timeout: timeout, userAgent: options.UserAgent, http: client, now: now, sleep: sleep}, nil
+	return &Client{baseURL: base, apiKey: options.APIKey, timeout: timeout, userAgent: options.UserAgent, headers: options.Headers, http: client, now: now, sleep: sleep}, nil
 }
 
 // NormalizeBaseURL applies the reference client's rules: https only, unless a
@@ -728,6 +731,8 @@ type DossierSummary struct {
 	IssuerTier    string
 	Bytes         int
 	PolicyVersion string
+	// RuleID is the rule that decided, when the dossier names one.
+	RuleID string
 }
 
 // FetchDossier reads the Decision Dossier the decision left, with the run's
@@ -757,6 +762,9 @@ func (c *Client) FetchDossier(ctx context.Context, tenantID, id string) (Dossier
 				Routing     struct {
 					Outcome       string `json:"outcome"`
 					PolicyVersion string `json:"policy_version"`
+					Evaluation    struct {
+						SelectedRuleID string `json:"selected_rule_id"`
+					} `json:"policy_evaluation"`
 				} `json:"routing_decision"`
 				Portable struct {
 					Issuer struct {
@@ -782,8 +790,17 @@ func (c *Client) FetchDossier(ctx context.Context, tenantID, id string) (Dossier
 		DossierID: p.DossierID, Outcome: p.Routing.Outcome, GeneratedAt: p.GeneratedAt,
 		Algorithm: p.Integrity.Bundle.Algorithm, KeyID: p.Integrity.Bundle.KeyID, IssuedAt: p.Integrity.Bundle.IssuedAt,
 		Artifacts: len(p.Integrity.Bundle.Artifacts), IssuerTier: p.Portable.Issuer.Tier, Bytes: len(text),
-		PolicyVersion: p.Routing.PolicyVersion,
+		PolicyVersion: p.Routing.PolicyVersion, RuleID: ruleID(p.Routing.Evaluation.SelectedRuleID),
 	}, nil
+}
+
+var ruleIDPattern = regexp.MustCompile(`^[\w.:/@-]{1,200}$`)
+
+func ruleID(value string) string {
+	if ruleIDPattern.MatchString(value) {
+		return value
+	}
+	return ""
 }
 
 var errResponseTooLarge = errors.New("response too large")
@@ -820,6 +837,9 @@ func (c *Client) do(ctx context.Context, request *http.Request, limit int64) (in
 	request.Header.Set("authorization", "Bearer "+c.apiKey())
 	if c.userAgent != "" {
 		request.Header.Set("user-agent", c.userAgent)
+	}
+	for key, value := range c.headers {
+		request.Header.Set(key, value)
 	}
 	response, err := c.http.Do(request)
 	if err != nil {

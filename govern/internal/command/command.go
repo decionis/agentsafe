@@ -161,10 +161,10 @@ type Spec struct {
 	// Withhold names further variables the command must not inherit, beyond
 	// the credentials in Withheld.
 	Withhold []string
-	Dir    string
-	Stdout io.Writer
-	Stderr io.Writer
-	Stdin  io.Reader
+	Dir      string
+	Stdout   io.Writer
+	Stderr   io.Writer
+	Stdin    io.Reader
 }
 
 // Withheld are the credentials Govern reads to authenticate itself. The gated

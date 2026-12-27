@@ -147,6 +147,8 @@ Flags (each also reads a variable; flags win):
   --comment                     GOVERN_COMMENT=true    post the verdict on the change request (an Azure
                                                        Repos thread needs SYSTEM_ACCESSTOKEN or GOVERN_AZURE_TOKEN)
   --no-attribution              GOVERN_ATTRIBUTION=false
+  --ai on|off                   GOVERN_AI              default on: ask Decionis for the unsigned summary of a
+                                                       BLOCK, an ESCALATE or a gated deploy (facts and paths, no code)
   --report <path|->             GOVERN_REPORT          write the JSON record
   --host github|gitlab|azure|jenkins|generic
                                 GOVERN_HOST            default: detected
@@ -225,7 +227,7 @@ func runCommand(ctx context.Context, p Process, args []string) int {
 	fs := flag.NewFlagSet("govern run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	s := settings{flags: map[string]*stringFlag{}, bools: map[string]*boolFlag{}, env: p.Env}
-	for _, name := range []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type", "base"} {
+	for _, name := range []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type", "base", "ai"} {
 		f := &stringFlag{}
 		s.flags[name] = f
 		fs.Var(f, name, "")
@@ -273,6 +275,7 @@ func runCommand(ctx context.Context, p Process, args []string) int {
 			APIKey:                func() string { return apiKey },
 			Timeout:               cfg.Timeout,
 			UserAgent:             userAgent(p.Version, h),
+			Headers:               map[string]string{SourceHeader: Source},
 			AllowInsecureLoopback: allowLoopback,
 			HTTPClient:            p.HTTPClient,
 			Now:                   p.Now,
@@ -290,14 +293,25 @@ func usageError(p Process, message string) int {
 	return ExitUsage
 }
 
-// userAgent is what every hosted call carries: the product and version, where
-// it runs, and the repository when the runner names one the header can carry.
+// Source is the ledger source every Govern request names, in SourceHeader.
+const (
+	Source       = "govern"
+	SourceHeader = "x-decionis-source"
+)
+
+// userAgent is what every hosted call carries: `decionis-govern/<version>
+// (<host>)`, then the entries Decionis already reads (the example, the
+// surface and the repository when the runner names one the header can carry).
 func userAgent(version string, h host.Host) string {
-	comment := []string{"example=govern@" + version, "surface=" + h.Name()}
+	name := h.Name()
+	if name == host.Generic {
+		name = "generic"
+	}
+	comment := []string{name, "example=govern@" + version, "surface=" + h.Name()}
 	if repo := h.Facts().Repository; uaToken.MatchString(repo) {
 		comment = append(comment, "repo="+repo)
 	}
-	return "govern/" + version + " (" + strings.Join(comment, "; ") + ")"
+	return "decionis-govern/" + version + " (" + strings.Join(comment, "; ") + ")"
 }
 
 func selectHost(name string, p Process) host.Host {
@@ -407,6 +421,14 @@ func configure(s settings, rest []string, p Process) (gate.Config, string, error
 		return cfg, "", err
 	}
 	cfg.Comment = comment
+	switch ai := strings.ToLower(strings.TrimSpace(s.value("ai", "GOVERN_AI"))); ai {
+	case "", "on", "true":
+		cfg.AI = true
+	case "off", "false":
+		cfg.AI = false
+	default:
+		return cfg, "", fmt.Errorf("--ai must be on or off, not %q", ai)
+	}
 	if b, ok := s.bools["no-attribution"]; ok && b.set {
 		cfg.Attribution = !b.value
 	} else {

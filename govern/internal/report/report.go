@@ -42,7 +42,9 @@ type Decision struct {
 	PolicyVersion   string   `json:"policy_version,omitempty"`
 	FailClosed      bool     `json:"fail_closed"`
 	VerificationURL string   `json:"verification_url,omitempty"`
-	DossierURL      string   `json:"dossier_url,omitempty"`
+	// RuleID is the rule that decided, as the dossier names it.
+	RuleID     string `json:"rule_id,omitempty"`
+	DossierURL string `json:"dossier_url,omitempty"`
 	// Asked is false when the authority was never asked (shadow without credentials).
 	Asked bool `json:"asked"`
 }
@@ -51,6 +53,50 @@ type Decision struct {
 type Escalation struct {
 	EscalationID string `json:"escalation_id"`
 	FinalStatus  string `json:"final_status"`
+}
+
+// Approval is who may resolve an ESCALATE and by when, as the run knows it.
+type Approval struct {
+	Approver string `json:"approver,omitempty"`
+	Role     string `json:"role,omitempty"`
+	By       string `json:"by,omitempty"`
+}
+
+// AISummary is the unsigned summary as the comment shows it.
+type AISummary struct {
+	Status string   `json:"status"`
+	Why    string   `json:"why,omitempty"`
+	Next   string   `json:"next,omitempty"`
+	Flags  []AIFlag `json:"flags,omitempty"`
+	Cached bool     `json:"cached,omitempty"`
+}
+
+// AIFlag is one flag: a kind and where, never a value.
+type AIFlag struct {
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+	Line int    `json:"line,omitempty"`
+}
+
+// Infrastructure is what a Terraform plan changes, without one attribute value.
+type Infrastructure struct {
+	PlanSHA256    string         `json:"plan_sha256"`
+	ChangeCounts  map[string]int `json:"change_counts"`
+	ResourceTypes []string       `json:"resource_types"`
+	Providers     []string       `json:"providers"`
+}
+
+func (i *Infrastructure) rows() []string {
+	counts := []string{}
+	for _, kind := range []string{"create", "update", "delete", "replace"} {
+		counts = append(counts, fmt.Sprintf("%d %s", i.ChangeCounts[kind], kind))
+	}
+	return []string{
+		"| Plan | " + strings.Join(counts, ", ") + " |",
+		"| Resource types | " + codes(i.ResourceTypes) + " |",
+		"| Providers | " + codes(i.Providers) + " |",
+		"| Plan digest | " + code("sha256:"+i.PlanSHA256) + " |",
+	}
 }
 
 // Policy is the repository policy file the intent carried.
@@ -102,7 +148,14 @@ type Report struct {
 	// wrote it, read from the checkout, when the run is for one.
 	ChangeFacts *facts.Facts      `json:"change_facts,omitempty"`
 	Authorship  *facts.Authorship `json:"authorship,omitempty"`
-	Notes       []string          `json:"notes,omitempty"`
+	// Infrastructure is the Terraform plan `govern terraform` decided on.
+	Infrastructure *Infrastructure `json:"infrastructure,omitempty"`
+	// Approval says who may resolve an ESCALATE and by when.
+	Approval *Approval `json:"approval,omitempty"`
+	// AI is the unsigned summary: a line on why, a line on what next, and
+	// flags that only ever add risk. Absent when it was not asked for.
+	AI    *AISummary `json:"ai_summary,omitempty"`
+	Notes []string   `json:"notes,omitempty"`
 	// Keyless is true when no DECIONIS_API_KEY was configured: nothing was
 	// decided, and every surface says so rather than passing quietly.
 	Keyless bool `json:"keyless,omitempty"`
@@ -259,24 +312,8 @@ func (r Report) rows() []string {
 	return rows
 }
 
-func (r Report) proofLine() string {
-	switch {
-	case r.Decision.VerificationURL != "":
-		return fmt.Sprintf("**[🔎 Verify this decision →](%s)** — the signed Decision Dossier.", r.Decision.VerificationURL)
-	case r.Decision.DossierID != "":
-		return fmt.Sprintf("The signed Decision Dossier is `%s`, readable with the workspace's key at `%s`.", r.Decision.DossierID, r.Decision.DossierURL)
-	}
-	return ""
-}
-
-func (r Report) modeNote() string {
-	if r.Mode == "SHADOW" {
-		return "> 🟣 **Shadow** — recorded only. This step never fails a build in shadow."
-	}
-	return "> Enforcing — the command runs only on an `ALLOW` with a claimed grant."
-}
-
-// Summary is the run summary in Markdown.
+// Summary is the run summary in Markdown: the same six sections as the
+// comment, under the run's title, with what the run noted.
 func (r Report) Summary() string {
 	t := themeOf(r.Decision.Verdict, r.Decision.FailClosed)
 	title := "## " + t.emoji + " Govern"
@@ -291,18 +328,13 @@ func (r Report) Summary() string {
 	lines = append(lines,
 		fmt.Sprintf("<img alt=\"Decionis verdict: %s\" src=\"%s\" />", t.label, VerdictBadgeURL(r.Decision.Verdict, r.Decision.FailClosed)),
 		"",
-		"| | |",
-		"| --- | --- |",
 	)
-	lines = append(lines, r.rows()...)
-	lines = append(lines, "")
-	if proof := r.proofLine(); proof != "" {
-		lines = append(lines, proof, "")
-	}
-	lines = append(lines, r.modeNote())
+	lines = append(lines, r.sections()...)
 	for _, note := range r.Notes {
 		lines = append(lines, "", "> "+note)
 	}
+	lines = append(lines, "")
+	lines = append(lines, r.details()...)
 	lines = append(lines,
 		"",
 		"<details><summary>📌 Add the “Governed by Decionis” badge to your README</summary>",
@@ -317,7 +349,8 @@ func (r Report) Summary() string {
 }
 
 // Comment is the change-request comment, carrying the marker that finds it
-// again on the next run so a thread holds one comment, not one per push.
+// again on the next run so a thread holds one comment, not one per push. It
+// is complete without the AI summary.
 func (r Report) Comment(attribution bool) string {
 	t := themeOf(r.Decision.Verdict, r.Decision.FailClosed)
 	heading := "### " + t.emoji + " Governed step — " + t.label
@@ -330,20 +363,229 @@ func (r Report) Comment(attribution bool) string {
 		"",
 		heading,
 		"",
-		"| | |",
-		"| --- | --- |",
 	}
-	lines = append(lines, r.rows()...)
+	if r.Keyless {
+		lines = append(lines, NotGovernedLine(r.Mode), "")
+	}
+	lines = append(lines, r.sections()...)
 	lines = append(lines, "")
-	if proof := r.proofLine(); proof != "" {
-		lines = append(lines, proof, "")
-	}
-	lines = append(lines, r.modeNote())
+	lines = append(lines, r.details()...)
 	if attribution {
 		lines = append(lines, "", "---",
 			fmt.Sprintf("<sub>🛡️ Governed by <a href=\"%s/?source=govern_comment\">Decionis</a> — one verdict before a deploy, a migration or an infrastructure change runs, with a signed record of it. <a href=\"%s\">govern</a></sub>", brandURL, ActionURL))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// sections are Decided, Because, Facts, AI flags (only when there are some),
+// Next and Proof, in that order.
+func (r Report) sections() []string {
+	lines := []string{"**Decided:** " + r.decided(), "", "**Because:** " + r.because(), ""}
+	lines = append(lines, r.factsSection()...)
+	if r.AI != nil && len(r.AI.Flags) > 0 {
+		lines = append(lines, "", "**AI flags (unsigned):** advisory only, never part of the signed decision.", "")
+		for _, flag := range r.AI.Flags {
+			where := flag.Path
+			if flag.Line > 0 {
+				where = fmt.Sprintf("%s:%d", flag.Path, flag.Line)
+			}
+			lines = append(lines, fmt.Sprintf("- %s in %s", code(flag.Kind), code(where)))
+		}
+	}
+	lines = append(lines, "", "**Next:** "+r.next(), "", "**Proof:** "+r.proof())
+	return lines
+}
+
+func (r Report) shadow() bool { return r.Mode == "SHADOW" }
+
+func (r Report) decided() string {
+	ran := r.Command != nil && r.Command.Executed
+	switch {
+	case r.Keyless && r.shadow():
+		return "Not governed. The step ran without a verdict."
+	case r.Keyless:
+		return "Not governed. Enforcement never runs ungoverned, so the gated step did not run."
+	case r.Decision.Verdict == "" && r.shadow():
+		return "No verdict yet: it was still pending when the command finished. Shadow records only; nothing was stopped."
+	case r.Decision.FailClosed && r.shadow():
+		return "No authoritative decision. Shadow records only; nothing was stopped, and this step never fails a build in shadow."
+	case r.Decision.FailClosed && r.Command != nil:
+		return "Refused: Decionis gave no authoritative decision, so the command did not run."
+	case r.Decision.FailClosed:
+		return "Refused: Decionis gave no authoritative decision."
+	case r.shadow():
+		would := map[string]string{"ALLOW": "Would have been allowed.", "ESCALATE": "Would have been held.", "BLOCK": "Would have been blocked."}[r.Decision.Verdict]
+		return would + " Shadow records only; nothing was stopped, and this step never fails a build in shadow."
+	case r.Decision.Verdict == "ALLOW" && r.Command != nil && r.Command.Claimed:
+		state := "Allowed: the command ran on the single-use grant this job claimed"
+		if ran && r.Command.ExitCode != nil {
+			state += fmt.Sprintf(" and exited %d", *r.Command.ExitCode)
+		}
+		return state + "."
+	case r.Decision.Verdict == "ALLOW":
+		return "Allowed."
+	case r.Decision.Verdict == "ESCALATE" && r.Command != nil:
+		return "Held for approval: the command did not run."
+	case r.Decision.Verdict == "ESCALATE":
+		return "Held for approval."
+	case r.Decision.Verdict == "BLOCK" && r.Command != nil:
+		return "Blocked: the command did not run."
+	case r.Decision.Verdict == "BLOCK":
+		return "Blocked."
+	}
+	return "Not decided."
+}
+
+func (r Report) because() string {
+	if r.Keyless {
+		return "no DECIONIS_API_KEY, so Decionis was not asked."
+	}
+	parts := []string{}
+	if r.Decision.RuleID != "" {
+		parts = append(parts, "rule "+code(r.Decision.RuleID))
+	}
+	if len(r.Decision.ReasonCodes) > 0 {
+		reasons := make([]string, 0, len(r.Decision.ReasonCodes))
+		for _, reason := range r.Decision.ReasonCodes {
+			reasons = append(reasons, code(reason))
+		}
+		parts = append(parts, strings.Join(reasons, ", "))
+	}
+	if r.Decision.PolicyVersion != "" {
+		parts = append(parts, "policy "+code(r.Decision.PolicyVersion))
+	}
+	text := strings.Join(parts, " · ")
+	if text == "" {
+		text = "no reason was given."
+	}
+	if r.AI != nil && r.AI.Why != "" {
+		text += "<br>" + r.AI.Why
+	}
+	return text
+}
+
+func (r Report) factsSection() []string {
+	f, a, infra := r.ChangeFacts, r.Authorship, r.Infrastructure
+	if f == nil && infra == nil {
+		return []string{"**Facts:** none read; this run is not for a pull or merge request."}
+	}
+	lines := []string{"**Facts:**", "", "| | |", "| --- | --- |"}
+	if a != nil {
+		who := a.Kind
+		if len(a.Basis) > 0 {
+			who += " (" + strings.Join(a.Basis, ", ") + ")"
+		}
+		if len(a.Agents) > 0 {
+			who += ": " + strings.Join(a.Agents, ", ")
+		}
+		lines = append(lines, "| Authorship | "+cell(who)+" |")
+	}
+	if f != nil {
+		lines = append(lines, "| Areas | "+codes(f.Areas)+" |")
+		weakening := "none"
+		if len(f.SignalPaths) > 0 {
+			shown := []string{}
+			for i, signal := range f.SignalPaths {
+				if i == 5 {
+					shown = append(shown, fmt.Sprintf("and %d more", len(f.SignalPaths)-5))
+					break
+				}
+				where := signal.Path
+				if signal.Line > 0 {
+					where = fmt.Sprintf("%s:%d", signal.Path, signal.Line)
+				}
+				shown = append(shown, code(signal.Signal)+" at "+code(where))
+			}
+			weakening = strings.Join(shown, "<br>")
+		}
+		lines = append(lines, "| Weakening | "+weakening+" |")
+		lines = append(lines, fmt.Sprintf("| Size | %d files (%d added, %d deleted, %d renamed), +%d −%d lines |", f.Files.Changed, f.Files.Added, f.Files.Deleted, f.Files.Renamed, f.Lines.Added, f.Lines.Removed))
+		complete := "yes"
+		if !f.DiffComplete {
+			complete = "no: some of the change could not be read, so the facts may be missing something"
+		}
+		lines = append(lines, "| Diff complete | "+complete+" |")
+	}
+	if infra != nil {
+		lines = append(lines, infra.rows()...)
+	}
+	return lines
+}
+
+func (r Report) next() string {
+	if r.Keyless {
+		return "add DECIONIS_API_KEY and DECIONIS_TENANT_ID (https://decionis.com/quickstart)."
+	}
+	if r.Decision.FailClosed {
+		return "run the job again; if it is refused again, check DECIONIS_API_KEY, DECIONIS_TENANT_ID and the reasons above."
+	}
+	text := ""
+	if r.AI != nil && r.AI.Next != "" && r.Decision.Verdict != "ALLOW" {
+		text = r.AI.Next
+	}
+	switch r.Decision.Verdict {
+	case "ALLOW":
+		return "nothing; the decision is recorded."
+	case "ESCALATE":
+		if text == "" {
+			text = "an approver decides in the Decionis workspace."
+		}
+		who := "the approvers your policy names"
+		if r.Approval != nil && r.Approval.Approver != "" {
+			who = code(r.Approval.Approver)
+		} else if r.Approval != nil && r.Approval.Role != "" {
+			who = "anyone holding " + code(r.Approval.Role)
+		}
+		by := ""
+		if r.Approval != nil && r.Approval.By != "" {
+			by = ", by " + r.Approval.By
+		}
+		return text + "<br>Who can approve: " + who + by + ". Run the job again after the approval."
+	case "BLOCK":
+		if text == "" {
+			text = "change what the rule names and push again; the new head gets its own verdict."
+		}
+		return text
+	}
+	return "run the job again."
+}
+
+func (r Report) proof() string {
+	if r.Decision.DossierID == "" {
+		return "no Decision Dossier; nothing was decided."
+	}
+	text := "Decision Dossier " + code(r.Decision.DossierID)
+	target := r.Decision.DossierID
+	if r.Decision.VerificationURL != "" {
+		text += fmt.Sprintf(" · [🔎 Verify this decision →](%s)", r.Decision.VerificationURL)
+		target = r.Decision.VerificationURL
+	}
+	return text + " · `npx @decionis/verify " + strings.ReplaceAll(target, "`", "'") + "`"
+}
+
+// details are the run's identifiers, folded away.
+func (r Report) details() []string {
+	lines := []string{"<details><summary>Run details</summary>", "", "| | |", "| --- | --- |"}
+	lines = append(lines, r.rows()...)
+	if r.AI != nil {
+		lines = append(lines, "| **AI summary** | "+code(r.AI.Status)+" |")
+	}
+	return append(lines, "", "</details>")
+}
+
+func cell(value string) string {
+	return strings.NewReplacer("|", "/", "\n", " ").Replace(value)
+}
+
+func codes(values []string) string {
+	if len(values) == 0 {
+		return "none"
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, code(value))
+	}
+	return strings.Join(out, ", ")
 }
 
 // Now is the record's own timestamp.

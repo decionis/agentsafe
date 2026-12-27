@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -86,6 +87,11 @@ type Config struct {
 	BaseRef string
 	// AgentAccounts are change-request author ids the workspace names as agents.
 	AgentAccounts []string
+	// AI asks Decionis for the unsigned summary of a BLOCK, an ESCALATE or a
+	// gated deploy or apply; off, nothing is asked and the facts stand alone.
+	AI bool
+	// Apply marks the run as a gated deploy or apply, whose ALLOW is summarized too.
+	Apply bool
 	// Withhold names variables the gated command must not inherit, beyond
 	// command.Withheld: a runner token Govern itself authenticates with.
 	Withhold []string
@@ -405,9 +411,21 @@ func (r *run) publish(ctx context.Context) {
 			if r.rep.Decision.PolicyVersion == "" {
 				r.rep.Decision.PolicyVersion = summary.PolicyVersion
 			}
+			r.rep.Decision.RuleID = summary.RuleID
 			h.Notice(fmt.Sprintf("Decision Dossier %s read back: %s, key %s, %d artifact(s), issuer tier %s.", summary.DossierID, orDash(summary.Algorithm), orDash(summary.KeyID), summary.Artifacts, orDash(summary.IssuerTier)))
 		}
 	}
+	if r.rep.Decision.Verdict == string(authority.Escalate) && !r.rep.Decision.FailClosed {
+		approval := &report.Approval{}
+		if r.cfg.Managed != nil {
+			approval.Approver, approval.Role = r.cfg.Managed.ApproverPrincipalID, r.cfg.Managed.ApproverRoleID
+		}
+		if r.rep.Intent != nil {
+			approval.By = r.rep.Intent.ExpiresAt
+		}
+		r.rep.Approval = approval
+	}
+	r.summarize(ctx)
 	if err := h.Outputs(r.rep.Outputs()); err != nil {
 		h.Warning("Decionis could not write the step outputs: " + err.Error())
 	}
@@ -429,6 +447,55 @@ func (r *run) publish(ctx context.Context) {
 		}
 	}
 }
+
+var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// summarize asks for the unsigned summary of a BLOCK, an ESCALATE or a gated
+// deploy or apply. Whatever happens, the comment is complete without it.
+func (r *run) summarize(ctx context.Context) {
+	d := r.rep.Decision
+	if !r.cfg.AI || !r.cfg.Credentials || r.deps.Authority == nil || !d.Asked || d.FailClosed || d.DecisionID == "" {
+		return
+	}
+	gated := r.cfg.Apply || (r.cfg.Command != "" && (deployLike.MatchString(r.cfg.ActionType) || r.cfg.Environment != ""))
+	if d.Verdict != string(authority.Escalate) && d.Verdict != string(authority.Block) && !(d.Verdict == string(authority.Allow) && gated) {
+		return
+	}
+	request := authority.SummaryRequest{
+		DecisionID: d.DecisionID, Verdict: d.Verdict, Mode: map[bool]string{true: "shadow", false: "enforce"}[r.cfg.Mode == authority.Shadow],
+		Action: r.cfg.ActionType, ReasonCodes: d.ReasonCodes,
+	}
+	if sha := strings.ToLower(r.deps.Host.Facts().SHA); fullSHA.MatchString(sha) {
+		request.HeadSHA = &sha
+	}
+	if d.RuleID != "" {
+		rule := d.RuleID
+		request.RuleID = &rule
+	}
+	paths := []string{}
+	if r.rep.ChangeFacts != nil {
+		request.Facts, request.Authorship = r.rep.ChangeFacts, r.rep.Authorship
+	}
+	if r.change != nil {
+		for path := range r.change.Paths {
+			paths = append(paths, path)
+		}
+	}
+	if r.rep.Infrastructure != nil {
+		request.Infrastructure = r.rep.Infrastructure
+	}
+	got := r.deps.Authority.Summarize(ctx, r.cfg.TenantID, request, paths)
+	summary := &report.AISummary{Status: got.Status, Why: got.Why, Next: got.Next, Cached: got.Cached}
+	for _, flag := range got.Flags {
+		summary.Flags = append(summary.Flags, report.AIFlag{Kind: flag.Kind, Path: flag.Path, Line: flag.Line})
+	}
+	r.rep.AI = summary
+	if got.Status == authority.SummaryUnavailable {
+		r.deps.Host.Notice("Decionis summary unavailable; the verdict and the facts stand on their own.")
+	}
+}
+
+var deployLike = regexp.MustCompile(`(?i)deploy|apply`)
 
 func writeReport(path string, rep report.Report, stdout io.Writer) error {
 	if path == "-" {

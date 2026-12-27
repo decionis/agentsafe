@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority/authoritytest"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
 )
@@ -85,8 +87,11 @@ func TestRunEnforcesOnGitHub(t *testing.T) {
 		t.Fatalf("report %s", raw)
 	}
 	request := double.Requests[0]
-	if !strings.HasPrefix(request.Headers.Get("user-agent"), "govern/2.0.0-test (example=govern@2.0.0-test; surface=github_actions; repo=decionis/example)") {
-		t.Fatalf("user-agent %q", request.Headers.Get("user-agent"))
+	// Every request names Govern, its runner and the ledger source.
+	for _, seen := range double.Requests {
+		if seen.Headers.Get("user-agent") != "decionis-govern/2.0.0-test (github_actions; example=govern@2.0.0-test; surface=github_actions; repo=decionis/example)" || seen.Headers.Get("x-decionis-source") != "govern" {
+			t.Fatalf("%s %s: user-agent %q source %q", seen.Method, seen.Path, seen.Headers.Get("user-agent"), seen.Headers.Get("x-decionis-source"))
+		}
 	}
 	target := request.Body["downstream_target"].(map[string]any)
 	if target["environment"] != "production" || target["endpoint"] != "https://github.com/decionis/example/actions/runs/99" {
@@ -465,5 +470,90 @@ func TestChangeFactsTravelInTheIntentAndTheReport(t *testing.T) {
 	Main(context.Background(), Process{Args: []string{"run"}, Env: environment(env), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Version: "t"})
 	if _, present := double2.Requests[0].Body["context"].(map[string]any)["govern"].(map[string]any)["change_facts"]; present {
 		t.Fatal("GOVERN_CHANGE_FACTS=false still read the facts")
+	}
+}
+
+// A BLOCK on a pull request is explained: the summary sees the facts and the
+// rule, its flags outside the change are dropped, and the summary says so.
+func TestABlockIsSummarizedAndTheSummaryOnlyAdds(t *testing.T) {
+	double := authoritytest.New()
+	defer double.Close()
+	repo := gitRepository(t)
+	env, _, summary := githubEnvironment(t, double, map[string]string{"GITHUB_REF": "refs/pull/3/merge", "GITHUB_BASE_REF": "main", "GITHUB_HEAD_REF": "codex/fix", "GITHUB_WORKSPACE": repo, "GOVERN_MODE": "shadow", "GOVERN_PAYLOAD": `{"amountMinor": 200000}`})
+	report := filepath.Join(t.TempDir(), "report.json")
+	if code := Main(context.Background(), Process{Args: []string{"run", "--report", report}, Env: environment(env), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Version: "t"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var asked map[string]any
+	for _, request := range double.Requests {
+		if request.Path == "/v1/govern/summaries" {
+			asked = request.Body
+		}
+	}
+	if asked == nil || asked["verdict"] != "BLOCK" || asked["mode"] != "shadow" || asked["rule_id"] != "synthetic.amount.block" || asked["facts"].(map[string]any)["schema_version"] != "gitgovern.change-facts/1" {
+		t.Fatalf("summary request %+v", asked)
+	}
+	if _, sent := asked["diff"]; sent {
+		t.Fatal("the runner sent code")
+	}
+	raw, _ := os.ReadFile(report)
+	var rep struct {
+		AI struct {
+			Status string `json:"status"`
+			Flags  []struct {
+				Path string `json:"path"`
+				Line int    `json:"line"`
+			} `json:"flags"`
+		} `json:"ai_summary"`
+	}
+	if err := json.Unmarshal(raw, &rep); err != nil || rep.AI.Status != "reviewed" || len(rep.AI.Flags) != 1 || rep.AI.Flags[0].Path != ".github/workflows/ci.yml" || rep.AI.Flags[0].Line != 4 {
+		t.Fatalf("%v %s", err, raw)
+	}
+	md, _ := os.ReadFile(summary)
+	for _, want := range []string{"**Decided:** Would have been blocked.", "rule `synthetic.amount.block`", "<br>The change masks a CI failure in a workflow file.", "**AI flags (unsigned):**", "**Next:** Restore the failing step's exit code and push again."} {
+		if !strings.Contains(string(md), want) {
+			t.Fatalf("missing %q in\n%s", want, md)
+		}
+	}
+	if strings.Contains(string(md), "not/in/the/change.go") {
+		t.Fatal("a flag outside the change was shown")
+	}
+}
+
+func TestTheSummaryIsAskedOnlyWhenItCanHelp(t *testing.T) {
+	asked := func(extra map[string]string, args ...string) (bool, string) {
+		double := authoritytest.New()
+		defer double.Close()
+		if extra["fail"] != "" {
+			double.SummaryFail = 503
+		}
+		env, _, summary := githubEnvironment(t, double, extra)
+		Main(context.Background(), Process{Args: append([]string{"run"}, args...), Env: environment(env), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Version: "t"})
+		md, _ := os.ReadFile(summary)
+		for _, request := range double.Requests {
+			if request.Path == "/v1/govern/summaries" {
+				return true, string(md)
+			}
+		}
+		return false, string(md)
+	}
+	if got, _ := asked(map[string]string{"GOVERN_PAYLOAD": `{"amountMinor": 100}`}); got {
+		t.Fatal("an ALLOW that is not a gated deploy was summarized")
+	}
+	if got, _ := asked(map[string]string{"GOVERN_ACTION": "production-deploy", "GOVERN_PAYLOAD": `{"amountMinor": 100}`}, "--", "true"); !got {
+		t.Fatal("a gated deploy's ALLOW was not summarized")
+	}
+	if got, _ := asked(map[string]string{"GOVERN_PAYLOAD": `{"amountMinor": 200000}`, "GOVERN_AI": "off"}); got {
+		t.Fatal("GOVERN_AI=off still asked")
+	}
+	if got, _ := asked(map[string]string{"GOVERN_PAYLOAD": `{"amountMinor": 200000}`}, "--ai", "off"); got {
+		t.Fatal("--ai off still asked")
+	}
+	got, md := asked(map[string]string{"GOVERN_PAYLOAD": `{"amountMinor": 200000}`, "fail": "yes"})
+	if !got || !strings.Contains(md, "**Decided:** Blocked.") || !strings.Contains(md, "**Next:** change what the rule names") || !strings.Contains(md, "| **AI summary** | `unavailable` |") {
+		t.Fatalf("an unavailable summary left the summary incomplete:\n%s", md)
+	}
+	if authority.SummaryTimeout > 10*time.Second {
+		t.Fatal("the summary may hold a step longer than 10s")
 	}
 }

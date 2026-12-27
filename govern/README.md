@@ -161,36 +161,37 @@ attestation, and the SBOM itself names each archive it describes with its SHA-25
 
 Every setting is a flag or a variable; flags win. `govern run --help` lists them.
 
-| Flag                            | Variable                                     | Meaning                                                                                                         |
-| ------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| —                               | `DECIONIS_API_KEY` / `DECIONIS_API_KEY_FILE` | The workspace's key; never a flag, so no process listing shows it; pasted quotes and whitespace are stripped    |
-| `--tenant`                      | `DECIONIS_TENANT_ID`                         | The workspace (organization) the key belongs to, a UUID; required beside the key                                |
-| `--api-url`                     | `DECIONIS_API_URL`                           | `https://api.decionis.com` unless self-hosted                                                                   |
-| `--mode`                        | `GOVERN_MODE`                                | `enforce` (default) or `shadow`                                                                                 |
-| `--action`                      | `GOVERN_ACTION`                              | The action's type as the record names it (`[a-z][a-z0-9._:-]*`); default `workflow.step`                        |
-| `--resource`                    | `GOVERN_RESOURCE`                            | What it acts on; default: the command                                                                           |
-| `--payload`                     | `GOVERN_PAYLOAD`                             | A JSON object (or `@file`): the action's parameters                                                             |
-| `--environment`                 | `GOVERN_ENVIRONMENT`                         | The deployment environment; GitLab's `CI_ENVIRONMENT_NAME` otherwise                                            |
-| `--service`                     | `GOVERN_SERVICE`                             | The service the step changes, for the change record                                                             |
-| `--risk`                        | `GOVERN_RISK`                                | `low`, `medium`, `high` or `critical`, as the workflow states it                                                |
-| `--no-change-record`            | `GOVERN_CHANGE_RECORD=false`                 | Send no change subject (see [Change records](#change-records))                                                  |
-| `--base`                        | `GOVERN_BASE`                                | What the change is read against; default the change request's target branch (see [Change facts](#change-facts)) |
-| `--no-change-facts`             | `GOVERN_CHANGE_FACTS=false`                  | Read no change facts                                                                                            |
-| —                               | `GOVERN_AGENT_ACCOUNTS`                      | Change-request authors to count as agents, comma separated                                                      |
-| `--run` or `-- <command>`       | `GOVERN_RUN`                                 | The gated command                                                                                               |
-| `--shell`                       | `GOVERN_SHELL`                               | `bash` (default; `powershell` on Windows), `sh`, `pwsh`, `powershell`, `cmd`; `--` is quoted for the shell      |
-| `--fail-on`                     | `GOVERN_FAIL_ON`                             | For a step without a command: `block` (default), `escalate`, `block_or_escalate`, `never`                       |
-| `--escalation`                  | `GOVERN_ESCALATION`                          | `managed`: hold an `ESCALATE` for Decionis' approval flow                                                       |
-| `--approver`, `--approver-role` | `GOVERN_APPROVER`, `GOVERN_APPROVER_ROLE`    | Who approves a managed escalation; either implies `managed`                                                     |
-| `--policy-file`                 | `GOVERN_POLICY_FILE`                         | Default `DECIONIS_POLICY.md` (`.yaml`/`.yml` tried); `""` disables                                              |
-| `--workspace`                   | `GOVERN_WORKSPACE`                           | The checkout; the runner's own variable otherwise                                                               |
-| `--comment`                     | `GOVERN_COMMENT`                             | Post the verdict on the change request                                                                          |
-| `--no-attribution`              | `GOVERN_ATTRIBUTION=false`                   | Drop the footer from the comment                                                                                |
-| `--report`                      | `GOVERN_REPORT`                              | Write the JSON record (`agent-safe.govern-report/1`); `-` for stdout                                            |
-| `--timeout`                     | `GOVERN_TIMEOUT`                             | Per authority call; default `20s`                                                                               |
-| `--intent-ttl`                  | `GOVERN_INTENT_TTL`                          | How long the intent stays decidable; at most `5m`                                                               |
-| `--actor-id`, `--actor-type`    | `GOVERN_ACTOR_ID`, `GOVERN_ACTOR_TYPE`       | Who proposes the action; default the workflow's identity, type `WORKFLOW`                                       |
-| `--host`                        | `GOVERN_HOST`                                | `github`, `gitlab`, `azure`, `jenkins`, `generic`; detected otherwise                                           |
+| Flag                            | Variable                                     | Meaning                                                                                                                             |
+| ------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| —                               | `DECIONIS_API_KEY` / `DECIONIS_API_KEY_FILE` | The workspace's key; never a flag, so no process listing shows it; pasted quotes and whitespace are stripped                        |
+| `--tenant`                      | `DECIONIS_TENANT_ID`                         | The workspace (organization) the key belongs to, a UUID; required beside the key                                                    |
+| `--api-url`                     | `DECIONIS_API_URL`                           | `https://api.decionis.com` unless self-hosted                                                                                       |
+| `--mode`                        | `GOVERN_MODE`                                | `enforce` (default) or `shadow`                                                                                                     |
+| `--action`                      | `GOVERN_ACTION`                              | The action's type as the record names it (`[a-z][a-z0-9._:-]*`); default `workflow.step`                                            |
+| `--resource`                    | `GOVERN_RESOURCE`                            | What it acts on; default: the command                                                                                               |
+| `--payload`                     | `GOVERN_PAYLOAD`                             | A JSON object (or `@file`): the action's parameters                                                                                 |
+| `--environment`                 | `GOVERN_ENVIRONMENT`                         | The deployment environment; GitLab's `CI_ENVIRONMENT_NAME` otherwise                                                                |
+| `--service`                     | `GOVERN_SERVICE`                             | The service the step changes, for the change record                                                                                 |
+| `--risk`                        | `GOVERN_RISK`                                | `low`, `medium`, `high` or `critical`, as the workflow states it                                                                    |
+| `--no-change-record`            | `GOVERN_CHANGE_RECORD=false`                 | Send no change subject (see [Change records](#change-records))                                                                      |
+| `--base`                        | `GOVERN_BASE`                                | What the change is read against; default the change request's target branch (see [Change facts](#change-facts))                     |
+| `--no-change-facts`             | `GOVERN_CHANGE_FACTS=false`                  | Read no change facts                                                                                                                |
+| —                               | `GOVERN_AGENT_ACCOUNTS`                      | Change-request authors to count as agents, comma separated                                                                          |
+| `--run` or `-- <command>`       | `GOVERN_RUN`                                 | The gated command                                                                                                                   |
+| `--shell`                       | `GOVERN_SHELL`                               | `bash` (default; `powershell` on Windows), `sh`, `pwsh`, `powershell`, `cmd`; `--` is quoted for the shell                          |
+| `--fail-on`                     | `GOVERN_FAIL_ON`                             | For a step without a command: `block` (default), `escalate`, `block_or_escalate`, `never`                                           |
+| `--escalation`                  | `GOVERN_ESCALATION`                          | `managed`: hold an `ESCALATE` for Decionis' approval flow                                                                           |
+| `--approver`, `--approver-role` | `GOVERN_APPROVER`, `GOVERN_APPROVER_ROLE`    | Who approves a managed escalation; either implies `managed`                                                                         |
+| `--policy-file`                 | `GOVERN_POLICY_FILE`                         | Default `DECIONIS_POLICY.md` (`.yaml`/`.yml` tried); `""` disables                                                                  |
+| `--workspace`                   | `GOVERN_WORKSPACE`                           | The checkout; the runner's own variable otherwise                                                                                   |
+| `--comment`                     | `GOVERN_COMMENT`                             | Post the verdict on the change request                                                                                              |
+| `--no-attribution`              | `GOVERN_ATTRIBUTION=false`                   | Drop the footer from the comment                                                                                                    |
+| `--ai on\|off`                  | `GOVERN_AI`                                  | Default `on`: the unsigned AI summary of a BLOCK, an ESCALATE or a gated deploy (see [The decision comment](#the-decision-comment)) |
+| `--report`                      | `GOVERN_REPORT`                              | Write the JSON record (`agent-safe.govern-report/1`); `-` for stdout                                                                |
+| `--timeout`                     | `GOVERN_TIMEOUT`                             | Per authority call; default `20s`                                                                                                   |
+| `--intent-ttl`                  | `GOVERN_INTENT_TTL`                          | How long the intent stays decidable; at most `5m`                                                                                   |
+| `--actor-id`, `--actor-type`    | `GOVERN_ACTOR_ID`, `GOVERN_ACTOR_TYPE`       | Who proposes the action; default the workflow's identity, type `WORKFLOW`                                                           |
+| `--host`                        | `GOVERN_HOST`                                | `github`, `gitlab`, `azure`, `jenkins`, `generic`; detected otherwise                                                               |
 
 The command's environment carries `DECIONIS_INTENT_ID`, `DECIONIS_INTENT_HASH`,
 `DECIONIS_DECISION_ID`, `DECIONIS_DOSSIER_ID`, `DECIONIS_GRANT_ID`, `GOVERN_MODE` and, in
@@ -224,6 +225,30 @@ came from an agent and why (`agent_branch`, `agent_trailer`, `copilot_agent`, `b
 and the commits. A shallow checkout cannot reach the merge base, so the facts say
 `diff_complete: false` and the run tells you to fetch the whole history (`fetch-depth: 0`,
 `GIT_DEPTH: "0"`, `fetchDepth: 0`). The same facts are in the JSON report.
+
+### The decision comment
+
+With `comment: "true"` (`GOVERN_COMMENT=true`), one comment on the pull or merge request, or one
+Azure Repos thread, is updated in place on every run. The run summary says the same, in the same
+order:
+
+1. **Decided**: the verdict in words. Shadow says "Would have been held" or "Would have been
+   blocked": shadow never stops anything.
+2. **Because**: the rule that decided and the reason codes.
+3. **Facts**: authorship, areas, each weakening signal at its path and line, size, and whether the
+   whole diff was read.
+4. **AI flags (unsigned)**: only when there are some; risk kinds and paths, never a value.
+5. **Next**: the smallest change that lets it run, and on an ESCALATE who can approve and by when.
+6. **Proof**: the Decision Dossier and `npx @decionis/verify`.
+
+On a BLOCK, an ESCALATE, or the ALLOW of a gated deploy or apply, Govern asks Decionis for one line
+on why and one on what next (`POST /v1/govern/summaries`, at most 10 seconds). Decionis sees the
+facts and paths, never your code. The summary can only add risk: a flag outside the change is
+dropped. It is unsigned, and the verdict never depends on it. When it is unavailable, the comment
+is complete without it. `--ai off` (`GOVERN_AI=off`) asks for none.
+
+Every request Govern sends to Decionis carries `User-Agent: decionis-govern/<version> (<runner>)`
+and `x-decionis-source: govern`, so its decisions are counted as Govern's.
 
 ## Outputs
 
