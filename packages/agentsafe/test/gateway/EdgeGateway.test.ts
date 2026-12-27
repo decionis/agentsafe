@@ -114,6 +114,7 @@ describe("the edge authority's configuration", () => {
     expect(byFile.authority.kind).toBe("EDGE");
     expect(byFile.sources["authority.kind"]).toBe("file");
     expect(byFile.authority.edge).toEqual({
+      presenceAuthorityReason: "disabled",
       engine: "agentsafe",
       engineInferred: false,
       wasmPath: WASM,
@@ -142,11 +143,13 @@ describe("the edge authority's configuration", () => {
       AGENTSAFE_EDGE_BUNDLE_SOURCE: undefined,
       AGENTSAFE_EDGE_BUNDLE_FILE: undefined,
       AGENTSAFE_EDGE_USAGE_SIGNING_KEY_FILE: "/run/secrets/usage",
+      PRESENCE_AUTHORITY_REASON: "enabled",
       AGENTSAFE_EDGE_ORG_ID: TENANT_ID,
     });
     const config = load({ flags: { upstream, mode: "enforcement" }, env });
     expect(config.production).toBe(true);
     expect(config.authority.edge).toMatchObject({
+      presenceAuthorityReason: "enabled",
       orgId: TENANT_ID,
       bundle: { source: "url" },
       replay: { store: "postgres", table: "agentsafe_edge_replay" },
@@ -257,7 +260,7 @@ describe("the gateway deciding at the edge", () => {
 
   it("loads the configured module once, and says it decides here", () => {
     expect(loadEdgeModule).toHaveBeenCalledTimes(1);
-    expect(loadEdgeModule).toHaveBeenCalledWith(WASM);
+    expect(loadEdgeModule).toHaveBeenCalledWith(WASM, "disabled");
     expect(gateway.authorityLabel).toContain("edge (decides here; escalations to decionis");
   });
 

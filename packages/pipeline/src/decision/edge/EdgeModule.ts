@@ -21,11 +21,15 @@ export const EDGE_MODULE_ABI = Object.freeze({ minimum: 3, maximum: 12 });
  */
 export const EDGE_MODULE_ABI_VERSION = EDGE_MODULE_ABI.minimum;
 
+export type PresenceAuthorityReason = "enabled" | "disabled";
+
 /** Why a module was refused, or why a call into it failed. Never a message from the module. */
 export type EdgeModuleErrorCode =
   | "EDGE_MODULE_UNREADABLE"
   | "EDGE_MODULE_INVALID"
   | "EDGE_MODULE_ABI_UNSUPPORTED"
+  | "EDGE_PRESENCE_AUTHORITY_REASON_INVALID"
+  | "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
   | "EDGE_MODULE_FAULTED";
 
 export class EdgeModuleError extends Error {
@@ -82,32 +86,59 @@ export class EdgeModule implements EdgeEngine {
   private readonly decoder = new TextDecoder("utf-8", { fatal: true });
 
   private abi = 0;
+  private includeAuthorityReason = false;
 
   private constructor(private readonly exports: EdgeExports) {}
 
   /** Reads, compiles and instantiates the module at `path`. */
-  public static fromFile(path: string): EdgeModule {
+  public static fromFile(path: string, reason: PresenceAuthorityReason = "disabled"): EdgeModule {
     let bytes: Uint8Array<ArrayBuffer>;
     try {
       bytes = readFileSync(path);
     } catch {
       throw new EdgeModuleError("EDGE_MODULE_UNREADABLE");
     }
-    return EdgeModule.fromBytes(bytes);
+    return EdgeModule.fromBytes(bytes, reason);
   }
 
   /**
    * Compiles and instantiates `bytes` synchronously, so a refusal is a
    * refusal to start rather than a promise someone forgets to await.
    */
-  public static fromBytes(bytes: Uint8Array<ArrayBuffer>): EdgeModule {
+  public static fromBytes(
+    bytes: Uint8Array<ArrayBuffer>,
+    reason: PresenceAuthorityReason = "disabled",
+  ): EdgeModule {
+    if (reason !== "enabled" && reason !== "disabled") {
+      throw new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_INVALID");
+    }
+    let compiled: WebAssembly.Module;
     let instance: WebAssembly.Instance;
     try {
-      instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+      compiled = new WebAssembly.Module(bytes);
+      instance = new WebAssembly.Instance(compiled, {});
     } catch {
       throw new EdgeModuleError("EDGE_MODULE_INVALID");
     }
-    return EdgeModule.fromExports(instance.exports);
+    const module = EdgeModule.fromExports(instance.exports);
+    if (reason === "enabled") {
+      const sections = WebAssembly.Module.customSections(compiled, "decionis.capabilities");
+      let supported = false;
+      if (sections.length === 1) {
+        try {
+          const capabilities = JSON.parse(new TextDecoder().decode(sections[0])) as Record<
+            string,
+            unknown
+          > | null;
+          supported = capabilities?.["presence_authority_reason"] === true;
+        } catch {
+          // A malformed declaration cannot establish support.
+        }
+      }
+      if (!supported) throw new EdgeModuleError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED");
+      module.includeAuthorityReason = true;
+    }
+    return module;
   }
 
   /** Checks an instance's exports against {@link EDGE_MODULE_ABI}. */
@@ -166,7 +197,14 @@ export class EdgeModule implements EdgeEngine {
 
   /** `decide(handle, {binding, mode, now})`. */
   public decide(handle: number, input: unknown): EdgeEnvelope {
-    return this.call(input, (ptr, len) => this.exports.decide(handle, ptr, len));
+    const fields =
+      this.includeAuthorityReason &&
+      input !== null &&
+      typeof input === "object" &&
+      !Array.isArray(input)
+        ? { ...input, presence_authority_reason: "enabled" }
+        : input;
+    return this.call(fields, (ptr, len) => this.exports.decide(handle, ptr, len));
   }
 
   /** `unload_bundle(handle)`: true when the handle was loaded and is now released. */

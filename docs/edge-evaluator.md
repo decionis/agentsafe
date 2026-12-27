@@ -83,6 +83,12 @@ one ([Entitlement warnings](#entitlement-warnings)). See [OPEN-CORE.md](../OPEN-
 
 ## What each verdict does
 
+Set `PRESENCE_AUTHORITY_REASON=enabled` to match a Protocol service that includes the policy
+author's rationale in an approval requirement. The gateway, executor, MCP server on your own
+policy and standalone authority read this setting at startup. Unset, empty or `disabled` keeps
+the existing presentation. An engine whose module does not declare `presence_authority_reason`
+refuses to start when enabled. The published 0.3.2 kernel predates that capability.
+
 | Local verdict            | What happens                                                                                                                                   |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ALLOW` (enforcement)    | A local authorization, held in process and consumed once by `SafeExecutor`; no Decionis grant exists, so nothing is claimed or finalized there |

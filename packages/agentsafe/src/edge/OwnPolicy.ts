@@ -9,12 +9,14 @@ import {
   type EdgeDecisionRecord,
   type EdgeEngine,
   type KernelJwks,
+  type PresenceAuthorityReason,
   type LocalFinalizationRecord,
 } from "@decionis/agent-safe-pipeline";
 import { BundleTrustAnchors, BundleTrustAnchorsInvalid } from "./BundleTrustAnchors.js";
 import { memoryReplay } from "./EdgeReplay.js";
 import { NoHostedAuthority } from "./NoHostedAuthority.js";
 import { PolicyKernelEngine, PolicyKernelUnavailable } from "./PolicyKernelEngine.js";
+import { EdgeConfigLoader, type EdgeConfigSource } from "../config/EdgeConfigLoader.js";
 
 /** Why your own policy could not start: the setting and the reason, never key material. */
 export class OwnPolicyRefused extends Error {
@@ -30,6 +32,7 @@ export class OwnPolicyRefused extends Error {
 }
 
 export interface OwnPolicyOptions {
+  readonly env?: EdgeConfigSource["env"];
   /** The signed bundle (`policy sign`), an absolute path. */
   readonly bundleFile: string;
   /** The JWKS its key is trusted through, an absolute path. */
@@ -40,7 +43,7 @@ export interface OwnPolicyOptions {
   /** Each decision, and each local attempt's outcome, on the caller's evidence chain. */
   readonly record: (record: EdgeDecisionRecord | LocalFinalizationRecord) => void;
   /** Builds the kernel with the trust anchors; `@decionis/policy-kernel` unless a test hands in its own. */
-  readonly loadKernel?: (trustAnchors: KernelJwks) => EdgeEngine;
+  readonly loadKernel?: (trustAnchors: KernelJwks, reason: PresenceAuthorityReason) => EdgeEngine;
   readonly clock?: () => number;
 }
 
@@ -63,6 +66,9 @@ export interface OwnPolicyAuthority {
  */
 export async function startOwnPolicy(options: OwnPolicyOptions): Promise<OwnPolicyAuthority> {
   const clock = options.clock ?? Date.now;
+  const reason = EdgeConfigLoader.reasonSetting(options.env ?? process.env, (setting, detail) => {
+    throw new OwnPolicyRefused(setting, "CONFIG_INVALID", detail);
+  });
   let anchors: BundleTrustAnchors;
   try {
     anchors = BundleTrustAnchors.read(options.jwksFile);
@@ -74,10 +80,14 @@ export async function startOwnPolicy(options: OwnPolicyOptions): Promise<OwnPoli
   }
   let module: EdgeEngine;
   try {
-    module = (
-      options.loadKernel ?? ((jwks: KernelJwks) => PolicyKernelEngine.load(undefined, jwks))
-    )(anchors.jwks);
+    module = (options.loadKernel ?? PolicyKernelEngine.create)(anchors.jwks, reason);
   } catch (error) {
+    if (
+      error instanceof PolicyKernelUnavailable &&
+      error.code === "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
+    ) {
+      throw new OwnPolicyRefused(EdgeConfigLoader.reasonVariable, error.code);
+    }
     // Anchors the kernel refuses are the JWKS's to name; a kernel that cannot
     // be loaded at all is your policy's, since only the kernel decides it.
     if (error instanceof PolicyKernelUnavailable && error.trustAnchors) {

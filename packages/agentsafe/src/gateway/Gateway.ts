@@ -24,9 +24,6 @@ import {
   type AuthorizationVerifier,
   type CapturedIntent,
   type DecisionAuthority,
-  type EdgeEngine,
-  type KernelJwks,
-  type EdgeModule,
   type GuardrailSignal,
   type DecisionGate,
   type JsonObject,
@@ -77,7 +74,7 @@ import {
 import type { LoadPg } from "../edge/EdgeReplay.js";
 import { LocalEscalation } from "../edge/LocalEscalation.js";
 import { NoHostedAuthority } from "../edge/NoHostedAuthority.js";
-import { EdgeRuntime } from "../service/EdgeRuntime.js";
+import { EdgeRuntime, type EdgeRuntimeOptions } from "../service/EdgeRuntime.js";
 import { EffectEvidenceRegister } from "../adapters/EffectEvidenceRegister.js";
 import { ChainJournal } from "../audit/ChainJournal.js";
 import { BedrockGuardrailProvider } from "../guardrail/BedrockGuardrailProvider.js";
@@ -367,12 +364,12 @@ export interface GatewayDependencies {
    */
   readonly guardrail?: GuardrailCheck | null;
   /** Loads the edge module for `EDGE`; the configured file unless a test hands in its own. */
-  readonly loadEdgeModule?: (path: string) => EdgeModule;
+  readonly loadEdgeModule?: EdgeRuntimeOptions["loadModule"];
   /**
    * Builds the `kernel` edge engine, with the operator's trust anchors when
    * given; `@decionis/policy-kernel` unless a test hands in its own.
    */
-  readonly loadEdgeKernel?: (trustAnchors: KernelJwks | null) => EdgeEngine;
+  readonly loadEdgeKernel?: EdgeRuntimeOptions["loadKernel"];
   /** Loads `pg` for the edge's Postgres replay store; the installed package when absent. */
   readonly loadPg?: LoadPg;
 }

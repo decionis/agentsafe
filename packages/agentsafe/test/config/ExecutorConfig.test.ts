@@ -725,6 +725,7 @@ describe("ExecutorConfigLoader", () => {
     const config = ExecutorConfigLoader.load(edge);
     expect(config.decision).toEqual({ authority: "edge" });
     expect(config.edge).toEqual({
+      presenceAuthorityReason: "disabled",
       engine: "agentsafe",
       engineInferred: false,
       wasmPath: "/opt/edge/core.wasm",
@@ -744,9 +745,11 @@ describe("ExecutorConfigLoader", () => {
         EXECUTOR_EDGE_BUNDLE_SOURCE: "file",
         EXECUTOR_EDGE_BUNDLE_FILE: "/var/run/agent-safe/bundle.jws",
         EXECUTOR_EDGE_REFRESH_SECONDS: "600",
+        PRESENCE_AUTHORITY_REASON: "enabled",
         EXECUTOR_EDGE_ON_UNAVAILABLE: "block",
       }).edge,
     ).toEqual({
+      presenceAuthorityReason: "enabled",
       engine: "agentsafe",
       engineInferred: false,
       wasmPath: "/opt/edge/core.wasm",

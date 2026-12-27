@@ -881,6 +881,7 @@ const COMMAND_ENVIRONMENT = [
 
 /** Every variable the gateway and its commands read, for the reference page. */
 export const GATEWAY_ENVIRONMENT: readonly string[] = [
+  EdgeConfigLoader.reasonVariable,
   ...Object.values(ENVIRONMENT),
   ...COMMAND_ENVIRONMENT,
   "DECIONIS_API_KEY_FILE",

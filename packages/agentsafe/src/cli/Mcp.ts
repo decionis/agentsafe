@@ -12,9 +12,7 @@ import {
   ShadowPipeline,
   type AuthorizationVerifier,
   type DecisionAuthority,
-  type EdgeEngine,
   type JsonObject,
-  type KernelJwks,
 } from "@decionis/agent-safe-pipeline";
 import { McpGuard } from "../adapters/mcp/McpGuard.js";
 import { LocalEscalation } from "../edge/LocalEscalation.js";
@@ -41,7 +39,12 @@ import {
   type McpProxyMode,
 } from "../adapters/mcp/McpProxy.js";
 import { HashChain, type ChainFields } from "../audit/HashChain.js";
-import { OwnPolicyRefused, startOwnPolicy, type OwnPolicyAuthority } from "../edge/OwnPolicy.js";
+import {
+  OwnPolicyRefused,
+  startOwnPolicy,
+  type OwnPolicyAuthority,
+  type OwnPolicyOptions,
+} from "../edge/OwnPolicy.js";
 import { EVIDENCE_STREAM, HashChainedAuditSink } from "../audit/HashChainedAuditSink.js";
 import { EgressPolicy } from "../egress/EgressPolicy.js";
 import { GuardedFetch } from "../egress/GuardedFetch.js";
@@ -165,7 +168,7 @@ export interface McpDependencies {
   /** The built-in server `--demo` fronts; a new one when absent. */
   readonly demoServer?: () => DemoServer;
   /** Builds the kernel your own policy is decided by; `@decionis/policy-kernel` when absent. */
-  readonly loadKernel?: (trustAnchors: KernelJwks) => EdgeEngine;
+  readonly loadKernel?: OwnPolicyOptions["loadKernel"];
   /**
    * Where `agentsafe approve` reaches this process on your own policy;
    * loopback when absent. Null: no operator answers here (the demo's
@@ -704,6 +707,7 @@ export async function runMcp(
   if (ownPolicy && !discover) {
     try {
       own = await startOwnPolicy({
+        env: io.env,
         bundleFile: resolve(io.cwd, policyBundle as string),
         jwksFile: resolve(io.cwd, trustJwks as string),
         mode,
@@ -724,6 +728,7 @@ export async function runMcp(
     // A preset scenario decides on its preset, signed for this run.
     try {
       own = await startDemoPolicy({
+        env: io.env,
         preset: scenario.preset,
         mode,
         record: (record) => link(JSON.parse(JSON.stringify(record)) as Record<string, unknown>),
