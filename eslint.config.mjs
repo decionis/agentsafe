@@ -13,8 +13,8 @@ export default [
       "**/.stryker-tmp/**",
       "packaging/sea/out/**",
       "packaging/sea/cache/**",
-      // Maven's build output of the Java verifier, test reports included, and
-      // Cargo's of the Rust one, generated documentation included.
+      // Maven and Cargo generate test reports and documentation in target.
+      "java/testcontainers/target/**",
       "verifiers/spring/target/**",
       "verifiers/rust/target/**",
       "verifiers/dotnet/**/bin/**",

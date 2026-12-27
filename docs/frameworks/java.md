@@ -41,6 +41,12 @@ Start the service with `PAYMENTS_GATEWAY_TOKEN_FILE` naming the same file, and p
 container for a test, on a policy it signs for the run with a key made for it. No Node, no CLI
 and no account on the test machine; JUnit and TestNG both work.
 
+From the AgentSafe repository root, install the module into your local Maven repository.
+
+```sh
+mvn -f java/testcontainers/pom.xml -DskipTests install
+```
+
 ```java
 Testcontainers.exposeHostPorts(port);
 try (AgentSafeContainer agentsafe = new AgentSafeContainer()
