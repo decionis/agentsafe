@@ -56,6 +56,7 @@ const EXPECTED_RUNTIME = [
   "EDGE_MODULE_ABI",
   "EDGE_MODULE_ABI_VERSION",
   "EXECUTOR_EVIDENCE_VERSION",
+  "EdgeAuthorityReasonError",
   "EdgeBundleManager",
   "EdgeDecisionAuthority",
   "EdgeModule",
