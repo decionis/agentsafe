@@ -92,6 +92,15 @@ type Config struct {
 	AI bool
 	// Apply marks the run as a gated deploy or apply, whose ALLOW is summarized too.
 	Apply bool
+	// Context adds keys to the intent's context, such as context.infrastructure.
+	Context map[string]any
+	// ExpectedEffectDigest binds the grant to one effect, such as a plan file.
+	ExpectedEffectDigest string
+	// Infrastructure is the plan the report and the comment show.
+	Infrastructure *report.Infrastructure
+	// Recheck runs after the claim, immediately before the command; an error
+	// refuses the command and records the attempt as failed.
+	Recheck func() error
 	// Withhold names variables the gated command must not inherit, beyond
 	// command.Withheld: a runner token Govern itself authenticates with.
 	Withhold []string
@@ -152,6 +161,7 @@ func Run(ctx context.Context, cfg Config, deps Dependencies) Result {
 	if cfg.Command != "" {
 		r.rep.Command = &report.Command{Line: cfg.Command}
 	}
+	r.rep.Infrastructure = cfg.Infrastructure
 	exit := r.execute(ctx)
 	r.rep.Exit = exit
 	r.publish(ctx)
@@ -291,6 +301,17 @@ func (r *run) enforce(ctx context.Context, captured intent.Captured) int {
 		return 1
 	}
 	r.rep.Command.Claimed = true
+	if r.cfg.Recheck != nil {
+		if err := r.cfg.Recheck(); err != nil {
+			code := firstToken(err.Error())
+			r.rep.Decision.ReasonCodes = append(r.rep.Decision.ReasonCodes, code)
+			r.rep.Command.Executed = false
+			h.Error("Decionis refused to run what changed after the decision: " + err.Error() + " The gated command was NOT run.")
+			finalization := r.deps.Authority.Finalize(ctx, claim, authority.Failed, authority.Evidence{"observer": "govern/" + r.deps.Version, "refused": code, "runner": r.deps.Host.Name()})
+			r.rep.Command.Outcome, r.rep.Command.Finalization = string(authority.Failed), string(finalization)
+			return 1
+		}
+	}
 	h.Notice(fmt.Sprintf("Decionis authorized execution — grant %s claimed for decision %s; running the gated command.", claim.GrantID, claim.DecisionID))
 	exit := r.runCommand(ctx, claim)
 	outcome := authority.Committed
@@ -555,6 +576,9 @@ func (r *run) capture(source *policy.Source) (intent.Captured, error) {
 		governContext["authorship"] = r.change.Authorship
 	}
 	context["govern"] = governContext
+	for key, value := range r.cfg.Context {
+		context[key] = value
+	}
 	if source != nil {
 		context["decionis_policy"] = source.Context()
 	}
@@ -622,13 +646,14 @@ func (r *run) capture(source *policy.Source) (intent.Captured, error) {
 	return intent.Capture(
 		intent.Proposal{ActionType: r.cfg.ActionType, Resource: resource, Parameters: r.cfg.Parameters},
 		intent.Trusted{
-			TenantID:         r.cfg.TenantID,
-			Actor:            intent.Actor{ID: actorID, Type: actorType, Runtime: "govern/" + r.deps.Version},
-			DownstreamTarget: target,
-			Context:          context,
-			IdempotencyKey:   key,
-			TTL:              r.cfg.IntentTTL,
-			Now:              r.deps.Now,
+			TenantID:             r.cfg.TenantID,
+			Actor:                intent.Actor{ID: actorID, Type: actorType, Runtime: "govern/" + r.deps.Version},
+			DownstreamTarget:     target,
+			Context:              context,
+			IdempotencyKey:       key,
+			ExpectedEffectDigest: r.cfg.ExpectedEffectDigest,
+			TTL:                  r.cfg.IntentTTL,
+			Now:                  r.deps.Now,
 		},
 	)
 }

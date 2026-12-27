@@ -1,0 +1,51 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": { "root_module": {} },
+  "resource_changes": [
+    {
+      "address": "azurerm_resource_group.main",
+      "mode": "managed",
+      "type": "azurerm_resource_group",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": { "name": "rg-payments", "tags": { "owner": "s3cr3t-owner-value" } }
+      }
+    },
+    {
+      "address": "azurerm_storage_account.logs",
+      "mode": "managed",
+      "type": "azurerm_storage_account",
+      "name": "logs",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["update"],
+        "before": { "min_tls_version": "TLS1_0" },
+        "after": { "min_tls_version": "TLS1_2" }
+      }
+    },
+    {
+      "address": "random_password.db",
+      "mode": "managed",
+      "type": "random_password",
+      "name": "db",
+      "provider_name": "registry.terraform.io/hashicorp/random",
+      "change": {
+        "actions": ["no-op"],
+        "before": { "result": "s3cr3t-password-value" },
+        "after": { "result": "s3cr3t-password-value" }
+      }
+    },
+    {
+      "address": "data.azurerm_client_config.current",
+      "mode": "data",
+      "type": "azurerm_client_config",
+      "name": "current",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": { "actions": ["read"], "before": null, "after": {} }
+    }
+  ]
+}

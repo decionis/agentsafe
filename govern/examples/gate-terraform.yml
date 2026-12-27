@@ -1,6 +1,8 @@
-# terraform apply runs through the gate with the plan's own numbers as the
-# intent's parameters, so policy decides on the blast radius Terraform
-# reported and the dossier records it.
+# One verdict on the saved plan, then terraform apply of exactly that plan.
+# `govern terraform` sends what the plan changes (counts by kind, resource
+# types, providers and addresses; never an attribute value) and the plan
+# file's SHA-256, which the grant binds. After the claim it hashes the plan
+# again and refuses one that changed, then applies it and records the outcome.
 name: Terraform apply
 
 on:
@@ -14,37 +16,31 @@ permissions:
 jobs:
   apply:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: infra
     steps:
       - uses: actions/checkout@v5
       - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false # govern reads `terraform show -json` itself
+
+      - name: Install govern
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \
+            | GOVERN_VERSION=2.3.0 GOVERN_INSTALL_PREFIX="$RUNNER_TEMP/govern" sh
+          echo "$RUNNER_TEMP/govern/bin" >> "$GITHUB_PATH"
 
       - name: Plan
-        id: plan
+        working-directory: infra
         run: |
           terraform init -input=false
           terraform plan -input=false -out=tfplan
-          terraform show -json tfplan > plan.json
-          jq -c '{
-            add: [.resource_changes[]? | select(.change.actions | index("create"))] | length,
-            change: [.resource_changes[]? | select(.change.actions | index("update"))] | length,
-            destroy: [.resource_changes[]? | select(.change.actions | index("delete"))] | length,
-            touches_iam: ([.resource_changes[]? | select(.type | test("iam|security_group"))] | length) > 0
-          }' plan.json > summary.json
-          echo "summary=$(cat summary.json)" >> "$GITHUB_OUTPUT"
 
       - name: Govern the apply
-        uses: decionis/govern@v2
-        with:
-          api-key: ${{ secrets.DECIONIS_API_KEY }}
-          tenant-id: ${{ vars.DECIONIS_TENANT_ID }}
-          action: terraform-apply
-          resource: infra:tfplan
-          environment: production
-          payload: ${{ steps.plan.outputs.summary }}
+        working-directory: infra
+        env:
+          DECIONIS_API_KEY: ${{ secrets.DECIONIS_API_KEY }}
+          DECIONIS_TENANT_ID: ${{ vars.DECIONIS_TENANT_ID }}
+          GOVERN_ENVIRONMENT: production
           # An ESCALATE holds the step while Decionis orchestrates the approval.
-          escalation: managed
-          approver-role: PLATFORM_LEAD
-          run: cd infra && terraform apply -input=false tfplan
+          GOVERN_ESCALATION: managed
+          GOVERN_APPROVER_ROLE: PLATFORM_LEAD
+        run: govern terraform tfplan -- -input=false

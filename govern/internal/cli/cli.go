@@ -84,6 +84,8 @@ func Main(ctx context.Context, p Process) int {
 		return ExitOK
 	case "run":
 		return runCommand(ctx, p, p.Args[1:])
+	case "terraform":
+		return terraformCommand(ctx, p, p.Args[1:])
 	case "init":
 		return initCommand(p, p.Args[1:])
 	}
@@ -95,12 +97,18 @@ const usage = `govern — one verdict before a workflow step runs, with a signed
 
 Usage:
   govern run [flags] [-- command [args...]]
+  govern terraform [flags] <tfplan> [-- terraform apply options]
   govern init [flags]
   govern version
 
 The gated command runs only on an ALLOW whose grant this process claimed
 (enforcement), or runs at once while the verdict is recorded beside it
 (shadow). Without a command, the step's exit code follows --fail-on.
+
+govern terraform decides on a saved plan and applies exactly that plan: what
+it changes travels in the intent (never an attribute value), the plan file's
+SHA-256 is the effect the grant binds, and a plan that changed after the
+decision is refused. govern terraform --help lists its flags.
 
 govern init writes a repository's starter files and nothing else: an
 enforcing workflow for its runner (GitHub Actions, GitLab CI, Azure Pipelines
@@ -190,6 +198,8 @@ type settings struct {
 	flags map[string]*stringFlag
 	bools map[string]*boolFlag
 	env   host.Environment
+	// terraform is `govern terraform`: the command is terraform apply, never GOVERN_RUN.
+	terraform bool
 }
 
 // value is the flag when given, else the first variable that is set.
@@ -223,28 +233,45 @@ func (s settings) boolean(name string, fallback bool, variables ...string) (bool
 	return fallback, nil
 }
 
-func runCommand(ctx context.Context, p Process, args []string) int {
-	fs := flag.NewFlagSet("govern run", flag.ContinueOnError)
+var (
+	runStrings = []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type", "base", "ai"}
+	runBools   = []string{"comment", "no-attribution", "no-change-record", "no-change-facts", "allow-insecure-loopback"}
+)
+
+func parse(p Process, name string, args []string, strs, bools []string) (settings, []string, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	s := settings{flags: map[string]*stringFlag{}, bools: map[string]*boolFlag{}, env: p.Env}
-	for _, name := range []string{"mode", "action", "resource", "payload", "environment", "service", "risk", "run", "shell", "fail-on", "escalation", "approver", "approver-role", "policy-file", "workspace", "report", "host", "tenant", "api-url", "timeout", "intent-ttl", "actor-id", "actor-type", "base", "ai"} {
+	for _, name := range strs {
 		f := &stringFlag{}
 		s.flags[name] = f
 		fs.Var(f, name, "")
 	}
-	for _, name := range []string{"comment", "no-attribution", "no-change-record", "no-change-facts", "allow-insecure-loopback"} {
+	for _, name := range bools {
 		b := &boolFlag{}
 		s.bools[name] = b
 		fs.Var(b, name, "")
 	}
 	if err := fs.Parse(args); err != nil {
-		return usageError(p, err.Error())
+		return s, nil, err
 	}
-	cfg, hostName, err := configure(s, fs.Args(), p)
+	return s, fs.Args(), nil
+}
+
+func runCommand(ctx context.Context, p Process, args []string) int {
+	s, rest, err := parse(p, "govern run", args, runStrings, runBools)
 	if err != nil {
 		return usageError(p, err.Error())
 	}
-	h := selectHost(hostName, p)
+	cfg, hostName, err := configure(s, rest, p)
+	if err != nil {
+		return usageError(p, err.Error())
+	}
+	return govern(ctx, p, s, cfg, selectHost(hostName, p))
+}
+
+// govern runs one configured step: the key, the authority, the gate.
+func govern(ctx context.Context, p Process, s settings, cfg gate.Config, h host.Host) int {
 	apiKey, err := readKey(p.Env)
 	if err != nil {
 		return usageError(p, err.Error())
@@ -371,7 +398,10 @@ func configure(s settings, rest []string, p Process) (gate.Config, string, error
 		}
 		cfg.Shell = shell
 	}
-	line := s.value("run", "GOVERN_RUN")
+	line := ""
+	if !s.terraform {
+		line = s.value("run", "GOVERN_RUN")
+	}
 	if len(rest) > 0 {
 		if line != "" {
 			return cfg, "", errors.New("give the command either as --run or after --, not both")

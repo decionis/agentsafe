@@ -2,7 +2,8 @@
 // authority for this module's tests, shaped after the pipeline's
 // LocalAuthority fixture: it re-hashes the binding with its own
 // canonicalizer, decides on `action.parameters.amountMinor` exactly as that
-// fixture does (ALLOW to 10 000, ESCALATE to 100 000, BLOCK above), issues
+// fixture does (ALLOW to 10 000, ESCALATE to 100 000, BLOCK above; a
+// Terraform plan that deletes is a BLOCK, one that replaces an ESCALATE), issues
 // synthetic grants that one claim consumes, scripts managed escalations, and
 // records finalizations. Nothing here is a policy, a tenant or a credential.
 package authoritytest
@@ -52,6 +53,7 @@ type grant struct {
 	jti, tenant, actor, action, audience, decisionID, dossierID, intentHash string
 	issued, expires                                                         int64
 	payloadDigest                                                           string
+	effectDigest                                                            string
 	claimed                                                                 bool
 	claimToken, correlationID                                               string
 	finalized                                                               *finalization
@@ -93,6 +95,8 @@ type Double struct {
 	// answers with that status instead.
 	Summary     map[string]any
 	SummaryFail int
+	// OnClaim, when set, runs as a claim arrives, before it is answered.
+	OnClaim     func()
 	decisions   int
 	grants      map[string]*grant
 	dossiers    map[string]map[string]any
@@ -201,6 +205,9 @@ func (d *Double) handle(w http.ResponseWriter, r *http.Request) {
 		status, response := d.enforceAndBind(r, body)
 		d.send(w, status, response)
 	case "/v1/execution/claim-token", "/v1/execution/consume-token":
+		if d.OnClaim != nil {
+			d.OnClaim()
+		}
 		status, response := d.claim(body)
 		d.send(w, status, response)
 	case "/v1/execution/finalize-token":
@@ -298,7 +305,19 @@ func (d *Double) policy(body map[string]any) string {
 		f, _ := n.Float64()
 		amount = f
 	}
+	context, _ := body["context"].(map[string]any)
+	infrastructure, _ := context["infrastructure"].(map[string]any)
+	counts, _ := infrastructure["change_counts"].(map[string]any)
+	count := func(kind string) float64 {
+		n, _ := counts[kind].(json.Number)
+		f, _ := n.Float64()
+		return f
+	}
 	switch {
+	case count("delete") > 0:
+		return "BLOCK"
+	case count("replace") > 0:
+		return "ESCALATE"
 	case amount > HumanLimit:
 		return "BLOCK"
 	case amount > AutonomousLimit:
@@ -393,6 +412,7 @@ func (d *Double) grantDecision(body map[string]any, decision map[string]any) map
 		decisionID: str(decision["decision_id"]), dossierID: str(decision["dossier_id"]),
 		intentHash: str(body["intent_hash"]), issued: now.Unix(), expires: tokenExpires.Unix(),
 		payloadDigest: HashPayload(parameters),
+		effectDigest:  str(body["expected_effect_digest"]),
 	}
 	d.grants[token] = g
 	out := map[string]any{}
@@ -562,17 +582,27 @@ func (d *Double) claim(body map[string]any) (int, any) {
 		"claims": map[string]any{
 			"iss": Issuer, "sub": g.actor, "aud": g.audience, "org_id": g.tenant, "dossier_id": g.dossierID, "decision_id": g.decisionID,
 			"chain_id": "synthetic-chain-1", "action": g.action, "decision": "allow", "scope": "execute",
-			"binding": map[string]any{
-				"intent_hash": g.intentHash, "execution_binding_digest": "sha256:" + hex.EncodeToString(func() []byte { s := sha256.Sum256([]byte(g.intentHash)); return s[:] }()),
-				"execution_payload_digest": g.payloadDigest, "execution_payload_canonicalization_profile": jcsProfile,
-				"execution_nonce": randomHex(16), "execution_correlation_id": g.correlationID,
-			},
-			"jti": g.jti, "iat": g.issued, "nbf": g.issued, "exp": g.expires,
+			"binding": g.binding(),
+			"jti":     g.jti, "iat": g.issued, "nbf": g.issued, "exp": g.expires,
 		},
 		"claim_token": g.claimToken, "claim_validated_at": validated, "claim_lease_expires_at": lease,
 		"claim_attestation": attestation,
 		"evidence":          map[string]any{"nonce_claim_state": "CLAIMED", "commit_correlation_id": g.correlationID},
 	}
+}
+
+// binding is what a claim says the grant binds: the intent, the payload and,
+// when the intent named one, the effect it commits to.
+func (g *grant) binding() map[string]any {
+	binding := map[string]any{
+		"intent_hash": g.intentHash, "execution_binding_digest": "sha256:" + hex.EncodeToString(func() []byte { s := sha256.Sum256([]byte(g.intentHash)); return s[:] }()),
+		"execution_payload_digest": g.payloadDigest, "execution_payload_canonicalization_profile": jcsProfile,
+		"execution_nonce": randomHex(16), "execution_correlation_id": g.correlationID,
+	}
+	if g.effectDigest != "" {
+		binding["expected_effect_digest"] = g.effectDigest
+	}
+	return binding
 }
 
 func (d *Double) finalize(body map[string]any) (int, any) {

@@ -250,6 +250,40 @@ is complete without it. `--ai off` (`GOVERN_AI=off`) asks for none.
 Every request Govern sends to Decionis carries `User-Agent: decionis-govern/<version> (<runner>)`
 and `x-decionis-source: govern`, so its decisions are counted as Govern's.
 
+## Terraform: `govern terraform`
+
+`govern terraform <tfplan> [-- <terraform apply options>]` decides on a saved plan and applies
+exactly that plan. It reads the plan with `terraform show -json` and sends, under
+`context.infrastructure` and as the action `infrastructure.change`:
+
+- `change_counts`: create, update, delete, replace, read, no-op, other and the total, as Decionis'
+  Sentinel library counts them (a delete and a create together are a replace);
+- `resource_types`, `destroyed_resource_types` and `providers`;
+- `resource_changes`: up to 500 addresses, each with its action, and `resource_changes_truncated`
+  past that;
+- `plan_sha256`: the SHA-256 of the plan file, which is also the intent's `expected_effect_digest`,
+  so the grant binds this plan.
+
+No attribute value leaves the runner, before or after. On an `ALLOW` it claims the grant, hashes
+the plan file again and refuses (`PLAN_CHANGED`) if it changed since the decision, then runs
+`terraform apply <options> <tfplan>` and records the outcome. A `BLOCK` or an `ESCALATE` applies
+nothing; `--escalation managed` holds the step for an approval as `govern run` does. Shadow applies
+at once and records the verdict beside it. A plan that `terraform show` cannot read, or that is not
+a successful plan in JSON format 1, fails the step in either mode.
+
+| Flag           | Variable                 | Meaning                                                         |
+| -------------- | ------------------------ | --------------------------------------------------------------- |
+| `<tfplan>`     | `GOVERN_TERRAFORM_PLAN`  | The saved plan (`--plan` also works)                            |
+| `--terraform`  | `GOVERN_TERRAFORM`       | The terraform binary; default `terraform` on the path           |
+| `--chdir`      | `GOVERN_TERRAFORM_CHDIR` | Run terraform with `-chdir`; a relative plan path is read there |
+| `--action`     | `GOVERN_ACTION`          | Default `infrastructure.change`                                 |
+| `--resource`   | `GOVERN_RESOURCE`        | Default `terraform apply <tfplan>`                              |
+| `-- <options>` | —                        | Passed to `terraform apply` as given, before the plan           |
+
+Every other setting of `govern run` applies, except `--run`, `-- <command>` and `--fail-on`.
+[`examples/gate-terraform.yml`](./examples/gate-terraform.yml) plans and applies on GitHub Actions.
+Turn off the setup-terraform wrapper (`terraform_wrapper: false`) so Govern reads the plan itself.
+
 ## Outputs
 
 | Output                                     | Meaning                                                                                           |

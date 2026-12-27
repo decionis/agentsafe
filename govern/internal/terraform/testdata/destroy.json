@@ -1,0 +1,101 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": {
+    "root_module": {}
+  },
+  "resource_changes": [
+    {
+      "address": "azurerm_resource_group.main",
+      "mode": "managed",
+      "type": "azurerm_resource_group",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "rg-payments",
+          "tags": {
+            "owner": "s3cr3t-owner-value"
+          }
+        }
+      }
+    },
+    {
+      "address": "azurerm_storage_account.logs",
+      "mode": "managed",
+      "type": "azurerm_storage_account",
+      "name": "logs",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "min_tls_version": "TLS1_0"
+        },
+        "after": {
+          "min_tls_version": "TLS1_2"
+        }
+      }
+    },
+    {
+      "address": "random_password.db",
+      "mode": "managed",
+      "type": "random_password",
+      "name": "db",
+      "provider_name": "registry.terraform.io/hashicorp/random",
+      "change": {
+        "actions": ["no-op"],
+        "before": {
+          "result": "s3cr3t-password-value"
+        },
+        "after": {
+          "result": "s3cr3t-password-value"
+        }
+      }
+    },
+    {
+      "address": "data.azurerm_client_config.current",
+      "mode": "data",
+      "type": "azurerm_client_config",
+      "name": "current",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["read"],
+        "before": null,
+        "after": {}
+      }
+    },
+    {
+      "address": "azurerm_key_vault.main",
+      "mode": "managed",
+      "type": "azurerm_key_vault",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "change": {
+        "actions": ["delete", "create"],
+        "before": {
+          "sku_name": "standard"
+        },
+        "after": {
+          "sku_name": "premium"
+        }
+      }
+    },
+    {
+      "address": "azurerm_dns_zone.old",
+      "mode": "managed",
+      "type": "azurerm_dns_zone",
+      "name": "old",
+      "provider_name": "registry.terraform.io/hashicorp/azurerm",
+      "deposed": "0a1b2c3d",
+      "change": {
+        "actions": ["delete"],
+        "before": {
+          "name": "old.example"
+        },
+        "after": null
+      }
+    }
+  ]
+}

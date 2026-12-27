@@ -102,6 +102,8 @@ type Proposal struct {
 	Parameters map[string]any
 }
 
+var effectDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
 // Trusted is the executor's half: who is acting, for which tenant, where the
 // effect lands, and the context the record keeps beside the action.
 type Trusted struct {
@@ -110,6 +112,9 @@ type Trusted struct {
 	DownstreamTarget DownstreamTarget
 	Context          map[string]any
 	IdempotencyKey   string
+	// ExpectedEffectDigest, when set, is the `sha256:` digest of the exact
+	// effect the grant commits to, such as a saved plan file.
+	ExpectedEffectDigest string
 	// TTL bounds the intent's life; it is clamped to [1s, MaxLifetime].
 	TTL time.Duration
 	// Now and NewID are the clock and the identifier source; nil means real ones.
@@ -177,16 +182,20 @@ func Capture(proposal Proposal, trusted Trusted) (Captured, error) {
 		context[k] = v
 	}
 	context[ReservedContextIdempotencyKey] = key
+	if trusted.ExpectedEffectDigest != "" && !effectDigestPattern.MatchString(trusted.ExpectedEffectDigest) {
+		return Captured{}, errors.New("EXPECTED_EFFECT_DIGEST_INVALID: not sha256: and 64 lowercase hex digits")
+	}
 	binding := Binding{
-		ProtocolVersion:  ProtocolVersion,
-		TenantID:         trusted.TenantID,
-		IntentID:         id,
-		CapturedAt:       Timestamp(capturedAt),
-		ExpiresAt:        Timestamp(capturedAt.Add(ttl)),
-		Actor:            trusted.Actor,
-		Action:           Action{Type: proposal.ActionType, Resource: resource, Parameters: parameters},
-		Context:          context,
-		DownstreamTarget: trusted.DownstreamTarget,
+		ProtocolVersion:      ProtocolVersion,
+		TenantID:             trusted.TenantID,
+		IntentID:             id,
+		CapturedAt:           Timestamp(capturedAt),
+		ExpiresAt:            Timestamp(capturedAt.Add(ttl)),
+		Actor:                trusted.Actor,
+		Action:               Action{Type: proposal.ActionType, Resource: resource, Parameters: parameters},
+		Context:              context,
+		DownstreamTarget:     trusted.DownstreamTarget,
+		ExpectedEffectDigest: trusted.ExpectedEffectDigest,
 	}
 	return Hash(binding)
 }

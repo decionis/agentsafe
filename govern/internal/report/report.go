@@ -416,6 +416,8 @@ func (r Report) decided() string {
 	case r.shadow():
 		would := map[string]string{"ALLOW": "Would have been allowed.", "ESCALATE": "Would have been held.", "BLOCK": "Would have been blocked."}[r.Decision.Verdict]
 		return would + " Shadow records only; nothing was stopped, and this step never fails a build in shadow."
+	case r.Decision.Verdict == "ALLOW" && r.Command != nil && r.Command.Claimed && !ran:
+		return "Allowed, but the command did not run: it was refused after the grant was claimed (see the reasons)."
 	case r.Decision.Verdict == "ALLOW" && r.Command != nil && r.Command.Claimed:
 		state := "Allowed: the command ran on the single-use grant this job claimed"
 		if ran && r.Command.ExitCode != nil {

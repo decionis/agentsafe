@@ -145,6 +145,7 @@ func TestCaptureRefusesWhatTheContractRefuses(t *testing.T) {
 		{"reserved context key", Proposal{ActionType: "deploy", Resource: "x"}, func() Trusted { c := good; c.Context = map[string]any{"idempotency_key": "x"}; return c }(), "INTENT_CONTEXT_KEY_RESERVED"},
 		{"unsafe key", Proposal{ActionType: "deploy", Resource: "x", Parameters: map[string]any{"__proto__": 1}}, good, "UNSAFE_INTENT_KEY"},
 		{"too deep", Proposal{ActionType: "deploy", Resource: "x", Parameters: nested(25)}, good, "INTENT_TOO_DEEP"},
+		{"effect digest", Proposal{ActionType: "deploy", Resource: "x"}, func() Trusted { c := good; c.ExpectedEffectDigest = "sha256:ABC"; return c }(), "EXPECTED_EFFECT_DIGEST_INVALID"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
