@@ -11,8 +11,8 @@ authors:
     given-names: Festus B.
     affiliation: Decionis, Inc.
     orcid: https://orcid.org/0009-0006-4895-6046
-version: 1.6.0
-date-released: 2026-12-25
+version: 1.7.0
+date-released: 2026-12-27
 license: Apache-2.0
 repository-code: https://github.com/decionis/agentsafe
 url: https://github.com/decionis/agentsafe

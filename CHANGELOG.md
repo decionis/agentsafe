@@ -3,7 +3,17 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.7.0, runtime 1.7.0 — 2026-12-27
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise):
+`agentsafe authority` answers the Decionis Java and .NET SDKs on your own signed policy, with no
+account; the gateway's `/mcp` holds an escalated tool call for `agentsafe approve`; a subject
+token's delegation is stated to the policy as `session.actor` and `session.actor_chain`; and
+`com.decionis:agentsafe-testcontainers` runs the gateway in a Java test. Two behaviours change. A
+held HTTP request that carried one of the gateway's own headers has a different `request_sha256`,
+since its intent no longer covers those headers. A subject token whose `act` claim nests more than
+four actors, or has a level that names no `sub`, is refused (`JWT_ACTOR_INVALID`). The library is
+unchanged apart from its version.
 
 - Runtime: `agentsafe authority` answers the Decionis SDKs' grant path on your own signed policy:
   `POST /v1/authority/grants`, the grant's claim and its receipt, with the hosted contract's status
@@ -65,6 +75,14 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 - MCP Registry entry: fixed. `--mode` said ENFORCEMENT needs a Decionis key; your own signed
   policy enforces with none. The entry now offers `--policy-bundle` and `--trust-jwks`, and says
   so. It reaches the registry with the next release.
+- Runtime: a `database` policy preset (`agentsafe policy init --preset database`) for an agent
+  using a hosted database MCP server such as Supabase or Neon: reads and `SELECT` are allowed,
+  migrations, branch and project changes and writing SQL wait for a person, and deleting a project
+  or `DROP`, `TRUNCATE` and an unbounded `DELETE` or `UPDATE` are refused.
+  [`database`](./docs/quickstart/presets.md#database).
+- Runtime: the gateway's and the executor's JSON responses write `<`, `>` and `&` as `\u003c`,
+  `\u003e` and `\u0026`, so a value echoed from a request cannot be read as markup. The decoded JSON
+  is unchanged; a client that compares the raw bytes sees the escapes.
 
 ## Library 1.6.0, runtime 1.6.0 — 2026-12-25
 
