@@ -19,6 +19,12 @@ func TestDetectReadsTheTree(t *testing.T) {
 	if got := Detect(dir); got != Jenkins {
 		t.Fatalf("Jenkinsfile → %s", got)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "azure-pipelines.yml"), []byte("steps: []"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := Detect(dir); got != Azure {
+		t.Fatalf("azure-pipelines.yml → %s", got)
+	}
 	if err := os.WriteFile(filepath.Join(dir, ".gitlab-ci.yml"), []byte("stages: []"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +59,7 @@ func TestGitHubStarterNamesTheBranchModeAndAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"branches: [trunk]", "mode: shadow", "action: production-deploy", "uses: decionis/govern@v2", "${{ secrets.DECIONIS_API_KEY }}", "${{ vars.DECIONIS_TENANT_ID }}"} {
+	for _, want := range []string{"branches: [trunk]", "mode: enforce # or shadow:", "action: production-deploy", "uses: decionis/govern@v2", "${{ secrets.DECIONIS_API_KEY }}", "${{ vars.DECIONIS_TENANT_ID }}"} {
 		if !strings.Contains(string(workflow), want) {
 			t.Fatalf("workflow lacks %q:\n%s", want, workflow)
 		}
@@ -142,7 +148,7 @@ func TestGitLabAndJenkinsStartersInstallThePinnedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(stage), "credentials('decionis-api-key')") || !strings.Contains(string(stage), "GOVERN_VERSION=2.0.0") || !strings.Contains(string(stage), "GOVERN_MODE = 'shadow'") {
+	if !strings.Contains(string(stage), "credentials('decionis-api-key')") || !strings.Contains(string(stage), "GOVERN_VERSION=2.0.0") || !strings.Contains(string(stage), "GOVERN_MODE = 'enforce' // or shadow:") {
 		t.Fatalf("jenkins starter:\n%s", stage)
 	}
 }
@@ -154,7 +160,7 @@ func TestRefusals(t *testing.T) {
 		code    string
 	}{
 		{Options{Dir: filepath.Join(dir, "missing"), Version: "2.0.0"}, "DIRECTORY_INVALID"},
-		{Options{Dir: dir, Host: "circle", Version: "2.0.0"}, "HOST_INVALID"},
+		{Options{Dir: dir, Host: "circle", Version: "2.0.0"}, "HOST_INVALID: --host must be github, gitlab, azure or jenkins"},
 		{Options{Dir: dir, Mode: "loud", Version: "2.0.0"}, "MODE_INVALID"},
 		{Options{Dir: dir, Action: "Deploy Now", Version: "2.0.0"}, "ACTION_INVALID"},
 		{Options{Dir: dir, Branch: "a b", Version: "2.0.0"}, "BRANCH_INVALID"},
@@ -168,5 +174,81 @@ func TestRefusals(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("a refusal wrote %v", entries)
+	}
+}
+
+func TestEveryStarterEnforcesAndNamesShadowAsTheAlternative(t *testing.T) {
+	for _, host := range []string{GitHub, GitLab, Azure, Jenkins} {
+		dir := t.TempDir()
+		result, err := Run(Options{Dir: dir, Host: host, Version: "2.3.0"}, &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := result.Files[0].Content
+		if !strings.Contains(content, "enforce") || !strings.Contains(content, "or shadow: the verdict is recorded beside the command and never fails the build (watch first)") {
+			t.Fatalf("%s:\n%s", host, content)
+		}
+		if strings.Contains(content, "Shadow first") || strings.Contains(content, "{{MODE") {
+			t.Fatalf("%s still starts in shadow or left a placeholder:\n%s", host, content)
+		}
+		if last := result.Next[len(result.Next)-1]; !strings.Contains(last, "enforces from its first run") || !strings.Contains(last, "set the mode to shadow") {
+			t.Fatalf("%s: %q", host, last)
+		}
+	}
+	result, err := Run(Options{Dir: t.TempDir(), Host: GitLab, Mode: "shadow", Version: "2.3.0"}, &bytes.Buffer{})
+	if err != nil || !strings.Contains(result.Files[0].Content, "GOVERN_MODE: shadow # or enforce:") {
+		t.Fatalf("%v %+v", err, result.Files)
+	}
+}
+
+func TestAzureStarterIsAStepTemplateThatPinsAndVerifiesTheRelease(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "azure-pipelines.yml"), []byte("steps: []"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	result, err := Run(Options{Dir: dir, Action: "production-deploy", Version: "2.3.0", Policy: true}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Host != Azure || result.Files[0].Path != ".azure-pipelines/decionis-govern.yml" || !result.Files[0].Written {
+		t.Fatalf("%+v", result)
+	}
+	content, err := os.ReadFile(filepath.Join(dir, ".azure-pipelines", "decionis-govern.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"- template: .azure-pipelines/decionis-govern.yml",
+		"default: enforce # or shadow:",
+		"values: [enforce, shadow]",
+		"default: production-deploy",
+		"GOVERN_VERSION=2.3.0",
+		"$version = '2.3.0'",
+		`"-windows-x64"`,
+		"Get-FileHash -Algorithm SHA256",
+		"SHA256SUMS",
+		"refusing to install",
+		"DECIONIS_API_KEY: $(DECIONIS_API_KEY)",
+		"DECIONIS_TENANT_ID: $(DECIONIS_TENANT_ID)",
+		"SYSTEM_ACCESSTOKEN: $(System.AccessToken)",
+		"GOVERN_MODE: ${{ parameters.mode }}",
+		"name: govern",
+	} {
+		if !strings.Contains(string(content), want) {
+			t.Fatalf("azure starter lacks %q:\n%s", want, content)
+		}
+	}
+	if strings.Contains(string(content), "{{VERSION}}") || strings.Contains(string(content), "{{PATH}}") {
+		t.Fatal("an unrendered placeholder")
+	}
+	text := out.String()
+	for _, want := range []string{"wrote .azure-pipelines/decionis-govern.yml", "secret variable", "service connection", "Contribute to pull requests", "`- template: .azure-pipelines/decionis-govern.yml`"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("next steps lack %q:\n%s", want, text)
+		}
+	}
+	if _, err := Run(Options{Dir: t.TempDir(), Host: "azure_pipelines", Version: "2.3.0"}, &bytes.Buffer{}); err != nil {
+		t.Fatal("the runner token names the host too:", err)
 	}
 }

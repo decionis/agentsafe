@@ -1,0 +1,83 @@
+# Decionis govern: one verdict before this job's governed step runs, with a
+# signed Decision Dossier of it. Written by `govern init`; use it as a step
+# template from a job in azure-pipelines.yml:
+#
+#   steps:
+#     - checkout: self
+#       fetchDepth: 0 # the whole history, so the verdict names what the pull request changed
+#     - template: {{PATH}}
+#       parameters:
+#         run: ./scripts/deploy.sh # the command the verdict gates
+#
+# It enforces from the first run: the command runs only on an ALLOW whose
+# single-use grant this step claimed, and an ESCALATE or a BLOCK stops it.
+# Without DECIONIS_API_KEY and DECIONIS_TENANT_ID the step fails; enforcement
+# never runs ungoverned. Add both from https://decionis.com/quickstart: the key
+# as a secret variable, the workspace id as a plain one. Azure Pipelines never
+# gives a secret to a script by itself, so the step maps each one through env:.
+parameters:
+  - name: mode
+    type: string
+    # enforce: the command runs only on an ALLOW whose grant this step claimed.
+    # shadow: the command starts at once and the verdict is recorded beside
+    # it; the step never fails for the gate's sake. Use it to watch first.
+    default: {{MODE}} # {{MODE_NOTE}}
+    values: [enforce, shadow]
+  - name: action
+    type: string
+    default: {{ACTION}}
+  - name: run
+    type: string
+    # Empty: the step only asks for the verdict and fails on a BLOCK.
+    default: ""
+  - name: comment
+    type: boolean
+    default: true
+
+steps:
+  # The release's binary for this platform, govern {{VERSION}}, verified against
+  # the release's SHA256SUMS before it is put on the path.
+  - bash: |
+      set -eu
+      curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \
+        | GOVERN_VERSION={{VERSION}} GOVERN_INSTALL_PREFIX="$AGENT_TOOLSDIRECTORY/govern" sh
+      echo "##vso[task.prependpath]$AGENT_TOOLSDIRECTORY/govern/bin"
+    displayName: Install govern {{VERSION}}
+    condition: and(succeeded(), ne(variables['Agent.OS'], 'Windows_NT'))
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $version = '{{VERSION}}'
+      $name = "govern-" + $version + "-windows-x64"
+      $archive = $name + ".zip"
+      $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/decionis/agentsafe/releases?per_page=30' -Headers @{ 'User-Agent' = 'decionis-govern-install' }
+      $release = $releases | Where-Object { $_.tag_name -match '^v[0-9]' -and ($_.assets.name -contains $archive) } | Select-Object -First 1
+      if (-not $release) { throw ("no release carries " + $archive) }
+      $base = "https://github.com/decionis/agentsafe/releases/download/" + $release.tag_name
+      $dir = Join-Path $env:AGENT_TOOLSDIRECTORY 'govern'
+      New-Item -ItemType Directory -Force -Path $dir | Out-Null
+      $zip = Join-Path $dir $archive
+      $sums = Join-Path $dir 'SHA256SUMS'
+      Invoke-WebRequest -Uri ($base + '/' + $archive) -OutFile $zip
+      Invoke-WebRequest -Uri ($base + '/SHA256SUMS') -OutFile $sums
+      $line = Get-Content $sums | Where-Object { $_ -match ('\s' + [regex]::Escape($archive) + '$') } | Select-Object -First 1
+      if (-not $line) { throw ("SHA256SUMS does not list " + $archive + "; refusing to install") }
+      $expected = ($line -split '\s+')[0].ToLowerInvariant()
+      $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+      if ($actual -ne $expected) { throw ("checksum mismatch for " + $archive + "; refusing to install") }
+      Write-Host ("Verified SHA-256 " + $actual)
+      Expand-Archive -Force -Path $zip -DestinationPath $dir
+      Write-Host ("##vso[task.prependpath]" + (Join-Path $dir $name))
+    displayName: Install govern {{VERSION}} (Windows)
+    condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'))
+  - script: govern run
+    name: govern # later jobs read dependencies.<job>.outputs['govern.decision']
+    displayName: Govern
+    env:
+      DECIONIS_API_KEY: $(DECIONIS_API_KEY)
+      DECIONIS_TENANT_ID: $(DECIONIS_TENANT_ID)
+      # The pull request thread; the build service needs "Contribute to pull requests".
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      GOVERN_MODE: ${{ parameters.mode }}
+      GOVERN_ACTION: ${{ parameters.action }}
+      GOVERN_RUN: ${{ parameters.run }}
+      GOVERN_COMMENT: ${{ parameters.comment }}

@@ -53,6 +53,6 @@ agent-authored pull requests in this repository.
 - Require two approvers for anything that modifies secrets or their rotation.
 
 <!--
-  Start in shadow (`mode: shadow`) to see what these rules would do to real
-  runs without failing a build, then enforce.
+  The workflow enforces these rules from its first run. To see what they
+  would do to real runs without failing a build, set `mode: shadow`.
 -->

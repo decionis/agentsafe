@@ -106,8 +106,8 @@ govern run --shell pwsh --action production-deploy -- ./scripts/deploy.ps1 -Envi
 | anything else   | —                                | `GOVERN_REPOSITORY`, `GOVERN_SHA`… | `GOVERN_OUTPUT_FILE`, when set                                       | —                                                                                                     |
 
 Outputs in a dotenv or properties file are `GOVERN_DECISION`, `GOVERN_DOSSIER_ID`,
-`GOVERN_OUTCOME` and the rest, one per line. [`examples/gitlab-ci.yml`](./examples/gitlab-ci.yml)
-and [`examples/Jenkinsfile`](./examples/Jenkinsfile) show a job each.
+`GOVERN_OUTCOME` and the rest, one per line. [`examples/gitlab-ci.yml`](./examples/gitlab-ci.yml),
+[`examples/azure-pipelines.yml`](./examples/azure-pipelines.yml) and [`examples/Jenkinsfile`](./examples/Jenkinsfile) show a job each.
 
 On Azure Pipelines each output is an output variable, `-` written `_`, so a later job reads
 `dependencies.<job>.outputs['<step>.decision']`. The summary is uploaded to the run's summary tab.
@@ -280,13 +280,22 @@ contract's strict shapes: what passes is a client another implementation of the 
 govern init --action production-deploy
 ```
 
-It writes a repository's starter files and nothing else: a shadow-mode workflow for the runner the
-tree is set up for (`.github/workflows/decionis-govern.yml` when `.github/workflows` exists,
+It writes a repository's starter files and nothing else: a workflow for the runner the tree is set
+up for (`.github/workflows/decionis-govern.yml` when `.github/workflows` exists,
 `.gitlab/ci/decionis-govern.yml` to include from `.gitlab-ci.yml` when that file exists,
-`jenkins/decionis-govern.groovy` to paste into a Jenkinsfile when one exists; `--host` says
-otherwise) and `DECIONIS_POLICY.md` at the root, then prints what is left to a person: the key and
-the tenant, the commit. A file that exists is kept unless `--force` says otherwise; `--dry-run`
-writes nothing; `--mode`, `--action` and `--branch` shape the starter; `--no-policy` skips the
-policy file; git is never touched.
+`.azure-pipelines/decionis-govern.yml`, a step template to use with `- template:` from
+`azure-pipelines.yml` when that file exists, `jenkins/decionis-govern.groovy` to paste into a
+Jenkinsfile when one exists; `--host` says otherwise) and `DECIONIS_POLICY.md` at the root, then
+prints what is left to a person: the key and the workspace id, the commit, and on Azure Pipelines
+"Contribute to pull requests" for the build service.
+
+The workflow enforces from its first run: the command runs only on an `ALLOW` whose grant the step
+claimed, and until the key and the workspace id exist the step fails, because enforcement never
+runs ungoverned. Shadow is written beside the mode as the alternative, for a repository that wants
+to watch first; `--mode shadow` writes it that way. The GitLab, Azure Pipelines and Jenkins
+starters pin the govern version that wrote them and verify the release archive against the
+release's `SHA256SUMS` before running it (the Windows zip too, on Azure Pipelines). A file that
+exists is kept unless `--force` says otherwise; `--dry-run` writes nothing; `--mode`, `--action`
+and `--branch` shape the starter; `--no-policy` skips the policy file; git is never touched.
 
 Built by [Decionis](https://decionis.com?source=govern_readme) · Apache-2.0

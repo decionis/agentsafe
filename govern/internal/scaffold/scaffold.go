@@ -1,6 +1,7 @@
 // Package scaffold writes the starter files a repository needs to run its
-// first governed step: a shadow-mode workflow for the runner the repository
-// uses and a policy file at its root. It writes files and nothing else: no
+// first governed step: an enforcing workflow for the runner the repository
+// uses, with shadow written beside it as the alternative, and a policy file at
+// its root. It writes files and nothing else: no
 // git, no network, no existing file overwritten unless asked, and it says
 // what it wrote and what is left to a person (the key, the tenant, the
 // commit).
@@ -24,6 +25,7 @@ var templates embed.FS
 const (
 	GitHub  = "github"
 	GitLab  = "gitlab"
+	Azure   = "azure"
 	Jenkins = "jenkins"
 )
 
@@ -39,15 +41,15 @@ var (
 type Options struct {
 	// Dir is the repository root; the current directory when empty.
 	Dir string
-	// Host is github, gitlab or jenkins; detected from the tree when empty.
+	// Host is github, gitlab, azure or jenkins; detected from the tree when empty.
 	Host string
-	// Mode is shadow (default) or enforce.
+	// Mode is enforce (default) or shadow.
 	Mode string
 	// Action is the action type the starter step names.
 	Action string
 	// Branch is the default branch a GitHub workflow's push trigger names.
 	Branch string
-	// Version is the govern version the GitLab and Jenkins starters install.
+	// Version is the govern version the GitLab, Azure and Jenkins starters install.
 	Version string
 	// Policy is whether the policy file is written.
 	Policy bool
@@ -76,8 +78,8 @@ type Result struct {
 }
 
 // Detect names the runner a tree is set up for: GitHub when it has
-// .github/workflows, GitLab when it has .gitlab-ci.yml, Jenkins when it has a
-// Jenkinsfile, GitHub otherwise.
+// .github/workflows, GitLab when it has .gitlab-ci.yml, Azure Pipelines when it
+// has azure-pipelines.yml, Jenkins when it has a Jenkinsfile, GitHub otherwise.
 func Detect(dir string) string {
 	exists := func(rel string) bool {
 		_, err := os.Stat(filepath.Join(dir, rel))
@@ -88,6 +90,8 @@ func Detect(dir string) string {
 		return GitHub
 	case exists(".gitlab-ci.yml"):
 		return GitLab
+	case exists("azure-pipelines.yml"), exists("azure-pipelines.yaml"):
+		return Azure
 	case exists("Jenkinsfile"):
 		return Jenkins
 	}
@@ -108,12 +112,15 @@ func Run(options Options, out io.Writer) (Result, error) {
 	if host == "" {
 		host = Detect(dir)
 	}
-	if host != GitHub && host != GitLab && host != Jenkins {
-		return Result{}, errors.New("HOST_INVALID: --host must be github, gitlab or jenkins")
+	if host == "azure_pipelines" {
+		host = Azure
+	}
+	if host != GitHub && host != GitLab && host != Azure && host != Jenkins {
+		return Result{}, errors.New("HOST_INVALID: --host must be github, gitlab, azure or jenkins")
 	}
 	mode := strings.ToLower(options.Mode)
 	if mode == "" {
-		mode = "shadow"
+		mode = "enforce"
 	}
 	if mode != "shadow" && mode != "enforce" {
 		return Result{}, errors.New("MODE_INVALID: --mode must be shadow or enforce")
@@ -138,13 +145,16 @@ func Run(options Options, out io.Writer) (Result, error) {
 	}
 
 	var files []File
-	values := map[string]string{"MODE": mode, "ACTION": action, "BRANCH": branch, "VERSION": version}
+	values := map[string]string{"MODE": mode, "ACTION": action, "BRANCH": branch, "VERSION": version, "MODE_NOTE": modeNote(mode)}
 	switch host {
 	case GitHub:
 		files = append(files, File{Path: ".github/workflows/decionis-govern.yml", Content: render("templates/github.yml", values)})
 	case GitLab:
 		values["PATH"] = ".gitlab/ci/decionis-govern.yml"
 		files = append(files, File{Path: values["PATH"], Content: render("templates/gitlab.yml", values)})
+	case Azure:
+		values["PATH"] = AzureTemplate
+		files = append(files, File{Path: values["PATH"], Content: render("templates/azure-pipelines.yml", values)})
 	case Jenkins:
 		files = append(files, File{Path: "jenkins/decionis-govern.groovy", Content: render("templates/jenkins.groovy", values)})
 	}
@@ -202,6 +212,13 @@ func nextSteps(host string, files []File, mode string) []string {
 			"Add DECIONIS_API_KEY (masked) and DECIONIS_TENANT_ID to the project's CI variables (https://decionis.com/quickstart).",
 			"Commit the files and open a merge request; the job runs on it.",
 		)
+	case Azure:
+		steps = append(steps,
+			"Add DECIONIS_API_KEY to the pipeline as a secret variable, or from a variable group linked to Azure Key Vault through a service connection, and DECIONIS_TENANT_ID as a variable (https://decionis.com/quickstart). The template maps both through env:.",
+			fmt.Sprintf("Use the template from a job in azure-pipelines.yml: `- template: %s`, with `parameters: { run: <the command the verdict gates> }`.", AzureTemplate),
+			"For the verdict on Azure Repos pull requests, allow \"Contribute to pull requests\" for the project's build service (Project settings › Repositories › Security).",
+			"Commit the files and open a pull request; the job runs on it.",
+		)
 	case Jenkins:
 		steps = append(steps,
 			"Paste the stage into the Jenkinsfile's `stages` and set DECIONIS_TENANT_ID to the workspace's id.",
@@ -210,11 +227,22 @@ func nextSteps(host string, files []File, mode string) []string {
 		)
 	}
 	if mode == "shadow" {
-		steps = append(steps, "Watch the verdicts, then set the mode to enforce and give the step the command it gates.")
+		steps = append(steps, "The step is in shadow: it records the verdicts and never fails a build. Set the mode to enforce to gate the command.")
 	} else {
-		steps = append(steps, "The step enforces from its first run: give it the command it gates, and start in shadow if that is too soon.")
+		steps = append(steps, "The step enforces from its first run: give it the command it gates. Until the key and the workspace id exist it fails, because enforcement never runs ungoverned. To watch first instead, set the mode to shadow.")
 	}
 	return steps
+}
+
+// AzureTemplate is where the Azure Pipelines step template is written.
+const AzureTemplate = ".azure-pipelines/decionis-govern.yml"
+
+// modeNote is the comment beside a starter's mode: what the other mode does.
+func modeNote(mode string) string {
+	if mode == "shadow" {
+		return "or enforce: the command runs only on an ALLOW whose grant the step claimed"
+	}
+	return "or shadow: the verdict is recorded beside the command and never fails the build (watch first)"
 }
 
 // defaultBranch reads the branch the tree's origin points at, or the one

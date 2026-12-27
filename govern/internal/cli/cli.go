@@ -101,12 +101,14 @@ The gated command runs only on an ALLOW whose grant this process claimed
 (enforcement), or runs at once while the verdict is recorded beside it
 (shadow). Without a command, the step's exit code follows --fail-on.
 
-govern init writes a repository's starter files and nothing else: a
-shadow-mode workflow for its runner (GitHub Actions, GitLab CI or Jenkins,
-detected from the tree) and DECIONIS_POLICY.md at its root. It never
-overwrites a file unless told to, and never touches git.
-  --host github|gitlab|jenkins  the runner; detected otherwise
-  --mode shadow|enforce         default shadow
+govern init writes a repository's starter files and nothing else: an
+enforcing workflow for its runner (GitHub Actions, GitLab CI, Azure Pipelines
+or Jenkins, detected from the tree), with shadow named beside it as the way to
+watch first, and DECIONIS_POLICY.md at its root. It never overwrites a file
+unless told to, and never touches git.
+  --host github|gitlab|azure|jenkins
+                                the runner; detected otherwise
+  --mode enforce|shadow         default enforce
   --action <type>               the starter step's action type; default workflow.step
   --branch <name>               the default branch a GitHub workflow's push trigger names; detected otherwise
   --dir <path>                  the repository root; default .
@@ -507,14 +509,22 @@ func readKey(env host.Environment) (string, error) {
 // a request the authority cannot even read (the v1 action learnt this from
 // its users).
 func sanitizeCredential(value string) string {
-	return strings.Trim(value, " \t\r\n\"'\u201c\u201d\u2018\u2019")
+	trimmed := strings.Trim(value, " \t\r\n\"'\u201c\u201d\u2018\u2019")
+	if unexpandedMacro.MatchString(trimmed) {
+		// Azure Pipelines leaves `$(NAME)` as written when no variable has the
+		// name: a secret that was never added, not a credential.
+		return ""
+	}
+	return trimmed
 }
+
+var unexpandedMacro = regexp.MustCompile(`^\$\([\w.]+\)$`)
 
 func initCommand(p Process, args []string) int {
 	fs := flag.NewFlagSet("govern init", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	host := fs.String("host", "", "")
-	mode := fs.String("mode", "shadow", "")
+	mode := fs.String("mode", "enforce", "")
 	action := fs.String("action", "workflow.step", "")
 	branch := fs.String("branch", "", "")
 	dir := fs.String("dir", ".", "")

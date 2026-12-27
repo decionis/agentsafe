@@ -1,0 +1,43 @@
+# Azure Pipelines: the same gate as one step. `govern init --host azure` writes
+# the step template this uses, .azure-pipelines/decionis-govern.yml, pinned to
+# a govern version and verified against the release's SHA256SUMS on Linux,
+# macOS and Windows agents.
+#
+# DECIONIS_API_KEY is a secret variable (or comes from a variable group linked
+# to Azure Key Vault) and DECIONIS_TENANT_ID a plain one; the template maps
+# both through env:, because Azure Pipelines gives a script no secret by
+# itself. For the verdict as a thread on an Azure Repos pull request, allow
+# "Contribute to pull requests" for the project's build service.
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: deploy
+    jobs:
+      - deployment: production
+        environment: production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 0 # the whole history, so the verdict names what changed
+                - template: .azure-pipelines/decionis-govern.yml
+                  parameters:
+                    action: production-deploy
+                    run: ./scripts/deploy.sh # runs only on an ALLOW whose grant this step claimed
+                    # mode: shadow             # watch first: the verdict is recorded beside the command
+
+  - stage: announce
+    dependsOn: deploy
+    jobs:
+      - job: announce
+        variables:
+          decision: $[ stageDependencies.deploy.production.outputs['production.govern.decision'] ]
+          dossier: $[ stageDependencies.deploy.production.outputs['production.govern.dossier_id'] ]
+        steps:
+          - script: echo "decision=$(decision) dossier=$(dossier)"

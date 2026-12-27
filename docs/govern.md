@@ -7,7 +7,7 @@ The step becomes an execution intent, Decionis decides on exactly that intent, t
 only on an `ALLOW` whose single-use grant the gate claimed first, and what happened is finalized
 into a signed Decision Dossier. It is the same execution contract the [runtime](../packages/agentsafe/README.md)
 speaks in front of an HTTP service, at a different place in the path: before a command in a
-pipeline, on GitHub Actions, GitLab CI, Jenkins or any runner that can run a binary.
+pipeline, on GitHub Actions, GitLab CI, Azure Pipelines, Jenkins or any runner that can run a binary.
 
 Nothing is decided locally. There is no policy engine in the binary, no cached verdict and no
 "allow when unsure": a Decionis that cannot be reached, or an answer outside the contract, is a
@@ -68,13 +68,14 @@ signed statement that this claim was made, which a system of record can verify b
 
 ## Where to start
 
-`govern init` writes a repository's starter files and nothing else: a shadow-mode workflow for the
+`govern init` writes a repository's starter files and nothing else: an enforcing workflow for the
 runner the tree is set up for (`.github/workflows/decionis-govern.yml`,
-`.gitlab/ci/decionis-govern.yml` to include, or `jenkins/decionis-govern.groovy` to paste) and a
-`DECIONIS_POLICY.md` at the root; it keeps any file that exists and never touches git. Shadow
-first: until the key and tenant exist the step is inert, then it records; the verdicts show on
-pull requests; then `mode: enforce` and the command to gate. [Shadow mode](./shadow-mode.md) is
-the same idea for the runtime.
+`.gitlab/ci/decionis-govern.yml` to include, `.azure-pipelines/decionis-govern.yml` to use as a
+step template, or `jenkins/decionis-govern.groovy` to paste) and a `DECIONIS_POLICY.md` at the
+root; it keeps any file that exists and never touches git. The step enforces from its first run,
+and fails until the key and the workspace id exist. Shadow is written beside the mode as the way
+to watch first: the verdicts are recorded and shown on pull requests, and the build never fails
+for the gate's sake. [Shadow mode](./shadow-mode.md) is the same idea for the runtime.
 
 The binary ships with the repository's releases for macOS, Linux and Windows, built twice per
 platform and shipped only when identical, listed in `SHA256SUMS`, attested, described by a

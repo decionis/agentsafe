@@ -5,11 +5,13 @@
 #   include:
 #     - local: {{PATH}}
 #
-# Shadow first: the job never fails a pipeline, and until the variables exist
-# it records nothing. Add DECIONIS_API_KEY (masked) and DECIONIS_TENANT_ID to
-# the project's CI variables from https://decionis.com/quickstart, watch the
-# verdicts on merge requests, then set GOVERN_MODE to enforce and gate the
-# command that matters.
+# It enforces from the first run: the command after `--` runs only on an
+# ALLOW whose single-use grant the job claimed. Add DECIONIS_API_KEY (masked)
+# and DECIONIS_TENANT_ID to the project's CI variables from
+# https://decionis.com/quickstart; until they exist the job fails, because
+# enforcement never runs ungoverned. To watch first instead, set GOVERN_MODE
+# to shadow: the verdict is recorded beside the command, and the job never
+# fails for the gate's sake.
 govern:
   stage: test
   image: alpine:3
@@ -18,7 +20,7 @@ govern:
     - curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh | GOVERN_VERSION={{VERSION}} GOVERN_INSTALL_PREFIX="$CI_PROJECT_DIR/.govern" sh
     - export PATH="$CI_PROJECT_DIR/.govern/bin:$PATH"
   variables:
-    GOVERN_MODE: {{MODE}}
+    GOVERN_MODE: {{MODE}} # {{MODE_NOTE}}
     GOVERN_ACTION: {{ACTION}}
     GOVERN_SHELL: sh
     GOVERN_OUTPUT_FILE: govern.env

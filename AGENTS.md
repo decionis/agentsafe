@@ -7,7 +7,7 @@ AgentSafe is the execution gateway: an agent sends its action through AgentSafe,
 - `packages/pipeline` (`@decionis/agent-safe-pipeline`): `SafeExecutor`, `ActionRegistry`, intent capture, the Decionis gate and grant verifier.
 - `packages/agentsafe` (`@decionis/agentsafe`): the `Gateway`, adapters and the CLI.
 - `spec/`: versioned contracts such as `agent-safe.executors.native/1` and `agent-safe.intent/1`.
-- `govern/`: `govern init`, which writes a shadow-mode CI workflow and `DECIONIS_POLICY.md`.
+- `govern/`: `govern init`, which writes an enforcing CI workflow (shadow named as the alternative) and `DECIONIS_POLICY.md`.
 
 ## Rules
 

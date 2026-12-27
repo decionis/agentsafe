@@ -268,6 +268,13 @@ func TestCredentialsArePastedWithQuotes(t *testing.T) {
 	if key, err := readKey(environment(map[string]string{"DECIONIS_API_KEY_FILE": path})); err != nil || key != "synthetic-key-aaaa" {
 		t.Fatalf("%q %v", key, err)
 	}
+	// Azure Pipelines leaves $(NAME) as written when the secret was never added.
+	if key, err := readKey(environment(map[string]string{"DECIONIS_API_KEY": "$(DECIONIS_API_KEY)"})); err != nil || key != "" {
+		t.Fatalf("an unexpanded macro is no key: %q %v", key, err)
+	}
+	if got := sanitizeCredential("$(DECIONIS_TENANT_ID)"); got != "" {
+		t.Fatalf("%q", got)
+	}
 }
 
 func TestRunEnforcesOnAzurePipelines(t *testing.T) {

@@ -1,11 +1,14 @@
 # Decionis govern: one verdict before this workflow's governed step runs, with
 # a signed Decision Dossier of it. Written by `govern init`; edit freely.
 #
-# Shadow first: the step below never fails a build, and until the secrets
-# exist it records nothing. Add DECIONIS_API_KEY (a secret) and
-# DECIONIS_TENANT_ID (a variable) from https://decionis.com/quickstart, watch
-# the verdicts on pull requests, then set `mode: enforce` and give the step a
-# `run:` command to gate.
+# It enforces from the first run: give the step the `run:` command it gates,
+# and that command runs only on an ALLOW whose single-use grant the step
+# claimed. Without a command the step asks for the verdict and fails on a
+# BLOCK. Add DECIONIS_API_KEY (a secret) and DECIONIS_TENANT_ID (a variable)
+# from https://decionis.com/quickstart; until they exist the step fails,
+# because enforcement never runs ungoverned. To watch first instead, set
+# `mode: shadow`: the verdict is recorded beside the step, and the step never
+# fails for the gate's sake.
 name: Decionis govern
 
 on:
@@ -27,7 +30,7 @@ jobs:
         with:
           api-key: ${{ secrets.DECIONIS_API_KEY }}
           tenant-id: ${{ vars.DECIONIS_TENANT_ID }}
-          mode: {{MODE}}
+          mode: {{MODE}} # {{MODE_NOTE}}
           action: {{ACTION}}
           comment: "true"
-          # run: ./scripts/deploy.sh   # the command the verdict gates, once you enforce
+          # run: ./scripts/deploy.sh   # the command the verdict gates
