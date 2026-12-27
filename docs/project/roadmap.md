@@ -127,6 +127,10 @@ intercept`, the redirect as the `<version>-init` image, a Kubernetes Component a
 - [`v1.6.0`](https://github.com/decionis/agentsafe/releases/tag/v1.6.0) answers a hold of your own policy in front of an MCP server with `agentsafe approve`
   or `agentsafe deny`, on the same machine; the agent's same call then runs once
   ([Through `agentsafe mcp`](../quickstart/localpolicy.md#through-agentsafe-mcp)).
+- [`v1.7.0`](https://github.com/decionis/agentsafe/releases/tag/v1.7.0) answers the Decionis Java and .NET SDKs on your own signed policy with
+  `agentsafe authority` ([Local authority](../authority/localauthority.md)), holds a gateway `/mcp`
+  call for `agentsafe approve`, states a token's delegation to the policy as `session.actor`, and
+  runs the gateway in a Java test ([Java and Spring Boot](../frameworks/java.md)).
 
 See [GitHub Releases](https://github.com/decionis/agentsafe/releases) and the
 [release-verification guide](../../CONTRIBUTING.md#releases) for immutable artifacts and verification
