@@ -21,6 +21,7 @@ import (
 type Host struct {
 	env   host.Environment
 	out   io.Writer
+	err   io.Writer
 	http  *http.Client
 	facts host.Facts
 	now   func() time.Time
@@ -146,14 +147,23 @@ func (h *Host) findNote(ctx context.Context, token, notes string) (string, error
 	return "", nil
 }
 
+// WithStderr sends warnings and errors to w, so they stand apart from the
+// job's own output.
+func (h *Host) WithStderr(w io.Writer) *Host {
+	h.err = w
+	return h
+}
+
+func (h *Host) plain() host.Plain { return host.Plain{Out: h.out, Err: h.err} }
+
 // Notice writes a plain line.
-func (h *Host) Notice(message string) { host.Plain{Out: h.out}.Notice(message) }
+func (h *Host) Notice(message string) { h.plain().Notice(message) }
 
 // Warning writes a warning line.
-func (h *Host) Warning(message string) { host.Plain{Out: h.out}.Warning(message) }
+func (h *Host) Warning(message string) { h.plain().Warning(message) }
 
 // Error writes an error line.
-func (h *Host) Error(message string) { host.Plain{Out: h.out}.Error(message) }
+func (h *Host) Error(message string) { h.plain().Error(message) }
 
 // Group writes a collapsed job-log section.
 func (h *Host) Group(title, body string) {

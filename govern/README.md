@@ -237,7 +237,9 @@ the command could not read.
   reason code (`AUTHORITY_UNAVAILABLE`, `AUTHORITY_RESPONSE_INVALID`, `AUTHORITY_BINDING_MISMATCH`,
   `AUTHORITY_GRANT_MISSING`, …).
 - Enforcement without `DECIONIS_API_KEY` and `DECIONIS_TENANT_ID` runs nothing. Shadow without them
-  runs the command and records nothing, so a gate a repository has not configured yet is inert.
+  runs the command and records nothing, and never quietly: the runner shows a warning (a `::warning`
+  annotation on GitHub, a logging-command warning on Azure Pipelines, a `govern: warning:` line on
+  stderr elsewhere) and the summary opens with "Not governed: no DECIONIS_API_KEY".
 - A finalization Decionis did not record is reported `PENDING`; it never changes the outcome.
 
 ## Repository policy file

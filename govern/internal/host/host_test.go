@@ -67,3 +67,14 @@ func TestPlainLoggerKeepsOneLinePerMessage(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestPlainLoggerSendsWarningsAndErrorsToErr(t *testing.T) {
+	var out, errOut bytes.Buffer
+	p := Plain{Out: &out, Err: &errOut}
+	p.Notice("n")
+	p.Warning("w")
+	p.Error("e")
+	if out.String() != "govern: n\n" || errOut.String() != "govern: warning: w\ngovern: error: e\n" {
+		t.Fatalf("%q %q", out.String(), errOut.String())
+	}
+}

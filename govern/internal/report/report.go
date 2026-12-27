@@ -98,7 +98,21 @@ type Report struct {
 	Command    *Command    `json:"command,omitempty"`
 	Dossier    *Dossier    `json:"dossier,omitempty"`
 	Notes      []string    `json:"notes,omitempty"`
-	Exit       int         `json:"exit"`
+	// Keyless is true when no DECIONIS_API_KEY was configured: nothing was
+	// decided, and every surface says so rather than passing quietly.
+	Keyless bool `json:"keyless,omitempty"`
+	Exit    int  `json:"exit"`
+}
+
+// NotGoverned is the line every surface carries for a run without a key.
+const NotGoverned = "Not governed: no DECIONIS_API_KEY"
+
+// NotGovernedLine is the line itself, with what to do about it.
+func NotGovernedLine(mode string) string {
+	if mode == "SHADOW" {
+		return "> ⚠️ **" + NotGoverned + ".** The step ran without a verdict and nothing was recorded. Add DECIONIS_API_KEY and DECIONIS_TENANT_ID (https://decionis.com/quickstart) to govern it."
+	}
+	return "> ⚠️ **" + NotGoverned + ".** Enforcement never runs ungoverned, so the gated step did not run. Add DECIONIS_API_KEY and DECIONIS_TENANT_ID (https://decionis.com/quickstart)."
 }
 
 // JSON is the record on one line.
@@ -265,14 +279,16 @@ func (r Report) Summary() string {
 		title += " · `" + r.Action + "`"
 	}
 	title += ": " + t.label
-	lines := []string{
-		title,
-		"",
+	lines := []string{title, ""}
+	if r.Keyless {
+		lines = append(lines, NotGovernedLine(r.Mode), "")
+	}
+	lines = append(lines,
 		fmt.Sprintf("<img alt=\"Decionis verdict: %s\" src=\"%s\" />", t.label, VerdictBadgeURL(r.Decision.Verdict, r.Decision.FailClosed)),
 		"",
 		"| | |",
 		"| --- | --- |",
-	}
+	)
 	lines = append(lines, r.rows()...)
 	lines = append(lines, "")
 	if proof := r.proofLine(); proof != "" {

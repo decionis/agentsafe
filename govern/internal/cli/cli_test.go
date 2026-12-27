@@ -311,3 +311,58 @@ func TestRunEnforcesOnAzurePipelines(t *testing.T) {
 		t.Fatalf("%+v", body["context"])
 	}
 }
+
+// A run without a key is never a silent green: each runner raises a warning
+// its own way, and the summary says the step was not governed.
+func TestKeylessRunsWarnOnEveryRunner(t *testing.T) {
+	dir := t.TempDir()
+	summary := filepath.Join(dir, "summary.md")
+	cases := []struct {
+		name   string
+		env    map[string]string
+		stdout string
+		stderr string
+	}{
+		{"github", map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": summary}, "::warning::Not governed: no DECIONIS_API_KEY", ""},
+		{"gitlab", map[string]string{"GITLAB_CI": "true", "GOVERN_SUMMARY_FILE": summary, "GOVERN_OUTPUT_FILE": filepath.Join(dir, "gitlab.env")}, "", "govern: warning: Not governed: no DECIONIS_API_KEY"},
+		{"jenkins", map[string]string{"JENKINS_URL": "https://ci.example/", "BUILD_NUMBER": "3", "GOVERN_SUMMARY_FILE": summary, "GOVERN_OUTPUT_FILE": filepath.Join(dir, "jenkins.env")}, "", "govern: warning: Not governed: no DECIONIS_API_KEY"},
+		{"generic", map[string]string{"GOVERN_SUMMARY_FILE": summary}, "", "govern: warning: Not governed: no DECIONIS_API_KEY"},
+		{"azure", map[string]string{"TF_BUILD": "True", "AGENT_TEMPDIRECTORY": dir}, "##vso[task.logissue type=warning]Not governed: no DECIONIS_API_KEY", ""},
+	}
+	for _, c := range cases {
+		_ = os.Remove(summary)
+		c.env["GOVERN_MODE"] = "shadow"
+		c.env["GOVERN_WORKSPACE"] = dir
+		var stdout, stderr bytes.Buffer
+		code := Main(context.Background(), Process{Args: []string{"run", "--", "sh", "-c", "echo ran-$((1+1))"}, Env: environment(c.env), Stdout: &stdout, Stderr: &stderr, Version: "t"})
+		if code != 0 || !strings.Contains(stdout.String(), "ran-2") {
+			t.Fatalf("%s: exit %d %q %q", c.name, code, stdout.String(), stderr.String())
+		}
+		if c.stdout != "" && !strings.Contains(stdout.String(), c.stdout) {
+			t.Fatalf("%s: stdout %q", c.name, stdout.String())
+		}
+		if c.stderr != "" && !strings.Contains(stderr.String(), c.stderr) {
+			t.Fatalf("%s: stderr %q", c.name, stderr.String())
+		}
+		written := ""
+		if c.name == "azure" {
+			uploaded := strings.SplitN(strings.SplitN(stdout.String(), "##vso[task.uploadsummary]", 2)[1], "\n", 2)[0]
+			content, _ := os.ReadFile(uploaded)
+			written = string(content)
+		} else {
+			content, _ := os.ReadFile(summary)
+			written = string(content)
+		}
+		if !strings.Contains(written, "Not governed: no DECIONIS_API_KEY") {
+			t.Fatalf("%s: summary %q", c.name, written)
+		}
+	}
+	// Enforcement without a key keeps refusing: exit 1, nothing run, and the summary says why.
+	_ = os.Remove(summary)
+	var stdout bytes.Buffer
+	code := Main(context.Background(), Process{Args: []string{"run", "--", "sh", "-c", "echo ran-$((1+1))"}, Env: environment(map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": summary}), Stdout: &stdout, Stderr: &stdout, Version: "t"})
+	content, _ := os.ReadFile(summary)
+	if code != 1 || strings.Contains(stdout.String(), "ran-2") || !strings.Contains(string(content), "Not governed: no DECIONIS_API_KEY") || !strings.Contains(string(content), "did not run") {
+		t.Fatalf("exit %d %q %q", code, stdout.String(), content)
+	}
+}

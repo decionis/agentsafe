@@ -30,6 +30,7 @@ import (
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/github"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/gitlab"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/jenkins"
+	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/report"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/scaffold"
 )
 
@@ -246,7 +247,10 @@ func runCommand(ctx context.Context, p Process, args []string) int {
 		return usageError(p, "DECIONIS_TENANT_ID (or --tenant) names the workspace the key belongs to; it is required beside the key")
 	}
 	if cfg.Mode == authority.Enforcement && !cfg.Credentials {
-		h.Error("Decionis enforcement needs DECIONIS_API_KEY and DECIONIS_TENANT_ID; shadow runs without them and records nothing.")
+		h.Error("Decionis enforcement needs DECIONIS_API_KEY and DECIONIS_TENANT_ID; the gated step did not run. Shadow runs without them and records nothing.")
+		if err := h.Summary(report.NotGovernedLine(string(authority.Enforcement))); err != nil {
+			h.Warning("Decionis could not write the run summary: " + err.Error())
+		}
 		return 1
 	}
 	deps := gate.Dependencies{Host: h, Version: p.Version, Stdout: p.Stdout, Stderr: p.Stderr, Now: p.Now}
@@ -296,13 +300,13 @@ func selectHost(name string, p Process) host.Host {
 	case host.GitHub, "github":
 		return github.New(p.Env, p.Stdout, p.HTTPClient)
 	case host.GitLab, "gitlab":
-		return gitlab.New(p.Env, p.Stdout, p.HTTPClient)
+		return gitlab.New(p.Env, p.Stdout, p.HTTPClient).WithStderr(p.Stderr)
 	case host.AzurePipelines, "azure":
 		return azurepipelines.New(p.Env, p.Stdout, p.HTTPClient)
 	case host.Jenkins:
-		return jenkins.New(p.Env, p.Stdout)
+		return jenkins.New(p.Env, p.Stdout).WithStderr(p.Stderr)
 	}
-	return generic.New(p.Env, p.Stdout)
+	return generic.New(p.Env, p.Stdout).WithStderr(p.Stderr)
 }
 
 func configure(s settings, rest []string, p Process) (gate.Config, string, error) {

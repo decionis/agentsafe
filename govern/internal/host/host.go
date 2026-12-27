@@ -106,8 +106,10 @@ var outputName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 // ValidOutputName is the shape every output name has, whichever runner.
 func ValidOutputName(name string) bool { return outputName.MatchString(name) }
 
-// Plain logs lines with a prefix and no runner syntax.
-type Plain struct{ Out io.Writer }
+// Plain logs lines with a prefix and no runner syntax: notices and groups to
+// Out, warnings and errors to Err when it is set, so a runner that has no
+// annotations of its own still shows them apart.
+type Plain struct{ Out, Err io.Writer }
 
 func (p Plain) writer() io.Writer {
 	if p.Out == nil {
@@ -116,17 +118,24 @@ func (p Plain) writer() io.Writer {
 	return p.Out
 }
 
+func (p Plain) errWriter() io.Writer {
+	if p.Err == nil {
+		return p.writer()
+	}
+	return p.Err
+}
+
 // Notice writes an informational line.
 func (p Plain) Notice(message string) { fmt.Fprintf(p.writer(), "govern: %s\n", oneLine(message)) }
 
 // Warning writes a warning line.
 func (p Plain) Warning(message string) {
-	fmt.Fprintf(p.writer(), "govern: warning: %s\n", oneLine(message))
+	fmt.Fprintf(p.errWriter(), "govern: warning: %s\n", oneLine(message))
 }
 
 // Error writes an error line.
 func (p Plain) Error(message string) {
-	fmt.Fprintf(p.writer(), "govern: error: %s\n", oneLine(message))
+	fmt.Fprintf(p.errWriter(), "govern: error: %s\n", oneLine(message))
 }
 
 // Group writes a titled block.

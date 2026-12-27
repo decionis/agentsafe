@@ -255,13 +255,18 @@ func TestShadowWithoutCredentialsIsInert(t *testing.T) {
 	cfg := config(authority.Shadow, 100, "echo ok")
 	cfg.Credentials = false
 	result := Run(context.Background(), cfg, Dependencies{Host: h, Runner: runner, Version: "test"})
-	if result.Exit != 0 || runner.ran != 1 || result.Report.Decision.Asked {
+	if result.Exit != 0 || runner.ran != 1 || result.Report.Decision.Asked || !result.Report.Keyless {
 		t.Fatalf("%d %d %s", result.Exit, runner.ran, result.Report.JSON())
+	}
+	// Never a silent green: a warning annotation and the summary line.
+	if !strings.Contains(h.joined(), "warning: Not governed: no DECIONIS_API_KEY") || !strings.Contains(h.summary, "**Not governed: no DECIONIS_API_KEY.**") {
+		t.Fatalf("%s\n%s", h.joined(), h.summary)
 	}
 	enforce := config(authority.Enforcement, 100, "echo ok")
 	enforce.Credentials = false
-	blocked := Run(context.Background(), enforce, Dependencies{Host: newFakeHost(), Runner: &fakeRunner{}, Version: "test"})
-	if blocked.Exit != 1 || blocked.Report.Decision.ReasonCodes[0] != "CREDENTIALS_MISSING" {
+	held := newFakeHost()
+	blocked := Run(context.Background(), enforce, Dependencies{Host: held, Runner: &fakeRunner{}, Version: "test"})
+	if blocked.Exit != 1 || blocked.Report.Decision.ReasonCodes[0] != "CREDENTIALS_MISSING" || !strings.Contains(held.summary, "Not governed: no DECIONIS_API_KEY") {
 		t.Fatalf("%s", blocked.Report.JSON())
 	}
 }

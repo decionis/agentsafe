@@ -148,10 +148,12 @@ func (r *run) execute(ctx context.Context) int {
 		h.Group("Decionis policy file", fmt.Sprintf("path=%s sha256=%s bytes=%d%s", source.Path, source.SHA256, source.Bytes, map[bool]string{true: " (referenced by hash; over the inline limit)", false: ""}[source.Truncated]))
 	}
 
-	// Shadow without a key: the gate is not configured yet and must stay inert.
+	// Without a key nothing is governed, and every surface says so: shadow
+	// still runs the command and never fails the step, but never quietly.
 	if !r.cfg.Credentials {
+		r.rep.Keyless = true
 		if r.cfg.Mode == authority.Shadow {
-			h.Notice("Decionis shadow — no DECIONIS_API_KEY and DECIONIS_TENANT_ID yet, so nothing is recorded; shadow never fails the step.")
+			h.Warning(report.NotGoverned + " (and DECIONIS_TENANT_ID): the step runs without a verdict and nothing is recorded. Add them to govern it.")
 			r.rep.Notes = append(r.rep.Notes, "Not configured: no key, so the authority was not asked.")
 			if r.cfg.Command != "" {
 				return r.runCommand(ctx, nil)
