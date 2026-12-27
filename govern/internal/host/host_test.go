@@ -16,6 +16,9 @@ func TestDetectReadsTheRunnersOwnVariables(t *testing.T) {
 		{map[string]string{"GITHUB_ACTIONS": "true"}, GitHub},
 		{map[string]string{"GITLAB_CI": "true"}, GitLab},
 		{map[string]string{"JENKINS_URL": "https://ci.example/", "BUILD_NUMBER": "3"}, Jenkins},
+		{map[string]string{"TF_BUILD": "True"}, AzurePipelines},
+		{map[string]string{"TF_BUILD": "true", "BUILD_NUMBER": "20261227.1", "JENKINS_URL": "https://ci.example/"}, AzurePipelines},
+		{map[string]string{"TF_BUILD": "False"}, Generic},
 		{map[string]string{"JENKINS_URL": "https://ci.example/"}, Generic},
 		{map[string]string{"CI": "true"}, Generic},
 	}

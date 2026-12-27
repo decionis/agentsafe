@@ -269,3 +269,38 @@ func TestCredentialsArePastedWithQuotes(t *testing.T) {
 		t.Fatalf("%q %v", key, err)
 	}
 }
+
+func TestRunEnforcesOnAzurePipelines(t *testing.T) {
+	double := authoritytest.New()
+	defer double.Close()
+	dir := t.TempDir()
+	env := map[string]string{
+		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/contoso/", "SYSTEM_TEAMPROJECT": "Payments",
+		"BUILD_REPOSITORY_PROVIDER": "TfsGit", "BUILD_REPOSITORY_NAME": "api", "BUILD_SOURCEBRANCH": "refs/heads/main",
+		"BUILD_SOURCEVERSION": "1111111111111111111111111111111111111111", "BUILD_BUILDID": "991", "SYSTEM_JOBATTEMPT": "1",
+		"SYSTEM_JOBDISPLAYNAME": "Deploy", "BUILD_REQUESTEDFORID": "a1b2c3", "AGENT_TEMPDIRECTORY": dir, "BUILD_SOURCESDIRECTORY": dir,
+		"GOVERN_ACTION": "production-deploy", "GOVERN_WORKSPACE": dir,
+		"DECIONIS_API_KEY": authoritytest.APIKey, "DECIONIS_TENANT_ID": authoritytest.TenantID, "DECIONIS_API_URL": double.URL(), "DECIONIS_ALLOW_INSECURE_LOOPBACK": "true",
+	}
+	var stdout bytes.Buffer
+	code := Main(context.Background(), Process{Args: []string{"run", "--", "sh", "-c", "echo deployed"}, Env: environment(env), Stdout: &stdout, Stderr: &stdout, Version: "t"})
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, stdout.String())
+	}
+	for _, want := range []string{"##vso[task.setvariable variable=decision;isOutput=true]ALLOW", "##vso[task.setvariable variable=decision_id;isOutput=true]synthetic-decision-1", "##vso[task.uploadsummary]" + dir, "##[group]Decionis execution intent", "deployed"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Fatalf("missing %q in\n%s", want, stdout.String())
+		}
+	}
+	body := double.Requests[0].Body
+	if body["downstream_target"].(map[string]any)["endpoint"] != "https://dev.azure.com/contoso/Payments/_build/results?buildId=991" {
+		t.Fatalf("%+v", body["downstream_target"])
+	}
+	// Decionis has no azure_pipelines change surface yet, so no subject is sent.
+	if _, sent := body["context"].(map[string]any)["change"]; sent {
+		t.Fatal("a change subject was sent for a surface Decionis does not accept")
+	}
+	if body["context"].(map[string]any)["repository"] != "Payments/api" {
+		t.Fatalf("%+v", body["context"])
+	}
+}

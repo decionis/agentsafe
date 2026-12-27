@@ -2,8 +2,9 @@
 // in. A host says what the runner knows about the run (the facts the intent's
 // context carries), where outputs go so a later step can read them, where a
 // summary and a change-request comment go when the runner has such surfaces,
-// and how a line is logged. GitHub Actions, GitLab CI and Jenkins are known;
-// any other runner is the generic host, which reads GOVERN_* variables.
+// and how a line is logged. GitHub Actions, GitLab CI, Azure Pipelines and
+// Jenkins are known; any other runner is the generic host, which reads
+// GOVERN_* variables.
 package host
 
 import (
@@ -74,7 +75,7 @@ type Output struct {
 
 // Host is one workflow runner.
 type Host interface {
-	// Name is the runner's token: github_actions, gitlab_ci, jenkins or ci.
+	// Name is the runner's token: github_actions, gitlab_ci, azure_pipelines, jenkins or ci.
 	Name() string
 	Facts() Facts
 	// Outputs publishes the values where the runner's later steps read them.
@@ -199,20 +200,24 @@ type Selection string
 
 // Known runner names.
 const (
-	GitHub  = "github_actions"
-	GitLab  = "gitlab_ci"
-	Jenkins = "jenkins"
-	Generic = "ci"
+	GitHub         = "github_actions"
+	GitLab         = "gitlab_ci"
+	AzurePipelines = "azure_pipelines"
+	Jenkins        = "jenkins"
+	Generic        = "ci"
 )
 
 // Detect reads the runner from its own variables: GITHUB_ACTIONS, GITLAB_CI,
-// JENKINS_URL with BUILD_NUMBER; anything else is the generic host.
+// TF_BUILD (Azure Pipelines sets it to True), JENKINS_URL with BUILD_NUMBER;
+// anything else is the generic host.
 func Detect(env Environment) string {
 	switch {
 	case env("GITHUB_ACTIONS") == "true":
 		return GitHub
 	case env("GITLAB_CI") == "true":
 		return GitLab
+	case strings.EqualFold(strings.TrimSpace(env("TF_BUILD")), "true"):
+		return AzurePipelines
 	case env("JENKINS_URL") != "" && env("BUILD_NUMBER") != "":
 		return Jenkins
 	}

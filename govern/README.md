@@ -6,7 +6,7 @@ agent's action — with a signed Decision Dossier of it.**
 [![Governed by Decionis](https://img.shields.io/badge/Governed%20by-Decionis-6D28D9?logo=shield&logoColor=white)](https://github.com/decionis/agentsafe/tree/master/govern)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
 
-Govern is one binary for any workflow runner — GitHub Actions, GitLab CI, Jenkins, or anything that
+Govern is one binary for any workflow runner — GitHub Actions, GitLab CI, Azure Pipelines, Jenkins, or anything that
 can run a command — that speaks the Decionis execution contract the [AgentSafe runtime](../packages/agentsafe/README.md)
 speaks: it captures the step as an [execution intent](../docs/execution-intent.md), asks Decionis
 for a decision on exactly that intent, runs the command only on an `ALLOW` whose single-use grant it
@@ -80,7 +80,7 @@ about twenty seconds, cached) — the same bytes, which the release's double bui
 archive to. The release workflow renders the manifest from the release's `SHA256SUMS` and opens it
 with the Homebrew formula as one pull request.
 
-## GitLab CI, Jenkins, and any other runner
+## GitLab CI, Azure Pipelines, Jenkins, and any other runner
 
 The same binary, the same flags, the runner detected from its own variables:
 
@@ -97,16 +97,25 @@ takes a line already written for that shell.
 govern run --shell pwsh --action production-deploy -- ./scripts/deploy.ps1 -Environment production
 ```
 
-| Runner         | Detected by                      | Facts                              | Outputs                                                   | Comment                                                        |
-| -------------- | -------------------------------- | ---------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
-| GitHub Actions | `GITHUB_ACTIONS`                 | `GITHUB_*`                         | `GITHUB_OUTPUT`, the step summary                         | the pull request, with `GITHUB_TOKEN` (`pull-requests: write`) |
-| GitLab CI      | `GITLAB_CI`                      | `CI_*`                             | a dotenv report (`govern.env`, or `GOVERN_OUTPUT_FILE`)   | the merge request, with `GOVERN_GITLAB_TOKEN` (`api` scope)    |
-| Jenkins        | `JENKINS_URL` and `BUILD_NUMBER` | `JOB_NAME`, `BUILD_URL`, `GIT_*`   | a properties file (`govern.env`, or `GOVERN_OUTPUT_FILE`) | —                                                              |
-| anything else  | —                                | `GOVERN_REPOSITORY`, `GOVERN_SHA`… | `GOVERN_OUTPUT_FILE`, when set                            | —                                                              |
+| Runner          | Detected by                      | Facts                              | Outputs                                                              | Comment                                                                                               |
+| --------------- | -------------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| GitHub Actions  | `GITHUB_ACTIONS`                 | `GITHUB_*`                         | `GITHUB_OUTPUT`, the step summary                                    | the pull request, with `GITHUB_TOKEN` (`pull-requests: write`)                                        |
+| GitLab CI       | `GITLAB_CI`                      | `CI_*`                             | a dotenv report (`govern.env`, or `GOVERN_OUTPUT_FILE`)              | the merge request, with `GOVERN_GITLAB_TOKEN` (`api` scope)                                           |
+| Azure Pipelines | `TF_BUILD`                       | `BUILD_*`, `SYSTEM_*`              | output variables (`decision`, `decision_id`…), the run's summary tab | the Azure Repos pull request, with `SYSTEM_ACCESSTOKEN` mapped through `env:` or `GOVERN_AZURE_TOKEN` |
+| Jenkins         | `JENKINS_URL` and `BUILD_NUMBER` | `JOB_NAME`, `BUILD_URL`, `GIT_*`   | a properties file (`govern.env`, or `GOVERN_OUTPUT_FILE`)            | —                                                                                                     |
+| anything else   | —                                | `GOVERN_REPOSITORY`, `GOVERN_SHA`… | `GOVERN_OUTPUT_FILE`, when set                                       | —                                                                                                     |
 
 Outputs in a dotenv or properties file are `GOVERN_DECISION`, `GOVERN_DOSSIER_ID`,
 `GOVERN_OUTCOME` and the rest, one per line. [`examples/gitlab-ci.yml`](./examples/gitlab-ci.yml)
 and [`examples/Jenkinsfile`](./examples/Jenkinsfile) show a job each.
+
+On Azure Pipelines each output is an output variable, `-` written `_`, so a later job reads
+`dependencies.<job>.outputs['<step>.decision']`. The summary is uploaded to the run's summary tab.
+The comment is a thread on an Azure Repos pull request, created closed so it never holds a merge
+behind a "comments must be resolved" policy, and updated in place on the next run. It needs the
+job's `SYSTEM_ACCESSTOKEN` mapped through `env:`, with "Contribute to pull requests" allowed for the
+project's build service, or a personal access token in `GOVERN_AZURE_TOKEN`. A GitHub repository
+built by Azure Pipelines gets no thread.
 
 ## Install
 
@@ -178,7 +187,7 @@ Every setting is a flag or a variable; flags win. `govern run --help` lists them
 | `--timeout`                     | `GOVERN_TIMEOUT`                             | Per authority call; default `20s`                                                                            |
 | `--intent-ttl`                  | `GOVERN_INTENT_TTL`                          | How long the intent stays decidable; at most `5m`                                                            |
 | `--actor-id`, `--actor-type`    | `GOVERN_ACTOR_ID`, `GOVERN_ACTOR_TYPE`       | Who proposes the action; default the workflow's identity, type `WORKFLOW`                                    |
-| `--host`                        | `GOVERN_HOST`                                | `github`, `gitlab`, `jenkins`, `generic`; detected otherwise                                                 |
+| `--host`                        | `GOVERN_HOST`                                | `github`, `gitlab`, `azure`, `jenkins`, `generic`; detected otherwise                                        |
 
 The command's environment carries `DECIONIS_INTENT_ID`, `DECIONIS_INTENT_HASH`,
 `DECIONIS_DECISION_ID`, `DECIONIS_DOSSIER_ID`, `DECIONIS_GRANT_ID`, `GOVERN_MODE` and, in
@@ -193,7 +202,8 @@ Decionis' `decionis.change_subject/1`, keyed `github:<repository>:<run id>:<run 
 scoped to the repository with the environment and service you give, and requested by the workflow
 run as GitHub names its actor. Every decision of that attempt groups into one Decionis change
 record, which Decionis seals once the outcome is final and proves offline. The subject sits inside
-the intent, so the intent hash covers it. GitLab, Jenkins and other runners send none today.
+the intent, so the intent hash covers it. GitLab, Azure Pipelines, Jenkins and other runners send
+none today: Decionis has no change surface for them yet.
 
 ## Outputs
 

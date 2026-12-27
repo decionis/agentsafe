@@ -25,6 +25,7 @@ import (
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/gate"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
+	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/azurepipelines"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/generic"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/github"
 	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/gitlab"
@@ -135,10 +136,11 @@ Flags (each also reads a variable; flags win):
   --approver-role <ROLE>        GOVERN_APPROVER_ROLE   or which role does
   --policy-file <path>          GOVERN_POLICY_FILE     default DECIONIS_POLICY.md; "" disables
   --workspace <dir>             GOVERN_WORKSPACE       default: the runner's checkout, else .
-  --comment                     GOVERN_COMMENT=true    post the verdict on the change request
+  --comment                     GOVERN_COMMENT=true    post the verdict on the change request (an Azure
+                                                       Repos thread needs SYSTEM_ACCESSTOKEN or GOVERN_AZURE_TOKEN)
   --no-attribution              GOVERN_ATTRIBUTION=false
   --report <path|->             GOVERN_REPORT          write the JSON record
-  --host github|gitlab|jenkins|generic
+  --host github|gitlab|azure|jenkins|generic
                                 GOVERN_HOST            default: detected
   --tenant <uuid>               DECIONIS_TENANT_ID     the workspace the key belongs to
   --api-url <url>               DECIONIS_API_URL       default https://api.decionis.com
@@ -293,6 +295,8 @@ func selectHost(name string, p Process) host.Host {
 		return github.New(p.Env, p.Stdout, p.HTTPClient)
 	case host.GitLab, "gitlab":
 		return gitlab.New(p.Env, p.Stdout, p.HTTPClient)
+	case host.AzurePipelines, "azure":
+		return azurepipelines.New(p.Env, p.Stdout, p.HTTPClient)
 	case host.Jenkins:
 		return jenkins.New(p.Env, p.Stdout)
 	}
@@ -429,9 +433,9 @@ func configure(s settings, rest []string, p Process) (gate.Config, string, error
 	switch hostName {
 	case "":
 		hostName = host.Detect(p.Env)
-	case host.GitHub, "github", host.GitLab, "gitlab", host.Jenkins, host.Generic, "generic":
+	case host.GitHub, "github", host.GitLab, "gitlab", host.AzurePipelines, "azure", host.Jenkins, host.Generic, "generic":
 	default:
-		return cfg, "", errors.New("--host must be github, gitlab, jenkins or generic")
+		return cfg, "", errors.New("--host must be github, gitlab, azure, jenkins or generic")
 	}
 	return cfg, hostName, nil
 }
