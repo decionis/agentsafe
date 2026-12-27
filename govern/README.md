@@ -18,7 +18,7 @@ refusal, and the command does not run.
 > [`decionis/agentsafe`](https://github.com/decionis/agentsafe).
 > [`decionis/govern`](https://github.com/decionis/govern) is the address GitHub workflows use
 > (`uses: decionis/govern@v2`; `v1` is the earlier node20 action, which spoke the evaluate-decision
-> API) and the Marketplace listing. The version here is `2.2.0` ([`VERSION`](./VERSION)).
+> API) and the Marketplace listing. The version here is `2.3.0` ([`VERSION`](./VERSION)).
 
 ## What one governed step is
 

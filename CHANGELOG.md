@@ -5,6 +5,42 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Govern 2.3.0, security fix: the gated command no longer inherits Govern's credentials. Govern
+  2.2.0 passed its whole environment to the command, `DECIONIS_API_KEY` included. The command now
+  gets the decision's identifiers and `DECIONIS_CLAIM_ATTESTATION`, never `DECIONIS_API_KEY`,
+  `DECIONIS_API_KEY_FILE`, `GOVERN_GITHUB_TOKEN`, `GOVERN_GITLAB_TOKEN` or `GOVERN_AZURE_TOKEN`,
+  nor `SYSTEM_ACCESSTOKEN` when Govern posts the Azure Repos thread with it. A command that needs
+  a token of its own reads it under another name.
+- Govern: runs on Azure Pipelines (`TF_BUILD`): output variables, the run's summary tab, warnings
+  and errors as logging commands, and the verdict as one thread on an Azure Repos pull request.
+  `govern init --host azure` writes a step template pinned to a release and checked against its
+  SHA256SUMS on Linux, macOS and Windows agents. No change subject is sent from Azure Pipelines
+  until Decionis has a change surface for it.
+- Govern: `govern init` writes an enforcing workflow by default, with shadow named beside it as the
+  way to watch first.
+- Govern: a run without `DECIONIS_API_KEY` is never a silent green. Every runner raises a warning,
+  and the summary and the comment say "Not governed: no DECIONIS_API_KEY".
+- Govern: on a pull or merge request, Govern reads what the change touches from the checkout and
+  sends it in the intent as `context.govern.change_facts` (`gitgovern.change-facts/1`, with the
+  line each weakening signal starts on) and `context.govern.authorship` (agent, human or unknown,
+  and why). `--base`, `--no-change-facts` and `GOVERN_AGENT_ACCOUNTS` configure it, and the
+  starters fetch the whole history. [Change facts](./govern/README.md#change-facts).
+- Govern: the comment and the run summary are six sections: Decided, Because, Facts, AI flags
+  (unsigned), Next and Proof. Shadow says "Would have been held" or "Would have been blocked". On
+  a BLOCK, an ESCALATE or a gated deploy or apply, Govern asks Decionis for an unsigned why and
+  next line from the facts and paths, never the code, for 10 seconds at most; it only ever adds
+  risk, and the comment is complete without it. `--ai off` (`GOVERN_AI=off`, the action's `ai`
+  input) asks for none. With `comment: "true"`, the action now passes the job's token, so the
+  comment is posted. [The decision comment](./govern/README.md#the-decision-comment).
+- Govern: every request names Govern: `User-Agent: decionis-govern/<version> (<runner>)` and
+  `x-decionis-source: govern`.
+- Govern: `govern terraform <tfplan> [-- <apply options>]` decides on a saved plan and applies
+  exactly it. What the plan changes travels under `context.infrastructure` (counts, resource
+  types, providers and up to 500 addresses with their action; never an attribute value), the plan
+  file's SHA-256 is the grant's `expected_effect_digest`, and a plan that changed after the
+  decision is refused (`PLAN_CHANGED`). [Terraform](./govern/README.md#terraform-govern-terraform).
+- Govern: the agent pull request example no longer guesses `agent_generated` from a login and
+  sends it as a fact; it gates the merge on the facts Govern reads.
 - Java: the release publishes `com.decionis:agentsafe-testcontainers` to Maven Central, starting
   with 0.1.0, as it does the Java verifier: when the module's version is not yet there.
   [Java and Spring Boot](./docs/frameworks/java.md#testing-with-testcontainers).
