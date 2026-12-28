@@ -1,8 +1,5 @@
-# A pull request is decided before it merges, whoever opened it. The workflow
-# asserts nothing about the change: Govern reads what it touches and whether
-# an agent made it from the checkout itself (context.govern.change_facts and
-# context.govern.authorship), and your policy decides on those facts. The
-# merge runs only on an ALLOW whose single-use grant this job claimed.
+# Govern reads the changed paths and authorship from the checkout. Require
+# this check in the branch rules to hold a merge on ESCALATE or BLOCK.
 name: Govern pull requests before they merge
 
 on:
@@ -10,7 +7,7 @@ on:
     types: [opened, synchronize, reopened]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
 
 jobs:
@@ -21,15 +18,12 @@ jobs:
         with:
           fetch-depth: 0 # the whole history, so the verdict names what the pull request changed
 
-      - name: Merge when allowed
+      - name: Check the pull request
         uses: decionis/govern@v2
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
         with:
           api-key: ${{ secrets.DECIONIS_API_KEY }}
           tenant-id: ${{ vars.DECIONIS_TENANT_ID }}
           action: pull_request.merge
           resource: pr:${{ github.event.pull_request.number }}
           comment: "true"
-          run: gh pr merge --auto --squash "$PR_URL"
+          fail-on: block_or_escalate

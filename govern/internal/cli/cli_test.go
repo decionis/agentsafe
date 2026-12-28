@@ -289,7 +289,7 @@ func TestRunEnforcesOnAzurePipelines(t *testing.T) {
 	defer double.Close()
 	dir := t.TempDir()
 	env := map[string]string{
-		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/contoso/", "SYSTEM_TEAMPROJECT": "Payments",
+		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.example/synthetic-org/", "SYSTEM_TEAMPROJECT": "Payments",
 		"BUILD_REPOSITORY_PROVIDER": "TfsGit", "BUILD_REPOSITORY_NAME": "api", "BUILD_SOURCEBRANCH": "refs/heads/main",
 		"BUILD_SOURCEVERSION": "1111111111111111111111111111111111111111", "BUILD_BUILDID": "991", "SYSTEM_JOBATTEMPT": "1",
 		"SYSTEM_JOBDISPLAYNAME": "Deploy", "BUILD_REQUESTEDFORID": "a1b2c3", "AGENT_TEMPDIRECTORY": dir, "BUILD_SOURCESDIRECTORY": dir,
@@ -307,7 +307,7 @@ func TestRunEnforcesOnAzurePipelines(t *testing.T) {
 		}
 	}
 	body := double.Requests[0].Body
-	if body["downstream_target"].(map[string]any)["endpoint"] != "https://dev.azure.com/contoso/Payments/_build/results?buildId=991" {
+	if body["downstream_target"].(map[string]any)["endpoint"] != "https://dev.azure.example/synthetic-org/Payments/_build/results?buildId=991" {
 		t.Fatalf("%+v", body["downstream_target"])
 	}
 	// Decionis has no azure_pipelines change surface yet, so no subject is sent.
@@ -325,7 +325,7 @@ func TestTheGatedCommandDoesNotInheritGovernsCredentials(t *testing.T) {
 	defer double.Close()
 	dir := t.TempDir()
 	env := map[string]string{
-		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/contoso/", "SYSTEM_TEAMPROJECT": "Payments",
+		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.example/synthetic-org/", "SYSTEM_TEAMPROJECT": "Payments",
 		"BUILD_REPOSITORY_PROVIDER": "TfsGit", "BUILD_REPOSITORY_NAME": "api", "BUILD_SOURCEBRANCH": "refs/heads/main",
 		"BUILD_SOURCEVERSION": "1111111111111111111111111111111111111111", "BUILD_BUILDID": "991", "SYSTEM_JOBATTEMPT": "1",
 		"AGENT_TEMPDIRECTORY": dir, "GOVERN_WORKSPACE": dir, "GOVERN_COMMENT": "true", "SYSTEM_ACCESSTOKEN": "job-token",

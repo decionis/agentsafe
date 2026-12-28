@@ -53,6 +53,8 @@ const git = spawnSync(
     "packages/pipeline/test/**/*.ts",
     "test/integration/*/*.mjs",
     "govern/test/*.mjs",
+    "govern/internal/change/facts/testdata/*.json",
+    "govern/internal/terraform/testdata/*.json",
   ],
   { encoding: "utf8" },
 );

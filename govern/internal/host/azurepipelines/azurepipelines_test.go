@@ -22,7 +22,7 @@ func env(values map[string]string) host.Environment {
 
 func azureRepos(extra map[string]string) map[string]string {
 	values := map[string]string{
-		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/contoso/", "SYSTEM_TEAMPROJECT": "Payments Platform",
+		"TF_BUILD": "True", "SYSTEM_COLLECTIONURI": "https://dev.azure.example/synthetic-org/", "SYSTEM_TEAMPROJECT": "Payments Platform",
 		"SYSTEM_TEAMPROJECTID": "c0ffee00-0000-4000-8000-000000000001", "BUILD_REPOSITORY_PROVIDER": "TfsGit",
 		"BUILD_REPOSITORY_NAME": "api", "BUILD_REPOSITORY_ID": "re9o0000-0000-4000-8000-000000000002",
 		"BUILD_SOURCEBRANCH": "refs/pull/42/merge", "BUILD_SOURCEVERSION": "1111111111111111111111111111111111111111",
@@ -42,8 +42,8 @@ func TestFactsComeFromThePredefinedVariables(t *testing.T) {
 	want := host.Facts{
 		System: host.AzurePipelines, Repository: "Payments Platform/api", Ref: "refs/pull/42/merge",
 		SHA: "2222222222222222222222222222222222222222", Event: "PullRequest", Actor: "a1b2c3", RunID: "991", RunAttempt: "2",
-		RunURL: "https://dev.azure.com/contoso/Payments%20Platform/_build/results?buildId=991", Workflow: "api-ci", Job: "Deploy",
-		ServerURL: "https://dev.azure.com/contoso", Environment: "production", ChangeRequest: "42", BaseRef: "main", HeadRef: "claude/retry",
+		RunURL: "https://dev.azure.example/synthetic-org/Payments%20Platform/_build/results?buildId=991", Workflow: "api-ci", Job: "Deploy",
+		ServerURL: "https://dev.azure.example/synthetic-org", Environment: "production", ChangeRequest: "42", BaseRef: "main", HeadRef: "claude/retry",
 	}
 	if facts != want {
 		t.Fatalf("\n got %+v\nwant %+v", facts, want)

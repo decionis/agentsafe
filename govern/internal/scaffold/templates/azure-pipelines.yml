@@ -45,7 +45,7 @@ steps:
   # the release's SHA256SUMS before it is put on the path.
   - bash: |
       set -eu
-      curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \
+      curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/refs/tags/govern/v{{VERSION}}/govern/install.sh \
         | GOVERN_VERSION={{VERSION}} GOVERN_INSTALL_PREFIX="$AGENT_TOOLSDIRECTORY/govern" sh
       echo "##vso[task.prependpath]$AGENT_TOOLSDIRECTORY/govern/bin"
     displayName: Install govern {{VERSION}}
@@ -56,9 +56,12 @@ steps:
       $name = "govern-" + $version + "-windows-x64"
       $archive = $name + ".zip"
       $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/decionis/agentsafe/releases?per_page=30' -Headers @{ 'User-Agent' = 'decionis-govern-install' }
-      $release = $releases | Where-Object { $_.tag_name -match '^v[0-9]' -and ($_.assets.name -contains $archive) } | Select-Object -First 1
+      $release = $releases | Where-Object {
+        ($_.tag_name -ceq "govern/v$version" -or $_.tag_name -match '^v[0-9]') -and
+          ($_.assets.name -contains $archive)
+      } | Select-Object -First 1
       if (-not $release) { throw ("no release carries " + $archive) }
-      $base = "https://github.com/decionis/agentsafe/releases/download/" + $release.tag_name
+      $base = "https://github.com/decionis/agentsafe/releases/download/" + [Uri]::EscapeDataString($release.tag_name)
       $dir = Join-Path $env:AGENT_TOOLSDIRECTORY 'govern'
       New-Item -ItemType Directory -Force -Path $dir | Out-Null
       $zip = Join-Path $dir $archive

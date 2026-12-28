@@ -24,7 +24,7 @@ jobs:
 
       - name: Install govern
         run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/decionis/agentsafe/refs/tags/govern/v2.3.0/govern/install.sh \
             | GOVERN_VERSION=2.3.0 GOVERN_INSTALL_PREFIX="$RUNNER_TEMP/govern" sh
           echo "$RUNNER_TEMP/govern/bin" >> "$GITHUB_PATH"
 

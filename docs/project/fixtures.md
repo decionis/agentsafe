@@ -23,6 +23,8 @@ The exact strings `refund-synthetic-1001-v1`, `refund-58291-v1`, and `refund-582
 
 Contributors must document the source and license of any new fixture. Prefer deterministic fictional data. Never sanitize real customer data for use here: create a new synthetic fixture instead.
 
+Govern's change-fact snapshots come from synthetic Git histories. Its Terraform plans are hand-authored JSON examples. Both families are listed in `fixtures/manifest.json` and checked by `pnpm fixture:check`.
+
 ## Construction rules
 
 Fixture identity values use the repository-reserved `synthetic-` or `fixture_` prefixes. UUID-shaped fixture tenant and intent values use the sentinel blocks documented in the conformance vector; production integrations must reject those sentinel values. Fixture URLs use IANA-reserved `.example`/`.invalid` domains, loopback, or an address from a range reserved so that it identifies no one (private, link-local, shared, benchmarking or documentation), as a test of what egress refuses has to. Executable demos may not contain fixed ISO timestamps.

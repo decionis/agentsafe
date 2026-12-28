@@ -1101,6 +1101,24 @@
       "containsCustomerData": false
     },
     {
+      "path": "govern/internal/change/facts/testdata/scenarios.golden.json",
+      "family": "Govern change facts",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "govern/internal/terraform/testdata/destroy.json",
+      "family": "Govern Terraform plan",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "govern/internal/terraform/testdata/plan.json",
+      "family": "Govern Terraform plan",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "govern/test/Contract.test.mjs",
       "family": "Govern contract test against the loopback Decionis",
       "source": "synthetic",

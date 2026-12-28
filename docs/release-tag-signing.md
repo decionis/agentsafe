@@ -24,9 +24,9 @@ certificate, and `attestations: write` for release artifact attestations. Checko
 credentials are not persisted. The workflow installs a fixed gitsign release and
 verifies its published SHA-256 checksum before use.
 
-The workflow signs and locally verifies the tag before it builds release assets.
-It pushes that exact tag immediately before creating the GitHub release, and
-`gh release create --verify-tag` refuses to create a replacement tag.
+The coordinated release signs and verifies the tag before building its assets.
+The Govern-only release checks the built archives before signing. Both publish the
+verified tag and use `gh release create --verify-tag` when creating the release.
 
 ## Verify a release tag
 
@@ -90,9 +90,10 @@ issuer, on the same commit, and left alone by every later release. Verify it wit
 
 ## Maintainer signing and rotation
 
-Release tags are created only by `.github/workflows/deploy.yml` on a push to
-`master`; maintainers do not manually create release tags. A dry run exercises
-the release build without requesting a signing identity or creating a tag.
+Only `.github/workflows/deploy.yml` creates release tags. A push to `master`
+starts the coordinated release. An explicit dispatch on `master` can publish
+Govern independently. A dry run exercises the release build without requesting
+a signing identity or creating a tag.
 
 There is no private key to rotate. The workflow path, repository, branch, GitHub
 Actions issuer, pinned gitsign version, and checksum form the maintained trust
