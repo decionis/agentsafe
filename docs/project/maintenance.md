@@ -6,7 +6,7 @@ Decionis hosted service.
 
 ## Supported release lines
 
-Current library version: `1.8.0`. Current runtime version: `1.8.0`.
+Current library version: `1.8.1`. Current runtime version: `1.8.1`.
 The workspace follows the library version. Update this statement with each package release.
 
 | Release line                    | Status          | Support                                                                  |
