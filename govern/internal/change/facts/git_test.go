@@ -54,11 +54,10 @@ func agentRepository(t *testing.T) string {
 	write(t, dir, ".github/workflows/ci.yml", "jobs:\n  test:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: npm test || true\n")
 	write(t, dir, "tests/a.test.ts", "test.skip(\"a\", () => {\n  assert.ok(true);\n});\n")
 	gitIn(t, dir, "mv", "src/old name.ts", "src/new name.ts")
-	if err := os.Chmod(filepath.Join(dir, "bin", "run.sh"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	write(t, dir, "AGENTS.md", "# Agents\n")
 	gitIn(t, dir, "add", "-A")
+	// Stage the mode change even on filesystems without Unix executable bits.
+	gitIn(t, dir, "update-index", "--chmod=+x", "--", "bin/run.sh")
 	gitIn(t, dir, "commit", "-q", "-m", "Make CI green\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
 	return dir
 }
