@@ -92,7 +92,7 @@ try (AgentSafeContainer agentsafe = new AgentSafeContainer()
 | `approve(holdId, as)`, `deny(...)`  | `agentsafe approve` or `deny` inside the container                                        |
 | `getEvidence()`, `verifyEvidence()` | the chained evidence, and `agentsafe verify chain` on it                                  |
 
-The image is `ghcr.io/decionis/agentsafe:1.7.0` unless `AGENTSAFE_IMAGE` or the `agentsafe.image`
+The image is `ghcr.io/decionis/agentsafe:1.8.0` unless `AGENTSAFE_IMAGE` or the `agentsafe.image`
 system property names another.
 
 ## Troubleshooting

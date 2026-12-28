@@ -26,7 +26,7 @@ public class AgentSafeContainerConfigTest {
 
   @Test
   public void takesAnotherImageFromTheSystemPropertyOrTheVariableFirst() {
-    String mirror = "registry.bank.example/mirror/agentsafe:1.7.0";
+    String mirror = "registry.bank.example/mirror/agentsafe:1.8.0";
     assertEquals(AgentSafeContainer.imageFrom(null, mirror).asCanonicalNameString(), mirror);
     assertEquals(
         AgentSafeContainer.imageFrom(" agentsafe:ci ", mirror).asCanonicalNameString(),

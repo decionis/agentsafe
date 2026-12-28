@@ -3,8 +3,19 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.8.0, runtime 1.8.0 — 2026-12-28
 
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise)
+that ships Govern 2.3.0. Upgrade Govern: 2.2.0 passed `DECIONIS_API_KEY` to the command it gated.
+Govern 2.3.0 also runs on Azure Pipelines, reads what a pull request changes, and applies exactly a
+saved Terraform plan. The runtime can show the policy author's rationale in a Presence approval
+(`PRESENCE_AUTHORITY_REASON`). The library is unchanged apart from its version.
+
+- Runtime: `PRESENCE_AUTHORITY_REASON=enabled` matches a Protocol service that includes the policy
+  author's rationale in an approval requirement. The gateway, the executor, the MCP server on your
+  own policy and the standalone authority read it at startup; unset, empty or `disabled` keeps the
+  existing presentation. An engine whose module does not declare `presence_authority_reason`
+  refuses to start when it is enabled. [What each verdict does](./docs/edge-evaluator.md#what-each-verdict-does).
 - Govern 2.3.0, security fix: the gated command no longer inherits Govern's credentials. Govern
   2.2.0 passed its whole environment to the command, `DECIONIS_API_KEY` included. The command now
   gets the decision's identifiers and `DECIONIS_CLAIM_ATTESTATION`, never `DECIONIS_API_KEY`,
