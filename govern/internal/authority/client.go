@@ -252,6 +252,28 @@ func (r *ManagedRequest) wire() map[string]any {
 	return body
 }
 
+// An optional workflow_contract identifies the policy workflow used for this decision.
+type workflowContractPin struct {
+	WorkflowKey string `json:"workflow_key"`
+	Version     int32  `json:"version"`
+	Digest      string `json:"digest"`
+}
+
+var workflowKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$`)
+
+func (p *workflowContractPin) UnmarshalJSON(data []byte) error {
+	type pin workflowContractPin
+	var value pin
+	if err := strictDecode(data, &value); err != nil {
+		return err
+	}
+	if !workflowKey.MatchString(value.WorkflowKey) || value.Version < 1 || !sha256Digest.MatchString(value.Digest) {
+		return errors.New("invalid workflow contract pin")
+	}
+	*p = workflowContractPin(value)
+	return nil
+}
+
 // wireDecision mirrors ExecutionAuthorityDecision, additionalProperties false:
 // an undocumented field fails closed rather than being read as semantics.
 type wireDecision struct {
@@ -277,6 +299,8 @@ type wireDecision struct {
 	ExecutionTokenKeyID     *string         `json:"execution_token_key_id,omitempty"`
 	ManagedEscalation       *wireManaged    `json:"managed_escalation,omitempty"`
 	Verification            json.RawMessage `json:"verification,omitempty"`
+
+	WorkflowContract workflowContractPin `json:"workflow_contract,omitempty"`
 }
 
 type wireManaged struct {
