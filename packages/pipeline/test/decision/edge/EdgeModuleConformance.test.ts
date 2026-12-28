@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PolicyKernel } from "@decionis/policy-kernel";
 import { PolicyKernelTesting, TESTING_WASM_PATH } from "@decionis/policy-kernel/testing";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +12,11 @@ import {
   type EdgeDecisionRecord,
 } from "../../../src/decision/edge/EdgeDecisionAuthority.js";
 import type { EdgeEngine } from "../../../src/decision/edge/EdgeEngine.js";
-import { EDGE_MODULE_ABI, EdgeModule } from "../../../src/decision/edge/EdgeModule.js";
+import {
+  EDGE_MODULE_ABI,
+  EdgeModule,
+  EdgeAuthorityReasonError,
+} from "../../../src/decision/edge/EdgeModule.js";
 import { KernelEdgeEngine } from "../../../src/decision/edge/KernelEdgeEngine.js";
 import { ActionRegistry } from "../../../src/execution/ActionRegistry.js";
 import {
@@ -21,6 +27,7 @@ import { InMemoryReplayStore } from "../../../src/testing/Index.js";
 import { SafeExecutor } from "../../../src/execution/SafeExecutor.js";
 import { IntentCapture } from "../../../src/intent/IntentCapture.js";
 import {
+  CORPUS,
   corpus,
   corpusAvailable,
   DecideCorpusSchema,
@@ -76,6 +83,45 @@ const ENGINES: readonly Engine[] = [
 ];
 
 const NOW = Date.parse("2026-10-01T12:00:00.000Z");
+
+it.skipIf(!corpusAvailable || !wasmAvailable || !existsSync(join(CORPUS, "decide-reason.json")))(
+  "uses the operator's setting for approval reasons on the raw WASM path",
+  () => {
+    const { bundles, vectors } = corpus("decide-reason.json", DecideCorpusSchema);
+    const supportsReason =
+      PolicyKernel.capabilities(readFileSync(WASM))["presence_authority_reason"] === true;
+    for (const setting of ["disabled", "enabled"] as const) {
+      const vector = vectors.find(
+        ({ id }) => id === `reason/plain/${setting === "enabled" ? "enabled" : "default"}`,
+      );
+      if (!vector?.input || !vector.expected.ok) throw new Error("Missing reason parity vector");
+      const entry = bundles[vector.bundle];
+      if (!entry) throw new Error("Missing reason parity bundle");
+      if (setting === "enabled" && !supportsReason) {
+        expect(() => EdgeModule.fromFile(WASM, setting)).toThrow(
+          new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
+        );
+        continue;
+      }
+      const module = EdgeModule.fromFile(WASM, setting);
+      const loaded = module.loadBundle({
+        signed_bundle: signBundle(entry.bundle, {
+          orgId: entry.org_id,
+          jti: entry.jti,
+          nbf: entry.nbf,
+          exp: entry.exp,
+        }),
+        org_id: entry.org_id,
+        now: new Date(entry.nbf * 1000).toISOString(),
+      });
+      if (!loaded.ok) throw new Error(loaded.code);
+      const { handle } = z.object({ handle: z.number() }).parse(loaded.result);
+      const { binding, mode, now } = vector.input;
+      expect(module.decide(handle, { binding, mode, now })).toEqual(vector.expected);
+      expect(module.unloadBundle(handle)).toBe(true);
+    }
+  },
+);
 
 describe.each(ENGINES)("the Decionis edge module through the $name engine", (engine) => {
   beforeEach(() => {

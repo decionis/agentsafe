@@ -4,6 +4,7 @@ import {
   KernelEdgeEngine,
   type KernelJwks,
   type PolicyKernelLike,
+  type PresenceAuthorityReason,
 } from "@decionis/agent-safe-pipeline";
 
 /** The kernel release this engine is pinned to. Its keys are the keys a bundle must be signed with. */
@@ -20,7 +21,10 @@ interface KernelPackage {
     new (
       bytes: Uint8Array,
       pinned: KernelJwks,
-      options?: { readonly trustAnchors?: KernelJwks },
+      options?: {
+        readonly trustAnchors?: KernelJwks;
+        readonly presenceAuthorityReason?: PresenceAuthorityReason;
+      },
     ): PolicyKernelLike;
     /** What a module declares beyond its ABI; absent before 0.3.0. */
     readonly capabilities?: (bytes: Uint8Array) => Readonly<Record<string, unknown>>;
@@ -35,6 +39,7 @@ export class PolicyKernelUnavailable extends Error {
       /** The package is missing because this is the single executable, which does not carry it. */
       | "EDGE_KERNEL_NOT_IN_EXECUTABLE"
       | "EDGE_KERNEL_VERSION"
+      | "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
       /** Trust anchors were given, and the kernel module does not declare `trust_anchors`. */
       | "EDGE_KERNEL_TRUST_ANCHORS_UNSUPPORTED"
       /** The kernel refused the trust anchors when it was made. */
@@ -79,10 +84,18 @@ export class PolicyKernelUnavailable extends Error {
  * refusal says so (`EDGE_KERNEL_NOT_IN_EXECUTABLE`).
  */
 export class PolicyKernelEngine {
+  public static create(
+    trustAnchors: KernelJwks | null,
+    reason: PresenceAuthorityReason,
+  ): KernelEdgeEngine {
+    return PolicyKernelEngine.load(undefined, trustAnchors, undefined, reason);
+  }
+
   public static load(
     require: (specifier: string) => unknown = PolicyKernelEngine.require(),
     trustAnchors: KernelJwks | null = null,
     executable: boolean = PolicyKernelEngine.inExecutable(),
+    presenceAuthorityReason: PresenceAuthorityReason = "disabled",
   ): KernelEdgeEngine {
     let kernel: KernelPackage;
     let version: unknown;
@@ -104,9 +117,20 @@ export class PolicyKernelEngine {
     } catch {
       throw new PolicyKernelUnavailable("EDGE_KERNEL_MISSING");
     }
+    if (
+      presenceAuthorityReason === "enabled" &&
+      kernel.PolicyKernel.capabilities?.(bytes)?.["presence_authority_reason"] !== true
+    ) {
+      throw new PolicyKernelUnavailable("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED");
+    }
+    const create = (): PolicyKernelLike =>
+      new kernel.PolicyKernel(bytes, pinned, {
+        ...(trustAnchors === null ? {} : { trustAnchors }),
+        ...(presenceAuthorityReason === "enabled" ? { presenceAuthorityReason } : {}),
+      });
     if (trustAnchors === null) {
       return new KernelEdgeEngine({
-        create: () => new kernel.PolicyKernel(bytes, pinned),
+        create,
         jwks: pinned,
       });
     }
@@ -119,7 +143,6 @@ export class PolicyKernelEngine {
     if (declared !== true) {
       throw new PolicyKernelUnavailable("EDGE_KERNEL_TRUST_ANCHORS_UNSUPPORTED");
     }
-    const create = (): PolicyKernelLike => new kernel.PolicyKernel(bytes, pinned, { trustAnchors });
     // The kernel checks the anchors when it is made: a set it refuses is a
     // refusal to start, named as the anchors, not a fault at the first load.
     let first: PolicyKernelLike | null;

@@ -2,7 +2,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { EdgeModule, EdgeModuleError, KernelEdgeEngine } from "@decionis/agent-safe-pipeline";
+import {
+  EdgeAuthorityReasonError,
+  EdgeModule,
+  EdgeModuleError,
+  KernelEdgeEngine,
+} from "@decionis/agent-safe-pipeline";
 import {
   PolicyKernelTesting,
   TEST_JWKS_PATH,
@@ -105,6 +110,53 @@ function undeclaredModule(): string {
 }
 
 describe("PolicyKernelEngine", () => {
+  it("gives each kernel the reason option, including after the bundle refreshes", () => {
+    const constructed = vi.fn();
+    class RecordingKernel {
+      static capabilities() {
+        return { trust_anchors: true, presence_authority_reason: true };
+      }
+      constructor(_bytes: Uint8Array, _pinned: unknown, options: unknown) {
+        constructed(options);
+      }
+      abiVersion() {
+        return 12;
+      }
+      load() {
+        return {};
+      }
+    }
+    const recording = (specifier: string): unknown => {
+      const published = real(specifier) as Record<string, unknown>;
+      return specifier.endsWith("/package.json")
+        ? published
+        : { ...published, PolicyKernel: RecordingKernel };
+    };
+    for (const trust of [null, anchors]) {
+      constructed.mockClear();
+      const engine = PolicyKernelEngine.load(recording, trust, false, "enabled");
+      expect(load(engine, signed()).ok).toBe(true);
+      expect(load(engine, signed()).ok).toBe(true);
+      const options = {
+        ...(trust === null ? {} : { trustAnchors: trust }),
+        presenceAuthorityReason: "enabled",
+      };
+      expect(constructed.mock.calls).toEqual([[options], [options]]);
+    }
+  });
+
+  it("refuses an enabled reason on an older module with pinned or operator keys", () => {
+    const older = withModule(undeclaredModule(), TEST_JWKS_PATH);
+    for (const trust of [null, anchors]) {
+      expect(() => PolicyKernelEngine.load(older, trust, false, "enabled")).toThrow(
+        new PolicyKernelUnavailable("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
+      );
+    }
+    expect(() => EdgeModule.fromFile(undeclaredModule(), "enabled")).toThrow(
+      new EdgeAuthorityReasonError("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"),
+    );
+  });
+
   it("is the pinned @decionis/policy-kernel release, at ABI 12", () => {
     const engine = PolicyKernelEngine.load();
     expect(engine).toBeInstanceOf(KernelEdgeEngine);
@@ -252,6 +304,26 @@ describe("EdgeRuntime on the kernel engine", () => {
     expect(published?.module).toBeInstanceOf(KernelEdgeEngine);
     expect(published?.module.abiVersion).toBe(12);
     published?.stop();
+  });
+
+  it.each([
+    [undefined, "disabled"],
+    ["  ", "disabled"],
+    ["disabled", "disabled"],
+    [" enabled ", "enabled"],
+  ])("passes the deployment's reason setting %s to the selected kernel", (value, expected) => {
+    const loadKernel = vi.fn(() => PolicyKernelEngine.load());
+    const edge = runtime({ PRESENCE_AUTHORITY_REASON: value }, { loadKernel });
+    expect(loadKernel).toHaveBeenCalledWith(null, expected);
+    edge?.stop();
+  });
+
+  it("reports an invalid setting before constructing an edge engine", () => {
+    const loadKernel = vi.fn();
+    expect(() => runtime({ PRESENCE_AUTHORITY_REASON: "true" }, { loadKernel })).toThrow(
+      "PRESENCE_AUTHORITY_REASON",
+    );
+    expect(loadKernel).not.toHaveBeenCalled();
   });
 
   it("refuses to start, naming the engine setting, when the kernel cannot be built", () => {

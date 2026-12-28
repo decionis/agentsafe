@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   EdgeBundleManager,
+  EdgeAuthorityReasonError,
   EdgeModule,
   EdgeModuleError,
   FileBundleSource,
@@ -13,12 +14,17 @@ import {
   type EdgeEngine,
   type JsonValue,
   type KernelJwks,
+  type PresenceAuthorityReason,
   type LocalFinalizationRecord,
   type ReplayStore,
 } from "@decionis/agent-safe-pipeline";
 import type { HashChain } from "../audit/HashChain.js";
 import type { LineWriter } from "../audit/LineAuditSink.js";
-import type { EdgeConfig, EdgeVariablePrefix } from "../config/EdgeConfigLoader.js";
+import {
+  EdgeConfigLoader,
+  type EdgeConfig,
+  type EdgeVariablePrefix,
+} from "../config/EdgeConfigLoader.js";
 import { BundleTrustAnchors, BundleTrustAnchorsInvalid } from "../edge/BundleTrustAnchors.js";
 import type { OwnPolicySettings } from "../gateway/GatewayConfig.js";
 import { EdgeLicence } from "../edge/EdgeLicence.js";
@@ -77,13 +83,16 @@ export interface EdgeRuntimeOptions {
   readonly chain: HashChain;
   readonly write: LineWriter;
   /** Loads the module; the configured file unless a test hands in its own. */
-  readonly loadModule?: (path: string) => EdgeModule;
+  readonly loadModule?: typeof EdgeModule.fromFile;
   /**
    * Builds the `kernel` engine, with the operator's trust anchors in place of
    * the pinned keys when given; `@decionis/policy-kernel` unless a test hands
    * in its own.
    */
-  readonly loadKernel?: (trustAnchors: KernelJwks | null) => EdgeEngine;
+  readonly loadKernel?: (
+    trustAnchors: KernelJwks | null,
+    reason: PresenceAuthorityReason,
+  ) => EdgeEngine;
   /** Loads `pg` for the Postgres replay store; the installed package unless a test hands in its own. */
   readonly loadPg?: LoadPg;
   readonly clock?: () => number;
@@ -270,7 +279,7 @@ export class EdgeRuntime {
     const edge = options.config.edge;
     if (edge === null) return null;
     const anchors = edge.engine === "kernel" ? EdgeRuntime.trustAnchors(options, edge) : null;
-    const module = EdgeRuntime.engine(options, edge.engine, edge.wasmPath, anchors);
+    const module = EdgeRuntime.engine(options, edge, anchors);
     let key: (() => UsageSigningKey) | null = null;
     if (edge.usage.signing) {
       // Read at each use, so a rotated key file is followed; checked once here.
@@ -381,24 +390,28 @@ export class EdgeRuntime {
    */
   private static engine(
     options: EdgeRuntimeOptions,
-    engine: "agentsafe" | "kernel",
-    wasmPath: string,
+    edge: EdgeConfig,
     anchors: BundleTrustAnchors | null,
   ): EdgeEngine {
-    if (engine === "kernel") {
+    if (edge.engine === "kernel") {
       try {
-        return (
-          options.loadKernel ?? ((trustAnchors) => PolicyKernelEngine.load(undefined, trustAnchors))
-        )(anchors?.jwks ?? null);
+        return (options.loadKernel ?? PolicyKernelEngine.create)(
+          anchors?.jwks ?? null,
+          edge.presenceAuthorityReason,
+        );
       } catch (error) {
         // Anchors the kernel cannot take, or refuses, are the anchors' setting to
         // name; with your own policy, the setting you gave, and the kernel's
         // absence is your policy's to name, since only the kernel decides it.
         const own = options.ownPolicy;
         const anchorsRefused = error instanceof PolicyKernelUnavailable && error.trustAnchors;
-        const setting = anchorsRefused
-          ? (own?.jwks ?? `${prefix(options)}_BUNDLE_JWKS_PATH`)
-          : (own?.bundle ?? `${prefix(options)}_ENGINE`);
+        const setting =
+          error instanceof PolicyKernelUnavailable &&
+          error.code === "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED"
+            ? EdgeConfigLoader.reasonVariable
+            : anchorsRefused
+              ? (own?.jwks ?? `${prefix(options)}_BUNDLE_JWKS_PATH`)
+              : (own?.bundle ?? `${prefix(options)}_ENGINE`);
         const code =
           error instanceof PolicyKernelUnavailable || error instanceof EdgeModuleError
             ? error.code
@@ -414,8 +427,14 @@ export class EdgeRuntime {
       }
     }
     try {
-      return (options.loadModule ?? EdgeModule.fromFile)(wasmPath);
+      return (options.loadModule ?? EdgeModule.fromFile)(
+        edge.wasmPath,
+        edge.presenceAuthorityReason,
+      );
     } catch (error) {
+      if (error instanceof EdgeAuthorityReasonError) {
+        throw new Error(`CONFIG_INVALID: ${EdgeConfigLoader.reasonVariable} (${error.code})`);
+      }
       const code = error instanceof EdgeModuleError ? error.code : "EDGE_MODULE_INVALID";
       throw new Error(`CONFIG_INVALID: ${prefix(options)}_WASM_PATH (${code})`);
     }

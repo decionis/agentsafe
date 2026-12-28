@@ -1,7 +1,8 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import type { KernelJwks } from "@decionis/agent-safe-pipeline";
+import { describe, expect, it, vi } from "vitest";
 import { OwnPolicyRefused, startOwnPolicy } from "../../src/edge/OwnPolicy.js";
 import {
   newPolicyKeyPem,
@@ -11,7 +12,7 @@ import {
   signPolicy,
   starterPolicy,
 } from "../../src/edge/PolicyBundle.js";
-import { PolicyKernelUnavailable } from "../../src/edge/PolicyKernelEngine.js";
+import { PolicyKernelEngine, PolicyKernelUnavailable } from "../../src/edge/PolicyKernelEngine.js";
 import { LOCAL_TENANT_ID } from "../../src/gateway/GatewayConfig.js";
 
 /**
@@ -56,6 +57,35 @@ async function refusal(
 }
 
 describe("startOwnPolicy", () => {
+  it("passes the operator's reason setting with the bundle trust anchors", async () => {
+    const loadKernel = vi.fn((anchors: KernelJwks) => PolicyKernelEngine.load(undefined, anchors));
+    const authority = await startOwnPolicy({
+      ...base,
+      env: { PRESENCE_AUTHORITY_REASON: "enabled" },
+      loadKernel,
+    });
+    try {
+      expect(loadKernel).toHaveBeenCalledWith(policyJwks(key), "enabled");
+    } finally {
+      authority.stop();
+    }
+  });
+
+  it("identifies the deployment setting when the kernel cannot issue reasons", async () => {
+    const loadKernel = () => {
+      throw new PolicyKernelUnavailable("EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED");
+    };
+    expect(
+      await refusal({ env: { PRESENCE_AUTHORITY_REASON: "enabled" }, loadKernel }),
+    ).toMatchObject({
+      setting: "PRESENCE_AUTHORITY_REASON",
+      reason: "EDGE_PRESENCE_AUTHORITY_REASON_UNSUPPORTED",
+    });
+    expect(await refusal({ env: { PRESENCE_AUTHORITY_REASON: "on" } })).toMatchObject({
+      setting: "PRESENCE_AUTHORITY_REASON",
+      reason: "CONFIG_INVALID",
+    });
+  });
   it("starts on the published kernel, trusting the operator's key only", async () => {
     const own = await startOwnPolicy(base);
     expect(own.kids).toEqual([key.kid]);

@@ -7,9 +7,6 @@ import {
   IntentCapture,
   type ActionRegistry,
   type CapturedIntent,
-  type EdgeEngine,
-  type KernelJwks,
-  type EdgeModule,
   type ExecutionBlockedResult,
   type GuardrailSignal,
   type DecisionGate,
@@ -116,7 +113,7 @@ import {
 } from "./Requests.js";
 import { HaltRequestSchema, ResumeRequestSchema } from "./Requests.js";
 import type { LoadPg } from "../edge/EdgeReplay.js";
-import { EdgeRuntime } from "./EdgeRuntime.js";
+import { EdgeRuntime, type EdgeRuntimeOptions } from "./EdgeRuntime.js";
 import { ServiceError } from "./ServiceError.js";
 
 export interface ServiceDependencies extends Omit<EscalationDependencies, "fetch"> {
@@ -143,12 +140,12 @@ export interface ServiceDependencies extends Omit<EscalationDependencies, "fetch
   readonly halt?: HaltSwitch;
   readonly clock?: () => number;
   /** Loads the edge evaluator; the configured file unless a test hands in its own. */
-  readonly loadEdgeModule?: (path: string) => EdgeModule;
+  readonly loadEdgeModule?: EdgeRuntimeOptions["loadModule"];
   /**
    * Builds the `kernel` edge engine, with the operator's trust anchors when
    * given; `@decionis/policy-kernel` unless a test hands in its own.
    */
-  readonly loadEdgeKernel?: (trustAnchors: KernelJwks | null) => EdgeEngine;
+  readonly loadEdgeKernel?: EdgeRuntimeOptions["loadKernel"];
   /** Loads `pg` for the shared replay store; the installed package unless a test hands in its own. */
   readonly loadPg?: LoadPg;
   /** Where card outcome facts are kept; the configured directory unless a test hands in its own. */

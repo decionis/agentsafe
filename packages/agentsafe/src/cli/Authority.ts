@@ -33,8 +33,7 @@ import {
   postgresAuthorityStore,
 } from "../authority/PostgresAuthorityStore.js";
 import type { LoadPg } from "../edge/EdgeReplay.js";
-import { OwnPolicyRefused, startOwnPolicy } from "../edge/OwnPolicy.js";
-import type { EdgeEngine, KernelJwks } from "@decionis/agent-safe-pipeline";
+import { OwnPolicyRefused, startOwnPolicy, type OwnPolicyOptions } from "../edge/OwnPolicy.js";
 import { LOCAL_TENANT_ID, parseListen, GatewayConfigError } from "../gateway/GatewayConfig.js";
 import { SecurityEvents } from "../incident/SecurityEvents.js";
 import { FileSecretStore } from "../secrets/FileSecretStore.js";
@@ -71,7 +70,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AuthorityDependencies {
   /** Builds the kernel; `@decionis/policy-kernel` unless a test hands in its own. */
-  readonly loadKernel?: (trustAnchors: KernelJwks) => EdgeEngine;
+  readonly loadKernel?: OwnPolicyOptions["loadKernel"];
   /** Whether a key file must be this user's alone; on unless a test turns it off. */
   readonly enforceKeyPermissions?: boolean;
   /** Told where the process listens, once it does. */
@@ -209,6 +208,7 @@ export async function runAuthority(
   let own;
   try {
     own = await startOwnPolicy({
+      env: io.env,
       bundleFile: settings.policyBundle,
       jwksFile: settings.trustJwks,
       mode: settings.mode,

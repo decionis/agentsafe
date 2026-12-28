@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PresenceAuthorityReason } from "@decionis/agent-safe-pipeline";
 
 /** Edge decisions federated to Decionis as native records, or not at all. */
 export type EdgeRecordsConfig =
@@ -29,6 +30,7 @@ export const DEFAULT_EDGE_ENGINE: EdgeEngineName = "kernel";
 
 /** The edge evaluator's settings; present exactly when the authority decides at the edge. */
 export interface EdgeConfig {
+  readonly presenceAuthorityReason: PresenceAuthorityReason;
   /**
    * What decides: `@decionis/policy-kernel` (the default) or, named by the
    * deployment, AgentSafe's own host (deprecated).
@@ -200,6 +202,18 @@ export interface EdgeConfigSource {
  * replica.
  */
 export class EdgeConfigLoader {
+  static readonly reasonVariable = "PRESENCE_AUTHORITY_REASON";
+
+  static reasonSetting(
+    env: EdgeConfigSource["env"],
+    fail: EdgeConfigSource["fail"],
+  ): PresenceAuthorityReason {
+    const value = env[EdgeConfigLoader.reasonVariable]?.trim() ?? "";
+    if (value === "" || value === "disabled") return "disabled";
+    if (value === "enabled") return value;
+    return fail(EdgeConfigLoader.reasonVariable, "expected enabled or disabled");
+  }
+
   /** Every variable an edge deployment reads under `prefix`, secrets and their files included. */
   public static keys(prefix: EdgeVariablePrefix): readonly string[] {
     return SUFFIXES.map((suffix) => `${prefix}_${suffix}`);
@@ -276,6 +290,7 @@ export class EdgeConfigLoader {
     }
     const records = EdgeConfigLoader.records(source, values, bundleSource);
     return {
+      presenceAuthorityReason: EdgeConfigLoader.reasonSetting(env, fail),
       engine,
       engineInferred,
       wasmPath: values.WASM_PATH ?? "",

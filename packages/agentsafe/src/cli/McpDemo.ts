@@ -1220,7 +1220,9 @@ export async function runDemoSession(
  * are removed when it stops.
  */
 export async function startDemoPolicy(
-  options: Pick<OwnPolicyOptions, "mode" | "record" | "loadKernel"> & { preset: PolicyPreset },
+  options: Pick<OwnPolicyOptions, "mode" | "record" | "loadKernel" | "env"> & {
+    preset: PolicyPreset;
+  },
 ): Promise<OwnPolicyAuthority> {
   const directory = mkdtempSync(join(tmpdir(), "agentsafe-demo-"));
   const remove = (): void => rmSync(directory, { recursive: true, force: true });
@@ -1238,6 +1240,7 @@ export async function startDemoPolicy(
     writeFileSync(bundleFile, `${signed.token}\n`, { mode: 0o600 });
     writeFileSync(jwksFile, JSON.stringify(policyJwks(key)), { mode: 0o600 });
     const own = await startOwnPolicy({
+      ...(options.env === undefined ? {} : { env: options.env }),
       bundleFile,
       jwksFile,
       mode: options.mode,
