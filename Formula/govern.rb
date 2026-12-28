@@ -5,28 +5,28 @@
 class Govern < Formula
   desc "Workflow gate: one Decionis verdict before a CI step runs, with a signed record"
   homepage "https://github.com/decionis/agentsafe/tree/master/govern"
-  version "2.2.0"
+  version "2.3.1"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-darwin-arm64.tar.gz"
-      sha256 "85b13dc0bea12f75ded96c7bd9f9003328e16d6967d4df8bdb33b1b60967843f"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.8.1/govern-2.3.1-darwin-arm64.tar.gz"
+      sha256 "d48130277e441ee25bff75fc567ecf8dcea5f7887312831e22eaf03596e834d7"
     end
     on_intel do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-darwin-x64.tar.gz"
-      sha256 "a03ba26892900cf1cf270abe21424dab17e0a984e10ffbe9eba1b4a5a6c1b223"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.8.1/govern-2.3.1-darwin-x64.tar.gz"
+      sha256 "a75f9a8a812684edd24b30feee8a43991bf6ce5568b455f9501ae9775356e435"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-linux-arm64.tar.gz"
-      sha256 "4b64aeb000c8577542da79b9d50d0bb05420f8209f4ac792bcfaa84bacecc628"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.8.1/govern-2.3.1-linux-arm64.tar.gz"
+      sha256 "68430f3dc5c5f8f857d8e9d48c6b2238993161adddd17ca80b9b8278eed7d353"
     end
     on_intel do
-      url "https://github.com/decionis/agentsafe/releases/download/v1.7.0/govern-2.2.0-linux-x64.tar.gz"
-      sha256 "e747898baa649c66803dfc844f83683f0c78613bc2b4e22daaad484711290ff1"
+      url "https://github.com/decionis/agentsafe/releases/download/v1.8.1/govern-2.3.1-linux-x64.tar.gz"
+      sha256 "ba3d84795b417b4d4271e423e380165e3401dc89c9a531e4fe7a88a3769d712e"
     end
   end
 
