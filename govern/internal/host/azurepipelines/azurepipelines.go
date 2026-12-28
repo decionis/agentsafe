@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
 )
 
 // apiVersion is the Azure DevOps REST version the thread calls name.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change/facts"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/change/facts"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
 )
 
 // Version names the record's shape.

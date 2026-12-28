@@ -665,7 +665,9 @@ describe("govern's distribution", () => {
     assert.match(smoke, /^export GOVERN_SHELL=bash$/m);
     assert.match(smoke, /cygpath -w/);
     const mod = await read("govern/go.mod");
-    assert.match(mod, /^module github\.com\/decionis\/agent-safe-pipeline\/govern\/v2$/m);
+    // The module moved with 2.3.1 (docs/project/rename.md): a module released under the
+    // archived path cannot be fetched.
+    assert.match(mod, /^module github\.com\/decionis\/agentsafe\/govern\/v2$/m);
     assert.match(mod, /^toolchain go\d+\.\d+\.\d+$/m);
     const version = (await read("govern/VERSION")).trim();
     assert.match(version, /^2\.\d+\.\d+(?:-[\w.-]+)?$/);

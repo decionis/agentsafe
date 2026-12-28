@@ -27,13 +27,16 @@ onboards tenants, and there is no self-serve sign-up yet ([hosted](./docs/instal
 | `@decionis/agent-safe-pipeline` 1.8.0 | Node.js 22.14.0 or later | [`packages/pipeline`](./packages/pipeline/package.json)                                    |
 | Released `@decionis/commerce` 0.1.6   | Node.js 20 or later      | [Released-source index](./packages/mcp/README.md); ongoing development belongs to Commerce |
 
-## Govern 2.3.0
+## Govern 2.3.1
 
 | Platform                       | Distribution                                                                           |
 | ------------------------------ | -------------------------------------------------------------------------------------- |
-| macOS, Apple silicon and Intel | Homebrew, the archive, `govern/install.sh`, `go install …/govern/v2/cmd/govern@v2.3.0` |
+| macOS, Apple silicon and Intel | Homebrew, the archive, `govern/install.sh`, `go install …/govern/v2/cmd/govern@v2.3.1` |
 | Linux, x86_64 and arm64        | Homebrew, the archive, `govern/install.sh`, `go install`                               |
-| Windows x64                    | `govern-2.3.0-windows-x64.zip`, checked against `SHA256SUMS`; no installer             |
+| Windows x64                    | `govern-2.3.1-windows-x64.zip`, checked against `SHA256SUMS`; no installer             |
+
+From 2.3.1 the Go module is `github.com/decionis/agentsafe/govern/v2`. Versions up to 2.2.0
+resolve at the old path, `github.com/decionis/agent-safe-pipeline/govern/v2`, from the archive.
 
 The GitHub Action, `uses: decionis/govern@v2`, fetches or builds the binary itself, on Windows
 runners too ([govern/README.md](./govern/README.md)).

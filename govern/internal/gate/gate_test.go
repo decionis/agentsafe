@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority/authoritytest"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/policy"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority/authoritytest"
+	"github.com/decionis/agentsafe/govern/v2/internal/command"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/policy"
 )
 
 // fakeHost records every surface the gate writes.

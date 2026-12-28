@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority/authoritytest"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority/authoritytest"
 )
 
 // fakeTerraform is a terraform that shows the named fixture and says what it

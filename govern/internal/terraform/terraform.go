@@ -17,7 +17,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
+	"github.com/decionis/agentsafe/govern/v2/internal/command"
 )
 
 // ActionType is the action a plan is decided as, as Sentinel names it.

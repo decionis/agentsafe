@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/report"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/terraform"
+	"github.com/decionis/agentsafe/govern/v2/internal/command"
+	"github.com/decionis/agentsafe/govern/v2/internal/report"
+	"github.com/decionis/agentsafe/govern/v2/internal/terraform"
 )
 
 const terraformUsage = `govern terraform: one verdict on a saved Terraform plan, then apply exactly it.

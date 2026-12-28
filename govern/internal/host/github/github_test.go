@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
 )
 
 func env(values map[string]string) host.Environment {

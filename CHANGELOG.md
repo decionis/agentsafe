@@ -3,6 +3,15 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Govern 2.3.1: the Go module moves to `github.com/decionis/agentsafe/govern/v2`, so
+  `go install github.com/decionis/agentsafe/govern/v2/cmd/govern@v2.3.1` works. Govern 2.3.0 was
+  released under the old path, `github.com/decionis/agent-safe-pipeline/govern/v2`, which resolves
+  from the read-only archive and has no 2.3.0, so `go install` of 2.3.0 fails at either path; the
+  archives, Homebrew and the action are unaffected. Versions up to 2.2.0 stay at the old path. The
+  binary is otherwise 2.3.0's. [Renaming the repository](./docs/project/rename.md).
+
 ## Library 1.8.0, runtime 1.8.0 — 2026-12-28
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise)

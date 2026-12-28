@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority/authoritytest"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority/authoritytest"
 )
 
 // The summary only ever adds: unreadable answers are unavailable, and a flag of

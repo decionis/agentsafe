@@ -18,14 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/change/facts"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/intent"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/policy"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/report"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority"
+	"github.com/decionis/agentsafe/govern/v2/internal/change"
+	"github.com/decionis/agentsafe/govern/v2/internal/change/facts"
+	"github.com/decionis/agentsafe/govern/v2/internal/command"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/intent"
+	"github.com/decionis/agentsafe/govern/v2/internal/policy"
+	"github.com/decionis/agentsafe/govern/v2/internal/report"
 )
 
 // FailOn says which verdict fails a step that wraps no command; a step that

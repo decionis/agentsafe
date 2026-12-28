@@ -21,17 +21,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/authority"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/command"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/gate"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/azurepipelines"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/generic"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/github"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/gitlab"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/host/jenkins"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/report"
-	"github.com/decionis/agent-safe-pipeline/govern/v2/internal/scaffold"
+	"github.com/decionis/agentsafe/govern/v2/internal/authority"
+	"github.com/decionis/agentsafe/govern/v2/internal/command"
+	"github.com/decionis/agentsafe/govern/v2/internal/gate"
+	"github.com/decionis/agentsafe/govern/v2/internal/host"
+	"github.com/decionis/agentsafe/govern/v2/internal/host/azurepipelines"
+	"github.com/decionis/agentsafe/govern/v2/internal/host/generic"
+	"github.com/decionis/agentsafe/govern/v2/internal/host/github"
+	"github.com/decionis/agentsafe/govern/v2/internal/host/gitlab"
+	"github.com/decionis/agentsafe/govern/v2/internal/host/jenkins"
+	"github.com/decionis/agentsafe/govern/v2/internal/report"
+	"github.com/decionis/agentsafe/govern/v2/internal/scaffold"
 )
 
 // Exit codes the command itself uses; a gated command's own code passes through.

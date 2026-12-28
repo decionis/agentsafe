@@ -1,4 +1,4 @@
-module github.com/decionis/agent-safe-pipeline/govern/v2
+module github.com/decionis/agentsafe/govern/v2
 
 go 1.22
 

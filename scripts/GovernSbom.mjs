@@ -30,7 +30,7 @@ const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 export const BUILD_COMMAND = 'CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w"';
 
 const REPOSITORY = "https://github.com/decionis/agentsafe";
-const MAIN_MODULE = "github.com/decionis/agent-safe-pipeline/govern/v2";
+const MAIN_MODULE = "github.com/decionis/agentsafe/govern/v2";
 
 /** The Go toolchain writes this ahead of the build information in every executable. */
 const MAGIC = Buffer.from("\xff Go buildinf:", "latin1");

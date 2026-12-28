@@ -15,7 +15,7 @@ import {
 } from "../../scripts/GovernSbom.mjs";
 import { archiveName, TARGETS } from "../../scripts/RenderGovernRelease.mjs";
 
-const MAIN = "github.com/decionis/agent-safe-pipeline/govern/v2";
+const MAIN = "github.com/decionis/agentsafe/govern/v2";
 const JCS_SUM = "h1:Qjzg8EOkrOTuWP7DqQ1FbYtcpEbeTzUoTN9bptp8FOU=";
 
 /** A varint as Go encodes lengths. */
