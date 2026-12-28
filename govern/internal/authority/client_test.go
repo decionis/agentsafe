@@ -269,6 +269,52 @@ func TestResponsesOutsideTheContractFailClosed(t *testing.T) {
 	}
 }
 
+func TestShadowEscalationWithWorkflowContract(t *testing.T) {
+	captured := capture(t, 100)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ESCALATE", "mode": "SHADOW", "action_hash": captured.Hash,
+			"decision_id": "decision-1", "dossier_id": "dossier-1",
+			"workflow_contract": map[string]any{
+				"workflow_key": "ci.deploy", "version": 1, "digest": captured.Hash,
+			},
+		})
+	}))
+	defer server.Close()
+	c, err := New(Options{BaseURL: server.URL, APIKey: func() string { return "test" }, AllowInsecureLoopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.EnforceAndBind(context.Background(), captured, Shadow, nil)
+	if d.FailClosed || d.Verdict != Escalate || d.DossierID != "dossier-1" || d.DecisionID != "decision-1" || d.Executable() {
+		t.Fatalf("shadow decision %+v", d)
+	}
+}
+
+func TestMalformedWorkflowContractIsRefused(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for name, pin := range map[string]any{
+		"null":              nil,
+		"missing digest":    map[string]any{"workflow_key": "ci", "version": 1},
+		"invalid digest":    map[string]any{"workflow_key": "ci", "version": 1, "digest": "bad"},
+		"unknown field":     map[string]any{"workflow_key": "ci", "version": 1, "digest": digest, "extra": true},
+		"invalid key":       map[string]any{"workflow_key": "ci deploy", "version": 1, "digest": digest},
+		"version zero":      map[string]any{"workflow_key": "ci", "version": 0, "digest": digest},
+		"version too large": map[string]any{"workflow_key": "ci", "version": int64(1) << 31, "digest": digest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(map[string]any{"workflow_contract": pin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strictDecode(data, &wireDecision{}) == nil {
+				t.Fatal("accepted malformed workflow contract")
+			}
+		})
+	}
+}
+
 func TestOversizedResponseFailsClosed(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "application/json")
