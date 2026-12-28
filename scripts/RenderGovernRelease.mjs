@@ -13,7 +13,11 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { extensionOf } from "./ArchiveExecutable.mjs";
-import { parseSums, TARGETS as FORMULA_TARGETS } from "./RenderHomebrewFormula.mjs";
+import {
+  checkReleaseCoordinates,
+  parseSums,
+  TARGETS as FORMULA_TARGETS,
+} from "./RenderHomebrewFormula.mjs";
 
 export const RELEASE_BASE = "https://github.com/decionis/agentsafe/releases/download";
 /**
@@ -25,8 +29,6 @@ export const TARGETS = [...FORMULA_TARGETS, "windows-x64"];
 /** The archive a govern version ships for a target: a tarball, or a zip for Windows. */
 export const archiveName = (version, target) =>
   `govern-${version}-${target}.${extensionOf(target)}`;
-const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
-const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 
 /**
  * The manifest for a govern version from the checksums of its five archives.
@@ -34,8 +36,7 @@ const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
  * builds on another would make the two paths' bytes a matter of luck.
  */
 export function renderManifest(version, tag, sums, base = RELEASE_BASE) {
-  if (!VERSION.test(version)) throw new Error(`not a version: ${version}`);
-  if (!TAG.test(tag)) throw new Error(`not a release tag: ${tag}`);
+  checkReleaseCoordinates(version, tag, "govern");
   const sha256 = {};
   for (const target of TARGETS) {
     const name = archiveName(version, target);

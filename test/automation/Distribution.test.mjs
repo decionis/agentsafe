@@ -441,8 +441,8 @@ describe("govern's distribution", () => {
     assert.match(script, /checksum mismatch .* refusing to install/);
     assert.match(script, /does not list .* refusing to install/);
     assert.match(script, /^REPO="decionis\/agentsafe"$/m);
-    assert.match(script, /"\$BASE\/\$tag\/\$archive"/);
-    assert.match(script, /"\$BASE\/\$tag\/SHA256SUMS"/);
+    assert.match(script, /"\$BASE\/\$tag_path\/\$archive"/);
+    assert.match(script, /"\$BASE\/\$tag_path\/SHA256SUMS"/);
     assert.doesNotMatch(script, /\$BASE\/v\$version/);
     assert.match(script, /GOVERN_RELEASE_TAG/);
     assert.match(script, /GOVERN_INSTALL_PREFIX/);
@@ -458,6 +458,29 @@ describe("govern's distribution", () => {
       script,
       /MINGW\* \| MSYS\* \| CYGWIN\* \| Windows_NT\) die "on Windows, download govern-<version>-windows-x64\.zip/,
     );
+  });
+
+  it("isolates a manual Govern release on master from the package publisher", async () => {
+    const workflow = parse(await read(".github/workflows/deploy.yml"));
+    const job = workflow.jobs["govern-release"];
+    assert.equal(workflow.on.workflow_dispatch.inputs.release_dry_run.default, true);
+    assert.match(job.if, /github.event_name == 'workflow_dispatch'/);
+    assert.match(job.if, /github.ref == 'refs\/heads\/master'/);
+    assert.match(job.if, /inputs.govern_version != ''/);
+    assert.match(workflow.jobs.release.if, /inputs.govern_version == ''/);
+    assert.deepEqual(job.needs, ["verify", "assurance", "govern", "govern-distribution"]);
+    assert.deepEqual(job.permissions, {
+      contents: "write",
+      "id-token": "write",
+      attestations: "write",
+    });
+    for (const step of job.steps.filter(
+      (step) =>
+        step.uses?.startsWith("actions/attest@") ||
+        step.run?.includes("bash scripts/cli/PublishGovernRelease.sh"),
+    )) {
+      assert.equal(step.if, "${{ !inputs.release_dry_run }}");
+    }
   });
 
   it("asks no packaging leg for a macOS runner", async () => {

@@ -227,7 +227,7 @@ runs:
           echo "source=build" >> "$GITHUB_OUTPUT"
           exit 0
         fi
-        tag="$(jq -r '.tag' release.json)"
+        tag="$(jq -r '.tag | @uri' release.json)"
         base="$(jq -r '.base' release.json)"
         case "$target" in
           windows-*) archive="govern-$version-$target.zip" ;;

@@ -31,6 +31,9 @@ describe("govern's release manifest", () => {
     assert.deepEqual(Object.keys(manifest.sha256).sort(), [...TARGETS].sort());
     assert.equal(manifest.sha256["linux-x64"], sum("d"));
     assert.equal(manifest.sha256["windows-x64"], sum("e"));
+    const standalone = renderManifest("2.0.0", "govern/v2.0.0", sums);
+    assert.deepEqual(standalone, { ...manifest, tag: "govern/v2.0.0" });
+    assert.throws(() => renderManifest("2.0.0", "govern/v2.0.1", sums), /not a release tag/);
     sums.delete("govern-2.0.0-windows-x64.zip");
     assert.throws(
       () => renderManifest("2.0.0", "v0.4.0", sums),

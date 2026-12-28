@@ -23,6 +23,14 @@ const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 /** A release tag: the repository's releases are tagged by the library's version, which the runtime's is not. */
 const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 
+/** A Govern archive may also be published under its own signed Go module tag. */
+export function checkReleaseCoordinates(version, tag, product) {
+  if (!VERSION.test(version)) throw new Error(`not a version: ${version}`);
+  if (!TAG.test(tag) && !(product === "govern" && tag === `govern/v${version}`)) {
+    throw new Error(`not a release tag: ${tag}`);
+  }
+}
+
 /** The SHA-256 of each archive named in a SHA256SUMS file, by file name. */
 export function parseSums(text) {
   const sums = new Map();
@@ -47,10 +55,9 @@ export function renderFormula(
   base = RELEASE_BASE,
   product = "agentsafe",
 ) {
-  if (!VERSION.test(version)) throw new Error(`not a version: ${version}`);
-  if (!TAG.test(tag)) throw new Error(`not a release tag: ${tag}`);
+  checkReleaseCoordinates(version, tag, product);
   if (!PRODUCTS.includes(product)) throw new Error(`not a product: ${product}`);
-  const values = { VERSION: version, TAG: tag, BASE: base };
+  const values = { VERSION: version, TAG: encodeURIComponent(tag), BASE: base };
   for (const target of TARGETS) {
     const name = `${product}-${version}-${target}.tar.gz`;
     const sum = sums.get(name);

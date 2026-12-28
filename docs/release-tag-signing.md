@@ -64,6 +64,22 @@ release that ships the same govern version leaves the existing tag alone. The co
 verify it with `tag=govern/vX.Y.Z`. A `go install` of a version whose tag does not verify
 against this policy is a build of someone else's commit.
 
+### Publishing a Govern-only release
+
+After the Govern changes have been reviewed and merged, dispatch the existing signing workflow on
+master with the version in `govern/VERSION`. The default is a dry run. It smoke-tests the five
+archives and uploads the manifest, checksums, installer and CycloneDX SBOM as a workflow artifact.
+
+```sh
+gh workflow run deploy.yml --repo decionis/agentsafe --ref master -f govern_version=2.3.0
+```
+
+To publish those assets, repeat the dispatch with `-f release_dry_run=false`. The workflow signs
+`govern/v2.3.0` at its tested commit, attests the files and publishes a release under that tag.
+AgentSafe's package versions and latest release continue on their own schedule. A retry on the same
+commit can finish a draft. The workflow checks the tag signature and every existing asset digest.
+Use the attached `govern-release.json` to update the Action, Azure DevOps and Jenkins pins.
+
 ## The Go verifier's module tag
 
 The Go implementation of the Verifying Provider Profile, `verifiers/envoy`, is a module of its

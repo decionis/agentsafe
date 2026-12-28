@@ -98,6 +98,19 @@ describe("the Homebrew formula renderer", () => {
     assert.doesNotMatch(formula, /\{\{/);
     assert.match(formula, /bin\.install_symlink libexec\/"govern"/);
     assert.match(formula, /govern run --mode shadow --host generic -- true/);
+    const standalone = renderFormula(
+      governTemplate,
+      "2.0.0",
+      "govern/v2.0.0",
+      governSums,
+      undefined,
+      "govern",
+    );
+    assert.ok(standalone.includes("/releases/download/govern%2Fv2.0.0/"));
+    assert.throws(
+      () => renderFormula(template, "1.2.3", "govern/v1.2.3", sums),
+      /not a release tag/,
+    );
     // The runtime's checksums never satisfy govern's formula, nor the reverse.
     assert.throws(
       () => renderFormula(governTemplate, "2.0.0", "v4.5.6", sums, undefined, "govern"),

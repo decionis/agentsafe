@@ -74,9 +74,9 @@ resolve() {
     | sed -E 's/^[[:space:]]*"(tag_name|name)": "([^"]*)".*$/\1 \2/' \
     | awk -v want="$1" -v suffix="-$os-$arch.tar.gz" '
         $1 == "tag_name" { tag = $2; next }
-        $1 == "name" && $2 ~ want && tag ~ /^v[0-9]/ {
+        $1 == "name" && $2 ~ want {
           v = $2; sub(/^govern-/, "", v); v = substr(v, 1, length(v) - length(suffix))
-          print tag " " v; exit
+          if (tag ~ /^v[0-9]/ || tag == "govern/v" v) { print tag " " v; exit }
         }
       '
 }
@@ -96,11 +96,14 @@ else
   [ -n "$found" ] || die "no release with an archive for $os-$arch was found; set GOVERN_VERSION"
 fi
 case "$version" in
+  *[!A-Za-z0-9._-]*) die "not a version: $version" ;;
   [0-9]*.[0-9]*.[0-9]*) ;;
   *) die "not a version: $version" ;;
 esac
 case "$tag" in
-  v[0-9]*) ;;
+  "govern/v$version") tag_path="govern%2Fv$version" ;;
+  *[!A-Za-z0-9._-]*) die "not a release tag: $tag" ;;
+  v[0-9]*) tag_path="$tag" ;;
   *) die "not a release tag: $tag" ;;
 esac
 
@@ -110,8 +113,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 say "Downloading $archive from release $tag"
-fetch -o "$work/$archive" "$BASE/$tag/$archive"
-fetch -o "$work/SHA256SUMS" "$BASE/$tag/SHA256SUMS"
+fetch -o "$work/$archive" "$BASE/$tag_path/$archive"
+fetch -o "$work/SHA256SUMS" "$BASE/$tag_path/SHA256SUMS"
 
 expected="$(grep -E "[[:space:]]$archive\$" "$work/SHA256SUMS" | awk '{ print $1 }' | head -n 1)"
 [ -n "$expected" ] || die "the release's SHA256SUMS does not list $archive; refusing to install"

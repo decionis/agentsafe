@@ -21,6 +21,7 @@ import { basename, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { checkReleaseCoordinates } from "./RenderHomebrewFormula.mjs";
 import { RELEASE_BASE, TARGETS } from "./RenderGovernRelease.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -30,8 +31,6 @@ export const BUILD_COMMAND = 'CGO_ENABLED=0 go build -trimpath -buildvcs=false -
 
 const REPOSITORY = "https://github.com/decionis/agentsafe";
 const MAIN_MODULE = "github.com/decionis/agent-safe-pipeline/govern/v2";
-const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
-const TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\w.-]+)?$/;
 
 /** The Go toolchain writes this ahead of the build information in every executable. */
 const MAGIC = Buffer.from("\xff Go buildinf:", "latin1");
@@ -234,8 +233,7 @@ function componentOf(dep) {
  * build in its settings.
  */
 export function renderSbom({ version, tag, archives, base = RELEASE_BASE, toolVersion }) {
-  if (!VERSION.test(version)) throw new Error(`not a version: ${version}`);
-  if (!TAG.test(tag)) throw new Error(`not a release tag: ${tag}`);
+  checkReleaseCoordinates(version, tag, "govern");
   const targets = archives.map((archive) => archive.target).sort();
   if (targets.join(" ") !== [...TARGETS].sort().join(" ")) {
     throw new Error(`the archives cover ${targets.join(", ")}, not every target`);
@@ -333,7 +331,7 @@ export function renderSbom({ version, tag, archives, base = RELEASE_BASE, toolVe
           { type: "documentation", url: `${REPOSITORY}/blob/master/docs/govern.md` },
           ...sorted.map((archive) => ({
             type: "distribution",
-            url: `${base}/${tag}/${archive.name}`,
+            url: `${base}/${encodeURIComponent(tag)}/${archive.name}`,
             hashes: [{ alg: "SHA-256", content: archive.sha256 }],
           })),
         ],

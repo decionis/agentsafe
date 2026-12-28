@@ -107,10 +107,16 @@ export function changedAreas(changed) {
 }
 
 function main() {
-  const decisions =
-    process.env["GITHUB_EVENT_NAME"] === "pull_request"
-      ? changedAreas(changedPaths(process.cwd()))
-      : everyArea("outside a pull request every area runs");
+  const event = process.env["GITHUB_EVENT_NAME"];
+  let decisions = everyArea("outside a pull request every area runs");
+  if (event === "pull_request") {
+    decisions = changedAreas(changedPaths(process.cwd()));
+  } else if (event === "workflow_dispatch" && process.env["GOVERN_RELEASE_VERSION"]) {
+    for (const [area, decision] of Object.entries(decisions)) {
+      decision.run = area === "govern" || area === "govern_distribution";
+      decision.reason = "manual Govern release";
+    }
+  }
   const output = process.env["GITHUB_OUTPUT"];
   for (const [area, decision] of Object.entries(decisions)) {
     process.stdout.write(`${area}: ${decision.run ? "run" : "skip"} (${decision.reason})\n`);
