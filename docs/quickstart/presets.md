@@ -10,14 +10,13 @@ and change it like any policy you wrote ([Enforce your own policy](./localpolicy
 alias agentsafe="npx -y @decionis/agentsafe@1"
 agentsafe policy init --preset coding
 agentsafe policy sign policy.yaml
-agentsafe mcp --discover -- <your MCP server> > server.profile.json # then sort its tools
-agentsafe mcp --mode shadow --profile server.profile.json \
-  --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
+agentsafe mcp --mode shadow --policy-bundle policy.jws --trust-jwks policy.jwks.json \
+  -- <your MCP server>
 ```
 
-`--discover` lists the server's tools into a profile for you to sort
-([your own server](../authority/mcp-server.md)); an MCP client starts the process in a directory
-of its own choosing, so give it absolute paths.
+Your policy decides on every tool the server lists
+([no profile needed](../authority/mcp-server.md#with-your-own-policy-no-profile)). An MCP client
+starts the process in a directory of its own choosing, so give it absolute paths.
 
 To watch a preset decide before writing anything, `mcp --demo` plays an agent against a synthetic
 server on the `coding`, `infrastructure` or `support` preset, with no key and no network:
