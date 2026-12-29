@@ -597,6 +597,9 @@ started. The event names the problem:
 - `MCP_PROFILE_INVALID`: finish sorting the skeleton. `errors` names each tool and field, with an
   example value.
 - `MCP_READ_GOVERNED`: a tool is in the profile and on `--read`; keep it in one.
+- `MCP_GUARDRAIL_INVALID`: the `AGENTSAFE_GUARDRAIL_*` variables name a guardrail only in part, or
+  with a value it does not take, or are set beside your own policy, which cannot read a guardrail's
+  verdict. `setting` names the variable; set them all with a Decionis key, or none.
 - `MCP_UPSTREAM_REQUIRED`: put the server's command after `--`, or name it with `--upstream`.
 - `MCP_UPSTREAM_AMBIGUOUS`: use `--` or `--upstream`, not both.
 - `MCP_UPSTREAM_INVALID`: `--upstream` must be an `https` URL, or plain `http` on loopback.
@@ -985,9 +988,9 @@ It does not forward:
   its own `DECIONIS_*` and `AGENTSAFE_*` variables from the server's environment; to keep the
   authority's key out of the server's reach entirely, run the proxy on
   [your own gateway](#on-your-own-gateway).
-- It does not inspect text, prompts or tool results itself. On your own gateway, `/mcp` can ask a
-  content guardrail about each governed call's arguments and bind its verdict as a signal
-  ([guardrails](../gateway/guardrails.md#mcp-tools)); `agentsafe mcp` over stdio does not ask one.
+- It does not inspect text, prompts or tool results itself. It can ask a content guardrail about
+  each governed call's arguments and bind the verdict as a signal, here and on your own gateway
+  ([guardrails](../gateway/guardrails.md#mcp-tools)).
 - It does not replace an upstream server's own authentication. It holds that credential for the
   agent, so the agent no longer needs it.
 - It does not make an unsafe tool safe. A read that changes something, named with `--read`, runs

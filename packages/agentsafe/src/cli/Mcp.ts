@@ -55,12 +55,16 @@ import { GATEWAY_STREAM } from "../gateway/Gateway.js";
 import {
   DEFAULT_AUTHORITY_ENDPOINT,
   GatewayConfigError,
+  GatewayConfigLoader,
   LOCAL_TENANT_ID,
   checkedUpstreamUrl,
   credentialHeaderAllowed,
   parseBoolean,
+  type GuardrailConfig,
 } from "../gateway/GatewayConfig.js";
 import { Upstream } from "../gateway/Upstream.js";
+import { configuredGuardrail } from "../guardrail/ConfiguredGuardrail.js";
+import type { GuardrailCheck } from "../guardrail/GuardrailCheck.js";
 import { SecurityEvents } from "../incident/SecurityEvents.js";
 import { EscalationResolver } from "../service/EscalationResolver.js";
 import { packageVersion } from "../Version.js";
@@ -170,6 +174,8 @@ export interface McpDependencies {
   readonly demoServer?: () => DemoServer;
   /** Builds the kernel your own policy is decided by; `@decionis/policy-kernel` when absent. */
   readonly loadKernel?: OwnPolicyOptions["loadKernel"];
+  /** Builds the content guardrail `AGENTSAFE_GUARDRAIL_*` names; Amazon Bedrock's when absent. */
+  readonly loadGuardrail?: (config: GuardrailConfig) => GuardrailCheck;
   /**
    * Where `agentsafe approve` reaches this process on your own policy;
    * loopback when absent. Null: no operator answers here (the demo's
@@ -180,6 +186,14 @@ export interface McpDependencies {
 
 /** How long a held call waits for an operator: the longest an intent may live. */
 export const LOCAL_HOLD_SECONDS = 300;
+
+/** The variable behind each guardrail setting, so a refusal names what the operator set. */
+const GUARDRAIL_VARIABLES: Readonly<Record<string, string>> = {
+  "guardrail.provider": "AGENTSAFE_GUARDRAIL_PROVIDER",
+  "guardrail.guardrailId": "AGENTSAFE_GUARDRAIL_ID",
+  "guardrail.guardrailVersion": "AGENTSAFE_GUARDRAIL_VERSION",
+  "guardrail.region": "AGENTSAFE_GUARDRAIL_REGION",
+};
 
 /** `--upstream-credential <header>=<file>`, checked: the header and the file its value is read from. */
 interface UpstreamCredential {
@@ -689,6 +703,35 @@ export async function runMcp(
     }
   }
 
+  // The content guardrail the environment names, asked about each governed
+  // call's arguments as the gateway asks its own. Half-configured is refused:
+  // an operator who asked for a guardrail must not get a proxy without one.
+  // The demo's calls are synthetic and discovery decides nothing, so neither asks.
+  let guardrail: GuardrailConfig | null = null;
+  if (!demoRun && !discover) {
+    try {
+      guardrail = GatewayConfigLoader.environmentGuardrail(io.env);
+    } catch (error) {
+      // The loader throws nothing else.
+      const invalid = error as GatewayConfigError;
+      refuse("MCP_GUARDRAIL_INVALID", {
+        setting: GUARDRAIL_VARIABLES[invalid.setting],
+        detail: invalid.message,
+      });
+      return;
+    }
+    // The kernel leaves a guardrail's verdict to hosted Decionis, so on your own policy it
+    // would refuse every call the policy allows. Said here, once, not on each call.
+    if (guardrail !== null && ownPolicy) {
+      refuse("MCP_GUARDRAIL_INVALID", {
+        setting: "AGENTSAFE_GUARDRAIL_PROVIDER",
+        detail:
+          "a guardrail's verdict is decided by Decionis, with a key; your own policy (--policy-bundle) cannot read it",
+      });
+      return;
+    }
+  }
+
   // The authority's settings are checked before any server starts; the demo's needs none.
   let keyed: ResolvedAuthority | null = null;
   if (!demoRun && !discover && !ownPolicy) {
@@ -1038,6 +1081,9 @@ export async function runMcp(
     tenantId,
     actor: { id: actorId, type: "AI_AGENT", runtime: "mcp" },
     audit,
+    ...(guardrail === null
+      ? {}
+      : { guardrail: (dependencies.loadGuardrail ?? configuredGuardrail)(guardrail) }),
     // With managed escalation, a held call is resumed when the agent makes it again.
     ...(presenceManaged && gate !== null
       ? { escalation: new EscalationResolver(MANAGED_ESCALATION, gate, audit, {}, null, gate) }
@@ -1098,6 +1144,7 @@ export async function runMcp(
       reads: [...reads],
       escalation: presenceManaged ? "MANAGED" : local !== null ? "LOCAL" : "NONE",
       // Absent from the line when there is none: JSON has no undefined.
+      guardrail: guardrail?.provider,
       evidenceFile,
     }),
   );

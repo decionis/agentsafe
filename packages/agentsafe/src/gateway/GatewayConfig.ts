@@ -2546,6 +2546,29 @@ export class GatewayConfigLoader {
    * one the authority lets live up to seven days.
    */
   /**
+   * The guardrail `AGENTSAFE_GUARDRAIL_*` names on its own, for a process with
+   * no configuration file (`agentsafe mcp`): the same settings, held to the
+   * same rules, with the default bounds. Null when none is set.
+   */
+  public static environmentGuardrail(
+    env: Readonly<Record<string, string | undefined>>,
+  ): GuardrailConfig | null {
+    const read = (name: string): string | null => {
+      const value = env[name]?.trim();
+      return value === undefined || value === "" ? null : value;
+    };
+    return GatewayConfigLoader.guardrail(
+      read(ENVIRONMENT.guardrailProvider)?.toLowerCase() ?? null,
+      read(ENVIRONMENT.guardrailId),
+      read(ENVIRONMENT.guardrailVersion),
+      read(ENVIRONMENT.guardrailRegion),
+      null,
+      DEFAULT_GUARDRAIL_TIMEOUT_MS,
+      DEFAULT_GUARDRAIL_MAX_CHARS,
+    );
+  }
+
+  /**
    * The guardrail, when one is named. A provider without its guardrail, or a
    * guardrail without a provider, is refused rather than run half-configured:
    * an operator who asked for a guardrail must not get a gateway without one.

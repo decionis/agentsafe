@@ -181,9 +181,16 @@ before the intent is captured. The verdict is bound as `signals.guardrail`, so o
 requests and tool calls alike. A tool named in `mcp.read` is not governed, so the guardrail is not
 asked about it.
 
-`agentsafe mcp`, the stdio proxy, has no guardrail setting and does not read `AGENTSAFE_GUARDRAIL_*`.
-To have a guardrail in front of an MCP server, serve it through
-[the gateway's `/mcp`](../authority/mcp-server.md#on-your-own-gateway).
+`agentsafe mcp`, the stdio proxy, does the same when `AGENTSAFE_GUARDRAIL_PROVIDER`,
+`AGENTSAFE_GUARDRAIL_ID` and `AGENTSAFE_GUARDRAIL_VERSION` are set (`AGENTSAFE_GUARDRAIL_REGION` is
+optional), with the default time and size bounds. Set only in part, they stop it from starting
+(`MCP_GUARDRAIL_INVALID`). It takes AWS credentials from its own environment, which a server it
+starts also receives; use [the gateway's `/mcp`](../authority/mcp-server.md#on-your-own-gateway) to
+keep them apart. `--demo` and `--discover` ask no guardrail.
+
+A guardrail needs Decionis to decide. The policy kernel leaves an intent that carries a guardrail's
+verdict to hosted Decionis (`material_signals_require_hosted`), so `agentsafe mcp` refuses to start
+with a guardrail and [your own policy](../quickstart/localpolicy.md) together.
 
 In your own process, hand `McpGuard` the check:
 

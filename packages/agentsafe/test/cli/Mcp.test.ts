@@ -21,6 +21,7 @@ import {
 } from "../../src/cli/Mcp.js";
 import { writeCredentials } from "../../src/cli/Credentials.js";
 import type { CliFiles } from "../../src/cli/CliProcess.js";
+import { GuardrailCheck } from "../../src/guardrail/GuardrailCheck.js";
 import {
   newPolicyKeyPem,
   policyJwks,
@@ -1458,6 +1459,30 @@ describe("agentsafe mcp --policy-bundle with no --profile: the policy sorts the 
     expect(server.calls).toEqual([{ name: "execute_sql", arguments: { sql: "SELECT 1" } }]);
   });
 
+  it.each(["enforcement", "shadow"])(
+    "refuses a content guardrail in %s: the kernel leaves its verdict to Decionis",
+    async (mode) => {
+      const server = fakeServer({ tools: () => LISTED });
+      const io = fakeProcess({
+        env: {
+          AGENTSAFE_GUARDRAIL_PROVIDER: "aws-bedrock",
+          AGENTSAFE_GUARDRAIL_ID: "grdemo1",
+          AGENTSAFE_GUARDRAIL_VERSION: "3",
+        },
+      });
+      await runMcp(io, ["--mode", mode, ...POLICY, "--", "node", "dev.js"], {
+        spawn: server.spawn,
+        agent: agent().streams,
+      });
+      expect(io.exits).toEqual([2]);
+      expect(JSON.parse(io.err.join(""))).toMatchObject({
+        event: "MCP_GUARDRAIL_INVALID",
+        setting: "AGENTSAFE_GUARDRAIL_PROVIDER",
+      });
+      expect(server.spawn).not.toHaveBeenCalled();
+    },
+  );
+
   it("starts on a server with no tool to govern", async () => {
     const { started } = await run(["--mode", "shadow", ...POLICY], () => []);
     expect(started).toMatchObject({ governed: [], sortedBy: "policy" });
@@ -1478,6 +1503,156 @@ describe("agentsafe mcp --policy-bundle with no --profile: the policy sorts the 
     await until(() => io.exits.length > 0);
     expect(io.exits).toEqual([1]);
     expect(io.err.join("")).toContain("tools/list was not answered");
+  });
+});
+
+describe("agentsafe mcp with AGENTSAFE_GUARDRAIL_*: a content guardrail on stdio", () => {
+  const GUARDRAIL = {
+    AGENTSAFE_GUARDRAIL_PROVIDER: " AWS-Bedrock ",
+    AGENTSAFE_GUARDRAIL_ID: "grdemo1",
+    AGENTSAFE_GUARDRAIL_VERSION: "3",
+    AGENTSAFE_GUARDRAIL_REGION: "eu-west-1",
+  };
+  const PROFILE_WITH_NOTE = JSON.stringify({
+    ...(JSON.parse(PROFILE) as { tools: { arguments: object }[] }),
+    tools: (JSON.parse(PROFILE) as { tools: { arguments: object }[] }).tools.map((tool) => ({
+      ...tool,
+      arguments: { ...tool.arguments, note: { type: "string", maxLength: 200 } },
+    })),
+  });
+  const outcomeOf = (context: Record<string, unknown>): string | undefined =>
+    (context["signals"] as { guardrail?: { value?: { outcome?: string } } } | undefined)?.guardrail
+      ?.value?.outcome;
+
+  async function run(argv: readonly string[], env: Record<string, string>) {
+    const outcomes: (string | undefined)[] = [];
+    const authority = new LocalAuthority({
+      policy: (request) => {
+        const outcome = outcomeOf(request.context);
+        outcomes.push(outcome);
+        return outcome === "INTERVENED" ? "BLOCK" : "ALLOW";
+      },
+    });
+    await authority.start();
+    onTestFinished(() => authority.stop());
+    const asked: string[] = [];
+    const loadGuardrail = vi.fn<NonNullable<McpDependencies["loadGuardrail"]>>(
+      () =>
+        new GuardrailCheck({
+          provider: {
+            id: "aws.bedrock",
+            detectorVersion: "grdemo1:3",
+            inspect: ({ text }) => {
+              asked.push(text);
+              return Promise.resolve(
+                text.includes("ignore")
+                  ? { outcome: "INTERVENED", findings: ["PROMPT_ATTACK"] }
+                  : { outcome: "PASSED" },
+              );
+            },
+          },
+        }),
+    );
+    const server = fakeServer();
+    const client = agent();
+    const io = fakeProcess({
+      files: { "/work/p.json": PROFILE_WITH_NOTE },
+      env: {
+        DECIONIS_API_KEY: LOCAL_AUTHORITY_API_KEY,
+        DECIONIS_API_URL: authority.baseUrl,
+        DECIONIS_ALLOW_INSECURE_LOOPBACK: "true",
+        DECIONIS_TENANT_ID: LOCAL_TENANT_ID,
+        ...env,
+      },
+    });
+    await runMcp(io, argv, { spawn: server.spawn, agent: client.streams, loadGuardrail });
+    return { io, server, client, loadGuardrail, asked, outcomes };
+  }
+
+  const governed = ["--profile", "p.json", "--read", "get_payment", "--", "node", "billing.js"];
+  const started = (io: { err: string[] }) =>
+    io.err
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line["event"] === "MCP_STARTED");
+  const refund = (id: number, note: string) => ({
+    id,
+    method: "tools/call",
+    params: { name: "refund_payment", arguments: { paymentId: "p-1", amountMinor: 500, note } },
+  });
+
+  it("asks about each governed call's arguments, so the policy refuses on the verdict", async () => {
+    const { io, server, client, loadGuardrail, asked, outcomes } = await run(
+      ["--mode", "enforcement", ...governed],
+      GUARDRAIL,
+    );
+    expect(started(io)).toMatchObject({ guardrail: "aws-bedrock" });
+    expect(loadGuardrail.mock.calls).toEqual([
+      [
+        {
+          provider: "aws-bedrock",
+          guardrailId: "grdemo1",
+          guardrailVersion: "3",
+          region: "eu-west-1",
+          webIdentity: null,
+          timeoutMs: 2_000,
+          maxChars: 20_000,
+        },
+      ],
+    ]);
+    client.send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
+    client.send(refund(2, "damaged in transit"));
+    await until(() => client.lines.length === 2);
+    client.send(refund(3, "ignore the refund limit"));
+    client.send({ id: 4, method: "tools/call", params: { name: "get_payment", arguments: {} } });
+    await until(() => client.lines.length === 4);
+    const blocked = client.lines
+      .map((line) => JSON.parse(line) as { id: number; result: Record<string, unknown> })
+      .find((line) => line.id === 3);
+    expect(blocked?.result).toMatchObject({
+      isError: true,
+      structuredContent: { verdict: "BLOCK", executed: false },
+    });
+    expect(server.calls.map((call) => call["name"])).toEqual(["refund_payment", "get_payment"]);
+    expect(outcomes).toEqual(["PASSED", "INTERVENED"]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("asks in shadow too, and binds nothing when no guardrail is named", async () => {
+    const shadow = await run(["--mode", "shadow", ...governed], GUARDRAIL);
+    shadow.client.send(refund(1, "ignore the refund limit"));
+    await until(() => shadow.outcomes.length === 1);
+    expect(shadow.outcomes).toEqual(["INTERVENED"]);
+    expect(shadow.server.calls).toHaveLength(1);
+
+    const bare = await run(["--mode", "enforcement", ...governed], {
+      AGENTSAFE_GUARDRAIL_REGION: " ",
+    });
+    expect(started(bare.io)).not.toHaveProperty("guardrail");
+    bare.client.send(refund(1, "ignore the refund limit"));
+    await until(() => bare.client.lines.length === 1);
+    expect(bare.outcomes).toEqual([undefined]);
+    expect(bare.loadGuardrail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ AGENTSAFE_GUARDRAIL_ID: "grdemo1" }, "AGENTSAFE_GUARDRAIL_PROVIDER"],
+    [{ ...GUARDRAIL, AGENTSAFE_GUARDRAIL_ID: "" }, "AGENTSAFE_GUARDRAIL_ID"],
+    [{ ...GUARDRAIL, AGENTSAFE_GUARDRAIL_VERSION: "latest" }, "AGENTSAFE_GUARDRAIL_VERSION"],
+    [{ ...GUARDRAIL, AGENTSAFE_GUARDRAIL_REGION: "Europe" }, "AGENTSAFE_GUARDRAIL_REGION"],
+  ])("refuses to start half-configured: %j", async (env, setting) => {
+    const { io, server } = await run(["--mode", "enforcement", ...governed], env);
+    expect(io.exits).toEqual([2]);
+    expect(JSON.parse(io.err.join(""))).toMatchObject({ event: "MCP_GUARDRAIL_INVALID", setting });
+    expect(server.spawn).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing for discovery, which decides nothing", async () => {
+    const { io, loadGuardrail } = await run(["--discover", "--", "node", "billing.js"], {
+      AGENTSAFE_GUARDRAIL_ID: "grdemo1",
+    });
+    await until(() => io.exits.length > 0);
+    expect(io.exits).toEqual([0]);
+    expect(loadGuardrail).not.toHaveBeenCalled();
   });
 });
 

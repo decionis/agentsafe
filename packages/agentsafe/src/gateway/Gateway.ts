@@ -77,8 +77,8 @@ import { NoHostedAuthority } from "../edge/NoHostedAuthority.js";
 import { EdgeRuntime, type EdgeRuntimeOptions } from "../service/EdgeRuntime.js";
 import { EffectEvidenceRegister } from "../adapters/EffectEvidenceRegister.js";
 import { ChainJournal } from "../audit/ChainJournal.js";
-import { BedrockGuardrailProvider } from "../guardrail/BedrockGuardrailProvider.js";
-import { GuardrailCheck } from "../guardrail/GuardrailCheck.js";
+import { configuredGuardrail } from "../guardrail/ConfiguredGuardrail.js";
+import type { GuardrailCheck } from "../guardrail/GuardrailCheck.js";
 import { GuardrailText } from "../guardrail/GuardrailContent.js";
 import { HashChain, type ChainFields } from "../audit/HashChain.js";
 import { EVIDENCE_STREAM, HashChainedAuditSink } from "../audit/HashChainedAuditSink.js";
@@ -1540,18 +1540,7 @@ export class Gateway {
 
   /** The guardrail the configuration names, or none. */
   private static guardrailOf(config: GatewayConfig): GuardrailCheck | null {
-    const section = config.guardrail;
-    if (section === null) return null;
-    return new GuardrailCheck({
-      provider: new BedrockGuardrailProvider({
-        guardrailId: section.guardrailId,
-        guardrailVersion: section.guardrailVersion,
-        ...(section.region === null ? {} : { region: section.region }),
-        ...(section.webIdentity === null ? {} : { webIdentity: section.webIdentity }),
-      }),
-      timeoutMs: section.timeoutMs,
-      maxChars: section.maxChars,
-    });
+    return config.guardrail === null ? null : configuredGuardrail(config.guardrail);
   }
 
   /**
