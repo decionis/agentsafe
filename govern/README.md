@@ -18,7 +18,7 @@ refusal, and the command does not run.
 > [`decionis/agentsafe`](https://github.com/decionis/agentsafe).
 > [`decionis/govern`](https://github.com/decionis/govern) is the address GitHub workflows use
 > (`uses: decionis/govern@v2`; `v1` is the earlier node20 action, which spoke the evaluate-decision
-> API) and the Marketplace listing. The version here is `2.3.1` ([`VERSION`](./VERSION)).
+> API) and the Marketplace listing. The version here is `2.3.2` ([`VERSION`](./VERSION)).
 
 ## What one governed step is
 
@@ -133,7 +133,7 @@ installer otherwise takes the newest release that carries one.
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Installer      | `curl -fsSL https://raw.githubusercontent.com/decionis/agentsafe/master/govern/install.sh \| sh`                                   |
 | Homebrew       | `brew tap decionis/agent-safe https://github.com/decionis/agentsafe && brew trust decionis/agent-safe && brew install govern`      |
-| Go             | `go install github.com/decionis/agentsafe/govern/v2/cmd/govern@v2.3.1`                                                             |
+| Go             | `go install github.com/decionis/agentsafe/govern/v2/cmd/govern@v2.3.2`                                                             |
 | By hand        | download the archive and `SHA256SUMS` from the release, `shasum -a 256 -c SHA256SUMS`, extract, put `govern` on the path           |
 | Windows        | download `govern-<version>-windows-x64.zip` and `SHA256SUMS`, check the zip against the list, unpack, put `govern.exe` on the path |
 | GitHub Actions | `uses: decionis/govern@v2` (the action builds or fetches the binary itself, on Windows runners too)                                |

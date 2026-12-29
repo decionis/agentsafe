@@ -320,7 +320,7 @@ the agent never holds the value.
 
 ## With your own policy, no profile
 
-In releases after 1.8.1, [a policy you signed yourself](../quickstart/localpolicy.md) sorts the tools
+From 1.9.0, [a policy you signed yourself](../quickstart/localpolicy.md) sorts the tools
 for you. Leave `--profile` out, and every tool the server lists when AgentSafe starts is decided by
 your policy:
 

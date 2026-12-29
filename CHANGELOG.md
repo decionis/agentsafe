@@ -3,6 +3,42 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Library 1.9.0, runtime 1.9.0 — 2026-12-31
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),
+with a security fix. **Upgrade if your gateway configures both `guardrail` and `mcp`.** It also lets
+`agentsafe mcp` run on your own signed policy with no tool profile, adds a preset for Linear and Jira,
+and ships Govern 2.3.2. The library is unchanged apart from its version.
+
+- Runtime, security fix (GHSA-f93j-44xm-c7vh, reported by langqqwu): a gateway's content guardrail is
+  now asked about governed tool calls through `/mcp`, as it is about HTTP requests, and its verdict is
+  bound as `signals.guardrail`. Before, those calls reached the authority without a verdict, so a
+  policy that refuses only on one could allow a call the guardrail would have flagged. HTTP requests,
+  the trusted executor and gateways without a guardrail are not affected. **What to do:** upgrade;
+  no setting changes. Each governed tool call now makes one guardrail request, in shadow as well.
+  [Guardrails](./docs/gateway/guardrails.md#mcp-tools).
+- Runtime: `agentsafe mcp` over stdio asks the guardrail `AGENTSAFE_GUARDRAIL_PROVIDER`, `_ID`,
+  `_VERSION` and `_REGION` name; it ignored them before. **What to do:** if they are set where you run
+  `agentsafe mcp`, set the provider, id and version with a Decionis key, or none. Set in part, or
+  beside `--policy-bundle`, they stop it from starting (`MCP_GUARDRAIL_INVALID`).
+- Runtime: `agentsafe mcp` needs no `--profile` with your own policy (`--policy-bundle` and
+  `--trust-jwks`). The policy decides on every tool the server lists at start, by name and arguments,
+  except those named with `--read`. A tool no rule matches waits for a person, and a tool the server
+  adds later stays hidden until the next start. A policy that ends by allowing everything else, as the
+  `payments` preset does, allows every such tool: start from another preset. A command that names a
+  profile behaves as before, and a Decionis key still needs one.
+  [Your own policy, no profile](./docs/authority/mcp-server.md#with-your-own-policy-no-profile).
+- Runtime: `agentsafe policy init --preset tracker` writes a policy for an agent working tickets
+  through Linear or Jira MCP servers: reads, new issues and new comments are allowed, edits and
+  transitions wait for a person, and deleting an issue or a project is refused. Contributed by
+  @allyxzs. [Policy presets](./docs/quickstart/presets.md#tracker).
+- Runtime: `policy init` and `policy sign` print an `agentsafe mcp` command that starts. `policy init`
+  printed one that was refused for want of `--mode` and `--profile`.
+- Govern 2.3.2: Govern accepts a decision that names the workflow contract it was made under
+  (`workflow_contract`), and refuses one whose key, version or digest is malformed. Before, any
+  decision carrying the field failed closed. **What to do:** upgrade Govern if your workspace pins
+  workflow contracts.
+
 ## Library 1.8.1, runtime 1.8.1 — 2026-12-28
 
 A patch release that ships Govern 2.3.1, so `go install` of Govern works again. The library and the
