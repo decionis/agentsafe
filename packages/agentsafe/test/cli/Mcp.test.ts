@@ -29,6 +29,7 @@ import {
   signPolicy,
   starterPolicy,
 } from "../../src/edge/PolicyBundle.js";
+import { presetPolicy } from "../../src/edge/PolicyPresets.js";
 import { demoPolicy, startDemoAuthority } from "../../src/gateway/DemoAuthority.js";
 import { LOCAL_TENANT_ID } from "../../src/gateway/GatewayConfig.js";
 import { verifyAuditChain } from "../../src/verify/VerifyAuditChain.js";
@@ -80,7 +81,12 @@ const TOOLS = [
 
 /** A synthetic MCP server as a child process: its stdin read as lines, its answers on stdout. */
 function fakeServer(
-  options: { readonly protocolVersion?: string; readonly exitOnStart?: boolean } = {},
+  options: {
+    readonly protocolVersion?: string;
+    readonly exitOnStart?: boolean;
+    /** What `tools/list` answers; one that throws is a JSON-RPC error. */
+    readonly tools?: () => readonly object[];
+  } = {},
 ) {
   const calls: Record<string, unknown>[] = [];
   const stdout = new PassThrough();
@@ -95,6 +101,15 @@ function fakeServer(
         buffer = buffer.slice(newline + 1);
         newline = buffer.indexOf("\n");
         if (message.kind !== "request") continue;
+        let tools: readonly object[] = TOOLS;
+        try {
+          if (message.method === "tools/list" && options.tools !== undefined)
+            tools = options.tools();
+        } catch {
+          const error = { code: -32_603, message: "Internal error" };
+          stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error })}\n`);
+          continue;
+        }
         const result =
           message.method === "initialize"
             ? {
@@ -103,7 +118,7 @@ function fakeServer(
                 serverInfo: { name: "Billing", version: "1.0.0" },
               }
             : message.method === "tools/list"
-              ? { tools: TOOLS }
+              ? { tools }
               : (calls.push(message.params ?? {}), { content: [{ type: "text", text: "done" }] });
         stdout.write(`${resultLine(message.id, result)}\n`);
       }
@@ -1328,6 +1343,141 @@ describe("agentsafe mcp: refusals in full", () => {
     await run;
     expect(io.exits).toEqual([2]);
     expect(JSON.parse(io.err.join(""))).toEqual(line);
+  });
+});
+
+describe("agentsafe mcp --policy-bundle with no --profile: the policy sorts the tools", () => {
+  const operator = policySigningKey(newPolicyKeyPem());
+  const directory = mkdtempSync(join(tmpdir(), "mcp-policy-sorts-"));
+  const jwksFile = join(directory, "policy.jwks.json");
+  const bundleFile = join(directory, "policy.jws");
+  writeFileSync(jwksFile, JSON.stringify(policyJwks(operator)));
+  writeFileSync(
+    bundleFile,
+    signPolicy({
+      policy: readPolicyFile(presetPolicy("coding")),
+      key: operator,
+      orgId: LOCAL_TENANT_ID,
+      issuedAt: Date.now() / 1_000 - 60,
+      days: 1,
+    }).token,
+  );
+  const POLICY = ["--policy-bundle", bundleFile, "--trust-jwks", jwksFile];
+  const SQL = { type: "object", properties: { sql: { type: "string" } }, required: ["sql"] };
+  const LISTED = [
+    { name: "execute_sql", inputSchema: SQL },
+    { name: "get_file_contents", annotations: { readOnlyHint: true } },
+    { name: "delete_repository" },
+    { name: "whoami" },
+    { name: "not a name" },
+  ];
+
+  async function run(argv: readonly string[], listed: () => readonly object[] = () => LISTED) {
+    const server = fakeServer({ tools: listed });
+    const client = agent();
+    const io = fakeProcess({ files: { "/work/p.json": PROFILE } });
+    await runMcp(io, [...argv, "--", "node", "dev.js"], {
+      spawn: server.spawn,
+      agent: client.streams,
+    });
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const before = client.lines.length;
+      client.send({ id: before + 1, method: "tools/call", params: { name, arguments: args } });
+      await until(() => client.lines.length === before + 1);
+      return (JSON.parse(client.lines[before] as string) as { result: Record<string, unknown> })
+        .result;
+    };
+    const started = io.err
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line["event"] === "MCP_STARTED");
+    return { io, server, client, call, started };
+  }
+
+  it("decides each tool on the policy: allowed runs, refused and undescribed ones do not", async () => {
+    const { server, client, call, started } = await run([
+      "--mode",
+      "enforcement",
+      "--read",
+      "whoami",
+      ...POLICY,
+    ]);
+    expect(started).toMatchObject({
+      authority: "local/policy",
+      sortedBy: "policy",
+      governed: ["execute_sql", "get_file_contents", "delete_repository"],
+      hidden: ["not a name"],
+      reads: ["whoami"],
+    });
+    expect(await call("execute_sql", { sql: "SELECT 1" })).not.toHaveProperty("isError");
+    expect(await call("get_file_contents", { path: "README.md" })).not.toHaveProperty("isError");
+    expect(await call("whoami", {})).not.toHaveProperty("isError");
+    expect(server.calls.map((made) => made["name"])).toEqual([
+      "execute_sql",
+      "get_file_contents",
+      "whoami",
+    ]);
+    expect(await call("execute_sql", { sql: "DROP TABLE users" })).toMatchObject({
+      structuredContent: { verdict: "BLOCK", executed: false },
+    });
+    expect(await call("delete_repository", { name: "x" })).toMatchObject({
+      structuredContent: { verdict: "ESCALATE", executed: false },
+    });
+    expect(await call("not a name", {})).toMatchObject({
+      structuredContent: { verdict: null, executed: false, reason: "MCP_TOOL_NOT_BOUND" },
+    });
+    expect(server.calls).toHaveLength(3);
+    client.send({ id: 99, method: "tools/list" });
+    await until(() => client.lines.some((line) => line.includes('"id":99')));
+    const listed = JSON.parse(client.lines.at(-1) as string) as {
+      result: { tools: { name: string }[] };
+    };
+    expect(listed.result.tools.map((tool) => tool.name)).toEqual([
+      "execute_sql",
+      "get_file_contents",
+      "delete_repository",
+      "whoami",
+    ]);
+  });
+
+  it("refuses a tool the server adds after the start", async () => {
+    let tools: readonly object[] = LISTED;
+    const { server, call } = await run(["--mode", "enforcement", ...POLICY], () => tools);
+    tools = [...LISTED, { name: "get_everything" }];
+    expect(await call("get_everything", {})).toMatchObject({
+      structuredContent: { executed: false, reason: "MCP_TOOL_NOT_BOUND" },
+    });
+    expect(server.calls).toEqual([]);
+  });
+
+  it("hands the server only the arguments that were decided, never a __proto__ beside them", async () => {
+    const { server, client } = await run(["--mode", "enforcement", ...POLICY]);
+    client.streams.input.write(
+      '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_sql","arguments":{"sql":"SELECT 1","__proto__":{"a":1}}}}\n',
+    );
+    await until(() => client.lines.length === 1);
+    expect(server.calls).toEqual([{ name: "execute_sql", arguments: { sql: "SELECT 1" } }]);
+  });
+
+  it("starts on a server with no tool to govern", async () => {
+    const { started } = await run(["--mode", "shadow", ...POLICY], () => []);
+    expect(started).toMatchObject({ governed: [], sortedBy: "policy" });
+    expect(started).not.toHaveProperty("hidden");
+  });
+
+  it("still takes a profile, which alone then says what is governed", async () => {
+    const { started } = await run(["--mode", "shadow", "--profile", "p.json", ...POLICY]);
+    expect(started).toMatchObject({ governed: ["refund_payment"] });
+    expect(started).not.toHaveProperty("sortedBy");
+  });
+
+  it("stops when the server does not list its tools", async () => {
+    const { io, started } = await run(["--mode", "shadow", ...POLICY], () => {
+      throw new Error("no list");
+    });
+    expect(started).toBeUndefined();
+    await until(() => io.exits.length > 0);
+    expect(io.exits).toEqual([1]);
+    expect(io.err.join("")).toContain("tools/list was not answered");
   });
 });
 

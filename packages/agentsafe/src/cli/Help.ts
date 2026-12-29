@@ -26,6 +26,7 @@ export function usage(version: string): string {
     "                       when the agent makes the same call again (else AGENTSAFE_PRESENCE_MANAGED);",
     "                       --evidence-file PATH appends every line for the operator to a file as well",
     "                       (else AGENTSAFE_EVIDENCE_FILE);",
+    "                       with your own policy (--policy-bundle, --trust-jwks) no profile is needed;",
     "                       --discover prints a profile skeleton of the server's tools;",
     "                       --demo fronts a built-in synthetic server: nothing to install or configure;",
     "                       --scenario coding|infrastructure|support plays that agent on its preset instead of billing)",

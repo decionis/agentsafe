@@ -60,9 +60,8 @@ export function runPolicy(io: CliProcess, argv: readonly string[]): void {
 /** How to run on a signed policy, in shadow: each command starts as printed, once its blanks are filled. */
 function runOn(bundle: string, jwks: string): readonly string[] {
   return [
-    "In front of an MCP server, list its tools, sort them, then run it in shadow:",
-    "  agentsafe mcp --discover -- <your MCP server> > server.mcp.json",
-    `  agentsafe mcp --mode shadow --profile server.mcp.json --policy-bundle ${bundle} --trust-jwks ${jwks} -- <your MCP server>`,
+    "In front of an MCP server, in shadow:",
+    `  agentsafe mcp --mode shadow --policy-bundle ${bundle} --trust-jwks ${jwks} -- <your MCP server>`,
     "In front of an HTTP service, in shadow:",
     `  agentsafe proxy --upstream <url> --policy-bundle ${bundle} --trust-jwks ${jwks}`,
     "In shadow nothing is refused; --mode enforcement enforces the policy.",

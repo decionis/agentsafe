@@ -71,6 +71,13 @@ server lists, because it is not an MCP server. Listing it as one would be false 
    moment it appeared.
 2. **Hide and refuse them until a person sorts them** into the profile (governed) or `--read`
    (forwarded without a decision). **Chosen.** `--discover` prints the skeleton to sort.
+3. **Let the operator's own signed policy decide on them.** Added 2026-12-29, for `--policy-bundle`
+   only. The profile was a second hand-written file that a policy on `context.mcp_tool` did not need,
+   and it stood between signing a policy and running on it. Every tool listed at start is governed,
+   never forwarded undecided, so option 1's ungoverned path does not open; an action no rule matches
+   escalates; a tool that appears later stays hidden until a restart; and `readOnlyHint` frees
+   nothing. The cost is a policy whose last rule allows everything, which now reaches every tool; the
+   page says so. With a Decionis key the profile stays required.
 
 ## Decision
 

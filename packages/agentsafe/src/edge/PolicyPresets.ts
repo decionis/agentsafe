@@ -95,9 +95,8 @@ function header(preset: PolicyPreset, lines: readonly string[]): string {
 ${lines.map((line) => `# ${line}`).join("\n")}
 #
 #   agentsafe policy sign policy.yaml
-#   agentsafe mcp --discover -- <your MCP server> > server.mcp.json    (then sort its tools)
-#   agentsafe mcp --mode shadow --profile server.mcp.json \\
-#     --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
+#   agentsafe mcp --mode shadow --policy-bundle policy.jws --trust-jwks policy.jwks.json \\
+#     -- <your MCP server>
 #   agentsafe proxy --upstream <url> --policy-bundle policy.jws --trust-jwks policy.jwks.json
 #
 # In shadow, which proxy starts in, every call runs and the decision is recorded. Use

@@ -318,6 +318,35 @@ the agent never holds the value.
 }
 ```
 
+## With your own policy, no profile
+
+In releases after 1.8.1, [a policy you signed yourself](../quickstart/localpolicy.md) sorts the tools
+for you. Leave `--profile` out, and every tool the server lists when AgentSafe starts is decided by
+your policy:
+
+```bash
+npx -y @decionis/agentsafe@1 mcp --mode shadow \
+  --policy-bundle /ABSOLUTE/PATH/TO/policy.jws \
+  --trust-jwks /ABSOLUTE/PATH/TO/policy.jwks.json \
+  -- node /ABSOLUTE/PATH/TO/billing-server.js
+```
+
+- **The policy reads the tool's name and arguments**, as `context.mcp_tool` and
+  `context.agent_safe.action.parameters`. A tool no rule matches waits for a person, so a tool you
+  have not thought about is held, not run.
+- **A rule that allows everything else allows every tool.** The `payments` preset, which
+  `policy init` writes with no `--preset`, ends in one. In front of an MCP server, start from
+  `coding`, `infrastructure`, `support`, `database`, `tracker` or `strict`.
+- **`--read <tool>` still forwards a tool without a decision.** The server's own `readOnlyHint` does
+  not: it is a hint from the server being governed.
+- **A tool the server adds later is hidden** until AgentSafe starts again.
+- Every argument is bound and hashed as the agent sent it, and the server validates it. `action` is
+  `tool.<name>` and `target` is `<server>:<name>`. To name them yourself, to bind a subject or to
+  refuse an argument you did not list, write a profile.
+
+`MCP_STARTED` says `"sortedBy": "policy"` and lists what is governed. A tool whose name an intent
+cannot carry, one with a space for example, is in `hidden` and is neither listed nor called.
+
 ## Move to Decionis
 
 With no key, the local demo authority decides with a synthetic policy. Its start line,
@@ -561,7 +590,8 @@ started. The event names the problem:
 - `MCP_DEMO_EXCLUSIVE`: `--demo` brings its own server, profile and authority. Remove the option
   the event names, such as `--profile`, `--read`, `--upstream` or a command after `--`.
 - `MCP_MODE_REQUIRED`: add `--mode SHADOW` or `--mode ENFORCEMENT`; there is no default.
-- `MCP_PROFILE_REQUIRED`: add `--profile` with the profile's absolute path.
+- `MCP_PROFILE_REQUIRED`: add `--profile` with the profile's absolute path, or decide on
+  [your own policy](#with-your-own-policy-no-profile).
 - `MCP_PROFILE_UNREADABLE`: use an absolute path. The event's `cwd` is where the client started
   AgentSafe.
 - `MCP_PROFILE_INVALID`: finish sorting the skeleton. `errors` names each tool and field, with an
@@ -618,7 +648,7 @@ Over stdio, started by the MCP client, as in
 
 - `--mode <m>`: `SHADOW` or `ENFORCEMENT`; required, no default.
 - `--profile <f>`: the [MCP Tool Profile](../../spec/profiles/mcp/v1/README.md) of the governed
-  tools; required.
+  tools; required, except [with your own policy](#with-your-own-policy-no-profile).
 - `--read <tool>`: a tool forwarded without a decision; repeat for each.
 - `--actor <id>`: the intent's actor; else `AGENTSAFE_MCP_ACTOR`, else `mcp-agent`.
 - `--tenant <uuid>`: the Decionis organization, with a key; else `DECIONIS_TENANT_ID`, else the

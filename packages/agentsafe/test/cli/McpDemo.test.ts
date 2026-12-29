@@ -1027,7 +1027,7 @@ describe("agentsafe mcp --demo: refusals", () => {
       "Your agents act only within the authority you delegate, and every decision leaves a record an auditor can check.",
     ]);
     const mcp = text.split("\n").findIndex((line) => line.startsWith("  mcp "));
-    expect(text.split("\n").slice(mcp, mcp + 13)).toEqual([
+    expect(text.split("\n").slice(mcp, mcp + 14)).toEqual([
       "  mcp                  Govern an MCP server's tools: an MCP server on stdio in front of it",
       "                       (--mode SHADOW|ENFORCEMENT --profile FILE [--read TOOL]... -- <server command>,",
       "                       or --upstream URL [--upstream-credential HEADER=FILE] for streamable HTTP;",
@@ -1038,6 +1038,7 @@ describe("agentsafe mcp --demo: refusals", () => {
       "                       when the agent makes the same call again (else AGENTSAFE_PRESENCE_MANAGED);",
       "                       --evidence-file PATH appends every line for the operator to a file as well",
       "                       (else AGENTSAFE_EVIDENCE_FILE);",
+      "                       with your own policy (--policy-bundle, --trust-jwks) no profile is needed;",
       "                       --discover prints a profile skeleton of the server's tools;",
       "                       --demo fronts a built-in synthetic server: nothing to install or configure;",
       "                       --scenario coding|infrastructure|support plays that agent on its preset instead of billing)",

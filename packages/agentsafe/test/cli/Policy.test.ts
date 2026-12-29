@@ -33,12 +33,12 @@ function stored(io: FakeProcess, path: string): string {
 }
 
 describe("agentsafe policy init", () => {
-  // `agentsafe mcp` has no default mode and needs a profile: a printed command without
-  // either is refused, which is what a first run met.
+  // `agentsafe mcp` has no default mode: a printed command without one is refused, which
+  // is what a first run met. Your own policy needs no profile.
   it.each([
     ["policy init", ["init", "--preset", "coding"]],
     ["policy sign", ["sign", "policy.yaml"]],
-  ] as const)("%s prints mcp commands that name what mcp requires", (_command, argv) => {
+  ] as const)("%s prints an mcp command that names what mcp requires", (_command, argv) => {
     const io = fakeProcess({ cwd: CWD });
     runPolicy(io, ["init", "--preset", "coding"]);
     if (argv[0] === "sign") {
@@ -49,11 +49,8 @@ describe("agentsafe policy init", () => {
       .join("")
       .split("\n")
       .filter((line) => line.startsWith("  agentsafe mcp "));
-    expect(commands).toHaveLength(2);
-    expect(commands[0]).toContain("--discover -- ");
-    expect(commands[1]).toMatch(
-      / --mode shadow --profile \S+ --policy-bundle \S+ --trust-jwks \S+ -- /,
-    );
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatch(/ --mode shadow --policy-bundle \S+ --trust-jwks \S+ -- /);
   });
 
   it("writes the starter policy and names the next commands", async () => {
@@ -94,7 +91,7 @@ describe("agentsafe policy init", () => {
       "Other presets: coding, infrastructure, support, database, tracker, strict (--preset <name>).",
     );
     expect(io.out.join("")).toContain(
-      "agentsafe mcp --mode shadow --profile server.mcp.json --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>",
+      "agentsafe mcp --mode shadow --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>",
     );
   });
 

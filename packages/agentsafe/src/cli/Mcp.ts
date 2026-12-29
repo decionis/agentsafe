@@ -15,6 +15,7 @@ import {
   type JsonObject,
 } from "@decionis/agent-safe-pipeline";
 import { McpGuard } from "../adapters/mcp/McpGuard.js";
+import { policyTools, type McpPolicyTools } from "../adapters/mcp/McpPolicyTools.js";
 import { LocalEscalation } from "../edge/LocalEscalation.js";
 import { approvalDirectory, openApprovalChannel } from "./LocalApproval.js";
 import { serveLocalApprovals, type ListenForApprovals } from "../http/McpApprovalServer.js";
@@ -645,9 +646,13 @@ export async function runMcp(
   const profileFile = optionValue(parsed, "profile");
   if (demoRun) {
     profile = McpToolProfile.parse(scenario.profile);
-  } else if (!discover) {
+  } else if (!discover && (profileFile !== undefined || !ownPolicy)) {
+    // Your own policy needs no profile: it decides on each tool the server lists.
     if (profileFile === undefined) {
-      refuse("MCP_PROFILE_REQUIRED", { detail: "--profile <agent-safe.profile.mcp/1 file>" });
+      refuse("MCP_PROFILE_REQUIRED", {
+        detail:
+          "--profile <agent-safe.profile.mcp/1 file>, or your own signed policy with --policy-bundle and --trust-jwks",
+      });
       return;
     }
     const resolved = resolve(io.cwd, profileFile);
@@ -928,6 +933,24 @@ export async function runMcp(
     return;
   }
 
+  // Without a profile, your own policy decides on every tool the server lists now, except
+  // the ones named with --read. A tool it adds later stays hidden until the next start.
+  let sorted: McpPolicyTools | null = null;
+  if (profile === null) {
+    try {
+      sorted = policyTools(serverName, await listUpstreamTools(upstream), reads);
+    } catch {
+      log(
+        JSON.stringify({
+          event: "MCP_UPSTREAM_UNAVAILABLE",
+          detail: "tools/list was not answered",
+        }),
+      );
+      finish(1);
+      return;
+    }
+  }
+
   // Your own policy asks no one. Otherwise the demo asks the demo authority
   // whatever key or login this machine holds, and a key asks Decionis.
   let decider: DecisionAuthority;
@@ -977,7 +1000,8 @@ export async function runMcp(
   const actorId =
     optionValue(parsed, "actor") ?? io.env["AGENTSAFE_MCP_ACTOR"] ?? DEFAULT_MCP_ACTOR;
   const subject = optionValue(parsed, "subject");
-  const governedProfile = profile as McpToolProfile;
+  const invoke = (tool: string) =>
+    upstreamInvoke(upstream, tool) as (args: JsonObject) => Promise<unknown>;
   // Your own policy, enforced: an operator on this machine answers a hold
   // with agentsafe approve or deny, through a token only this user can read.
   let local: LocalEscalation | null = null;
@@ -1001,11 +1025,14 @@ export async function runMcp(
     }
   }
   const guard = new McpGuard({
-    tools: governedProfile.tools().map((tool) => ({
-      tool,
-      invoke: upstreamInvoke(upstream, tool) as (args: JsonObject) => Promise<unknown>,
-    })),
-    profile: governedProfile,
+    ...(profile === null
+      ? {
+          tools: (sorted as McpPolicyTools).bindings.map((binding) => ({
+            binding,
+            invoke: invoke(binding.tool),
+          })),
+        }
+      : { tools: profile.tools().map((tool) => ({ tool, invoke: invoke(tool) })), profile }),
     authority: decider,
     verifier: grants,
     tenantId,
@@ -1064,7 +1091,10 @@ export async function runMcp(
         : upstreamUrl === null
           ? "stdio"
           : "streamable-http",
-      governed: governedProfile.tools(),
+      governed: sorted?.bindings.map((binding) => binding.tool) ?? profile?.tools(),
+      // Absent with a profile, which names what it governs; present when the policy decides on all.
+      sortedBy: sorted === null ? undefined : "policy",
+      hidden: sorted !== null && sorted.hidden.length > 0 ? sorted.hidden : undefined,
       reads: [...reads],
       escalation: presenceManaged ? "MANAGED" : local !== null ? "LOCAL" : "NONE",
       // Absent from the line when there is none: JSON has no undefined.
