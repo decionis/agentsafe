@@ -75,8 +75,9 @@ walkthrough with refunds.
   <img alt="An agent sends its request to agentsafe proxy, which asks Decionis. Allowed: forwarded once on a single-use grant. Escalated: held until a verified person approves, then forwarded once. Blocked: nothing reaches the API. With Decionis deciding, every outcome leaves a signed Decision Dossier." src="https://raw.githubusercontent.com/decionis/agentsafe/master/docs/images/flow/light.svg">
 </picture>
 
-AgentSafe decides nothing itself. For each write it asks [Decionis](https://decionis.com) for a
-decision under your policy, then forwards the exact request once (`ALLOW`), holds it until a
+Your policy decides; AgentSafe makes the decision hold. The policy kernel reads your signed policy in
+your own process, with no account, or [Decionis](https://decionis.com) decides for your organisation.
+For each write AgentSafe gets that decision, then forwards the exact request once (`ALLOW`), holds it until a
 verified person approves that exact action (`ESCALATE`), or refuses it so nothing reaches the API
 (`BLOCK`). Each outcome is chained into an evidence record where the action runs; keep it on disk
 with `evidence.journalDir` ([configuration](./docs/reference/config.md)). The promise holds as long
@@ -87,34 +88,67 @@ the five steps and what a caller sees.
 
 ## From the test to your own agent
 
-1. **Test the boundary**, as above.
-2. **Put AgentSafe in front of your own service, in shadow.** Point it at your API:
+Free, on your own machine, with no account and nothing sent to Decionis: write a policy, sign it with
+your own key, and put it in front of the MCP server your agent already uses.
+
+1. **Write the policy.** Start from a [preset](./docs/quickstart/presets.md) and change the rules to
+   fit:
 
    ```bash
-   npx -y @decionis/agentsafe@1 proxy \
-     --upstream https://api.your-service.example \
-     --mode shadow
+   npx -y @decionis/agentsafe@1 policy init --preset coding
    ```
 
-   Then change your agent's base URL to `http://127.0.0.1:8080`. In shadow every request goes
-   through unchanged and AgentSafe records what would have been decided; it never blocks. To take
-   AgentSafe out, point the base URL back.
-
-3. **Connect Decionis and see your first own action recorded.**
+2. **Sign it.** The first time, this makes your key. AgentSafe trusts no other:
 
    ```bash
-   npx -y @decionis/agentsafe@1 login --provision
+   npx -y @decionis/agentsafe@1 policy sign policy.yaml
    ```
 
-   This mints a free Decionis workspace that decides in shadow, with no sign-up. From then on the
-   captured intent leaves your process: the method, path, query, a JSON body up to 64 KiB and
-   digests of the request. Raw headers, credentials and cookies never do. To go back, delete the
-   key: `npx -y @decionis/agentsafe@1 logout`. Restart the proxy, let your agent make one real
-   write, and `npx -y @decionis/agentsafe@1 status` shows how Decionis would have decided it.
+3. **Put it in front of your MCP server, in shadow.** List the server's tools into a profile, and
+   [sort them](./docs/authority/mcp-server.md#put-it-in-front-of-your-own-server): keep the tools
+   that change something, and name the ones that only read with `--read`.
 
-The [Quickstart](./docs/quickstart/README.md) walks all three with a stand-in service, then gets a
-[signed Decision Dossier](./docs/quickstart/README.md#get-a-signed-decision-dossier) and turns
-enforcement on.
+   ```bash
+   npx -y @decionis/agentsafe@1 mcp --discover -- <your MCP server> > server.mcp.json
+   ```
+
+   Then run `agentsafe mcp` where your client ran the server. In Claude Code:
+
+   ```bash
+   claude mcp add my-server -- npx -y @decionis/agentsafe@1 mcp --mode shadow \
+     --profile "$PWD/server.mcp.json" --read <tool> \
+     --policy-bundle "$PWD/policy.jws" --trust-jwks "$PWD/policy.jwks.json" \
+     -- <your MCP server>
+   ```
+
+   In shadow every call runs and AgentSafe records what your policy would have decided. When the
+   decisions look right, change `shadow` to `enforcement`. A call that needs a person then waits until
+   you run `npx -y @decionis/agentsafe@1 approve <hold id>` on the same machine.
+
+[Enforce your own policy](./docs/quickstart/localpolicy.md) has the rules, the key and approvals.
+
+**An HTTP API instead of an MCP server?** Steps 1 and 2 are the same (`--preset payments` reads
+amounts), and there are no tools to sort. Start the gateway, then point your agent's base URL at
+`http://127.0.0.1:8080`:
+
+```bash
+npx -y @decionis/agentsafe@1 proxy --upstream https://api.your-service.example \
+  --policy-bundle policy.jws --trust-jwks policy.jwks.json
+```
+
+**More than one team?** Connect Decionis when policy, approvers and evidence have to be shared across
+an organisation:
+
+```bash
+npx -y @decionis/agentsafe@1 login --provision
+```
+
+This mints a free Decionis workspace that decides in shadow, with no sign-up. From then on the
+captured intent leaves your process: the method, path, query, a JSON body up to 64 KiB and digests of
+the request. Raw headers, credentials and cookies never do. To go back, delete the key:
+`npx -y @decionis/agentsafe@1 logout`. The [Quickstart](./docs/quickstart/README.md) walks this path
+to your first recorded action and a
+[signed Decision Dossier](./docs/quickstart/README.md#get-a-signed-decision-dossier).
 
 ## Pick your path
 
@@ -190,6 +224,10 @@ server, with refunds by amount.
 
 ## Open source and Decionis
 
+The line follows who needs the feature, not how often it runs. What one team needs to put its agents'
+writes under a policy and keep the evidence is free. What an organisation needs to govern many agents,
+and the people who approve them, is Decionis.
+
 - **Free, in this repository (Apache-2.0):** the runtime, the library, the MCP proxy, shadow mode,
   the offline verifiers and the [policy kernel](./docs/edge-evaluator.md), the Decionis policy core
   as WebAssembly, which decides in your own process on a signed policy bundle. Write and sign your
@@ -197,8 +235,7 @@ server, with refunds by amount.
   infrastructure, support tools or payments ([your own policy](./docs/quickstart/localpolicy.md),
   [presets](./docs/quickstart/presets.md)).
   No account, and no count of your actions.
-- **Decionis:** what an organisation needs to govern many agents and the people who approve them:
-  policy written and reviewed in one place, approvals by passkey or in Slack, Microsoft Teams
+- **Decionis:** policy written and reviewed in one place, approvals by passkey or in Slack, Microsoft Teams
   (beta) and Webex, signed Decision Dossiers, single sign-on, roles and compliance evidence packs.
   `login --provision` gives you a workspace that decides in shadow, with no sign-up; a free account
   (`npx -y decionis account create`) enforces from the first action

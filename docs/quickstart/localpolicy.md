@@ -41,7 +41,7 @@ tools: a `SELECT` is allowed, a `DELETE` or `UPDATE` with a `WHERE` waits for a 
 `DROP TABLE`, `TRUNCATE` or a `DELETE` with no `WHERE` is refused, whether the SQL comes as an MCP
 tool's `sql` or `query` argument or in an HTTP request body's. It also covers pull requests,
 pushes and shell commands. [Policy presets](./presets.md) lists every rule and the other presets:
-`infrastructure`, `support`, `strict` and `payments`.
+`infrastructure`, `support`, `database`, `tracker`, `strict` and `payments`.
 
 With no `--preset`, `policy init` writes `payments`, the demo's refund thresholds as four rules.
 Amounts are in minor units (cents), so `10000` is USD 100.00:

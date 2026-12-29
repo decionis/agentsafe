@@ -95,11 +95,13 @@ function header(preset: PolicyPreset, lines: readonly string[]): string {
 ${lines.map((line) => `# ${line}`).join("\n")}
 #
 #   agentsafe policy sign policy.yaml
-#   agentsafe mcp --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
+#   agentsafe mcp --discover -- <your MCP server> > server.mcp.json    (then sort its tools)
+#   agentsafe mcp --mode shadow --profile server.mcp.json \\
+#     --policy-bundle policy.jws --trust-jwks policy.jwks.json -- <your MCP server>
 #   agentsafe proxy --upstream <url> --policy-bundle policy.jws --trust-jwks policy.jwks.json
 #
-# Both start in shadow: every call runs and the decision is recorded. Add --mode enforcement
-# once the decisions look right.
+# In shadow, which proxy starts in, every call runs and the decision is recorded. Use
+# --mode enforcement once the decisions look right.
 #
 # Rules are tried from the highest priority down; the first that matches decides. An action no
 # rule matches waits for a person (ESCALATE). Fields: context.mcp_tool is an MCP tool's name;

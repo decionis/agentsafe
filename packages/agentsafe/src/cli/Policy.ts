@@ -57,6 +57,18 @@ export function runPolicy(io: CliProcess, argv: readonly string[]): void {
   refuse(io, "POLICY_COMMAND_UNKNOWN", { detail: "agentsafe policy init | policy sign <file>" });
 }
 
+/** How to run on a signed policy, in shadow: each command starts as printed, once its blanks are filled. */
+function runOn(bundle: string, jwks: string): readonly string[] {
+  return [
+    "In front of an MCP server, list its tools, sort them, then run it in shadow:",
+    "  agentsafe mcp --discover -- <your MCP server> > server.mcp.json",
+    `  agentsafe mcp --mode shadow --profile server.mcp.json --policy-bundle ${bundle} --trust-jwks ${jwks} -- <your MCP server>`,
+    "In front of an HTTP service, in shadow:",
+    `  agentsafe proxy --upstream <url> --policy-bundle ${bundle} --trust-jwks ${jwks}`,
+    "In shadow nothing is refused; --mode enforcement enforces the policy.",
+  ];
+}
+
 function policyInit(io: CliProcess, argv: readonly string[]): void {
   let out: string;
   let force: boolean;
@@ -94,10 +106,10 @@ function policyInit(io: CliProcess, argv: readonly string[]): void {
           ]
         : []),
       "",
-      "Sign it, then run the gateway on it:",
+      "Sign it:",
       `  agentsafe policy sign ${optionPath(io, out)}`,
-      `  agentsafe mcp --policy-bundle ${POLICY_BUNDLE_FILE} --trust-jwks ${POLICY_JWKS_FILE} -- <your MCP server>`,
-      `  agentsafe proxy --upstream <url> --policy-bundle ${POLICY_BUNDLE_FILE} --trust-jwks ${POLICY_JWKS_FILE}`,
+      "",
+      ...runOn(POLICY_BUNDLE_FILE, POLICY_JWKS_FILE),
       "",
     ].join("\n"),
   );
@@ -202,8 +214,7 @@ function policySign(io: CliProcess, argv: readonly string[]): void {
         `  trust    ${jwksPath} (kid ${signed.kid})`,
         `  key      ${keyPath}${created ? " (new; keep it private, readable by you only)" : ""}`,
         "",
-        "Run the gateway on it; it starts in shadow, so nothing is refused until you add --mode enforcement:",
-        `  agentsafe proxy --upstream <url> --policy-bundle ${optionPath(io, out)} --trust-jwks ${optionPath(io, jwksPath)}`,
+        ...runOn(optionPath(io, out), optionPath(io, jwksPath)),
         "",
       ].join("\n"),
     );
