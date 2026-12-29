@@ -985,8 +985,9 @@ It does not forward:
   its own `DECIONIS_*` and `AGENTSAFE_*` variables from the server's environment; to keep the
   authority's key out of the server's reach entirely, run the proxy on
   [your own gateway](#on-your-own-gateway).
-- It does not inspect text, prompts or tool results. A content guardrail's verdict can be bound
-  as a signal ([ADR 0010](../architecture/decisions/0010-guardrail-verdicts-as-signals.md)).
+- It does not inspect text, prompts or tool results itself. On your own gateway, `/mcp` can ask a
+  content guardrail about each governed call's arguments and bind its verdict as a signal
+  ([guardrails](../gateway/guardrails.md#mcp-tools)); `agentsafe mcp` over stdio does not ask one.
 - It does not replace an upstream server's own authentication. It holds that credential for the
   agent, so the agent no longer needs it.
 - It does not make an unsafe tool safe. A read that changes something, named with `--read`, runs

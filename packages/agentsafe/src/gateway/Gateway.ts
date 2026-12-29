@@ -779,6 +779,8 @@ export class Gateway {
         actor: this.config.actor,
         audit: deciding.audit,
         capture: this.capture,
+        // The same guardrail an HTTP request is asked about, on the tool's arguments.
+        ...(this.guardrail === null ? {} : { guardrail: this.guardrail }),
         // The intent names this boundary, so the grant is presentable here and nowhere else.
         signals: {
           boundary: boundarySignal(this.boundary),

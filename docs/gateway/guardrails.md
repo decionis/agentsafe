@@ -176,7 +176,16 @@ body never leaves your boundary at all.
 
 ## MCP tools
 
-`McpGuard` takes the same check, and asks about the tool's arguments before capture:
+The gateway's `/mcp` asks the same guardrail about each governed tool call: the tool's arguments,
+before the intent is captured. The verdict is bound as `signals.guardrail`, so one policy reads HTTP
+requests and tool calls alike. A tool named in `mcp.read` is not governed, so the guardrail is not
+asked about it.
+
+`agentsafe mcp`, the stdio proxy, has no guardrail setting and does not read `AGENTSAFE_GUARDRAIL_*`.
+To have a guardrail in front of an MCP server, serve it through
+[the gateway's `/mcp`](../authority/mcp-server.md#on-your-own-gateway).
+
+In your own process, hand `McpGuard` the check:
 
 ```ts
 import { BedrockGuardrailProvider, GuardrailCheck, McpGuard } from "@decionis/agentsafe";
