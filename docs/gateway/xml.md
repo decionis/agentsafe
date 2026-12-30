@@ -69,6 +69,54 @@ The projection is [`agent-safe.xml-projection/1`](../../spec/xml/v1/README.md); 
 The forwarded request is always the bytes the gateway held. The projection is what policy read,
 and the grant binds the bytes it was read from.
 
+## Biometric, health and other sensitive bodies
+
+What policy reads is sent to the authority: on an `xml:` route that is every element and attribute
+of a body up to `interception.maxEmbeddedBodyBytes`, not only the ones a rule uses. Look at what
+the service's requests carry before you turn it on.
+
+**The request names the sample by reference.** Nothing sensitive is in the body, so let policy
+read it. This route decides on updates to an identity service, and its credential stays in the
+gateway:
+
+```yaml
+gateway:
+  upstreamCredential:
+    header: x-identity-service-key
+    file: /var/run/agent-safe/secrets/identity-service-key
+interception:
+  routes:
+    - path: /identity/v1/biometrics
+      action: biometric.update
+      methods: [POST]
+      xml:
+        namespaces:
+          soap: http://schemas.xmlsoap.org/soap/envelope/
+          id: urn:example:identity
+```
+
+```xml
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <m:UpdateBiometric xmlns:m="urn:example:identity">
+      <m:person>P-20417</m:person>
+      <m:kind>FINGERPRINT</m:kind>
+      <m:capture>CAP-7731</m:capture>
+      <m:replaces>true</m:replaces>
+    </m:UpdateBiometric>
+  </s:Body>
+</s:Envelope>
+```
+
+A rule can let a first enrolment go ahead and hold one where `id:replaces` is `true` for an
+identity officer. The approved request then runs once, as held.
+
+**The request carries the fingerprint, face or record itself.** Set
+`interception.maxEmbeddedBodyBytes: 0`. The authority then gets the method, path, query, size, type
+and digest, never a field, and a rule can decide only on those: hold every update on the route,
+for example. The setting applies to the whole gateway, so give such a service a gateway of its own.
+The digest still binds the exact bytes.
+
 ## Reference
 
 | Setting                                | Meaning                                                                                                         |

@@ -8,6 +8,8 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 - Dossier corpus: [`approved-payout.json`](./dossiers/vectors/approved-payout.json) is the signed
   record of a payout that waited for a named person and then went ahead. The rule, the facts it read
   and the approval are all signed. No other vector changed.
+- Docs: [XML bodies](./docs/gateway/xml.md#biometric-health-and-other-sensitive-bodies) says what an
+  `xml:` route sends to the authority, with a SOAP biometrics route and how to keep a body private.
 
 ## Library 1.8.1, runtime 1.8.1 — 2026-12-28
 
