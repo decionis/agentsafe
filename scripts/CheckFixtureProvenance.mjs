@@ -100,7 +100,11 @@ const identityPatterns = [
   /actor:\s*\{\s*id:\s*["']([^"']+)["']/g,
   /\b(?:customerId|orderId|request_id|receipt_dossier_id):\s*["']([^"']+)["']/g,
   /["']([^"'\n]*approver[^"'\n]*)["']/g,
+  // Who approved, in a signed dossier: as JSON, and escaped inside a vector's canonical_json.
+  /\bapprover_identity\\?["']:\s*\\?["']([^"'\\]+)/g,
 ];
+/** A dossier's own field names, which the pattern above would read as somebody's name. */
+const approverFields = new Set(["approver_identity", "approver_role"]);
 const tenantPatterns = [
   /\btenantId:\s*["']([^"']+)["']/g,
   /["']tenant_id["']:\s*["']([^"']+)["']/g,
@@ -129,6 +133,7 @@ for (const path of fixtureFiles) {
   const text = await readFile(path, "utf8");
   for (const pattern of identityPatterns) {
     for (const match of text.matchAll(pattern)) {
+      if (approverFields.has(match[1].replace(/\\$/, ""))) continue;
       if (!syntheticIdentity.test(match[1])) {
         failures.push(`${path}: fixture identity must use synthetic-/fixture_ prefix: ${match[1]}`);
       }

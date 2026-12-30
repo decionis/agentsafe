@@ -59,7 +59,16 @@ stated`. [`owned-execution-bound.json`](./vectors/owned-execution-bound.json) an
 [`runtime-signals.json`](./vectors/runtime-signals.json) place `issuer_context.tier: "owned"` inside
 the signed portable artifact; the verifier must report a `Claimed owned workspace` whose claim is
 signature-covered. It stays a claim because a key the caller selects cannot establish who issued a
-dossier. Mutating that tier invalidates the proof and removes signature coverage.
+dossier. [`approved-payout.json`](./vectors/approved-payout.json) carries the same tier.
+Mutating that tier invalidates the proof and removes signature coverage.
+
+[`approved-payout.json`](./vectors/approved-payout.json) is the record of an action that waited for a
+person. A payout is over the agent's limit and goes to new bank details, so the rule sends it to the
+Finance Controller; after the approval it goes ahead. The rule is in
+`routing_decision.policy_evaluation`, the facts it read are in the inputs snapshot, and the approval
+(who, in which role, when and how) is in `execution_binding.presence_approval`. All three are
+signed. The approval carries digests of this exact payout and of where it runs, so it covers no
+other amount and no other account.
 
 To intentionally rebuild the corpus after reviewing a format change:
 
@@ -93,6 +102,8 @@ repository gate.
 
 ## Changes
 
+- **2026-12-30:** adds `approved-payout.json`, a payout that waited for a named person and then went
+  ahead. No other vector changed.
 - **2026-12-09:** the repository now checks the corpus with `@decionis/verify` 0.8.0.
 - **2026-12-09:** the repository pins `@decionis/verify` 0.7.0, and the format is specified in
   [`spec/dossier/v1/`](../spec/dossier/v1/README.md). No vector here changed.

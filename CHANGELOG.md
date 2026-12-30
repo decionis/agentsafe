@@ -3,6 +3,12 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Dossier corpus: [`approved-payout.json`](./dossiers/vectors/approved-payout.json) is the signed
+  record of a payout that waited for a named person and then went ahead. The rule, the facts it read
+  and the approval are all signed. No other vector changed.
+
 ## Library 1.8.1, runtime 1.8.1 — 2026-12-28
 
 A patch release that ships Govern 2.3.1, so `go install` of Govern works again. The library and the

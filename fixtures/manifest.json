@@ -933,6 +933,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "dossiers/vectors/approved-payout.json",
+      "family": "Decision Dossier conformance vector",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "dossiers/vectors/block.json",
       "family": "Decision Dossier conformance vector",
       "source": "synthetic",
