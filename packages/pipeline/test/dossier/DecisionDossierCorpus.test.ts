@@ -148,6 +148,7 @@ describe("Decision Dossier conformance corpus", () => {
     expect(new Set(files)).toEqual(
       new Set([
         "allow.json",
+        "approved-payout.json",
         "block.json",
         "escalate.json",
         "owned-execution-bound.json",
@@ -279,6 +280,66 @@ describe("Decision Dossier conformance corpus", () => {
     );
   });
 
+  /**
+   * The record of an action that waited: the rule that held it, the facts the rule read and the
+   * person who approved it are all signed, and the approval names this payout and no other.
+   */
+  it("signs who approved a held payout, and binds the approval to that payout", async () => {
+    const vector = await readJson<DossierVector>(
+      new URL("approved-payout.json", VECTORS_DIRECTORY),
+    );
+    const jwks = await readJson<CorpusJwks>(new URL("corpus-jwks.json", DOSSIERS_DIRECTORY));
+    const payload = vector.dossier_payload;
+    const binding = record(payload["execution_binding"]);
+    const approval = record(binding["presence_approval"]);
+    const rule = record(record(payload["routing_decision"])["policy_evaluation"]);
+    const digest = (value: unknown) =>
+      `sha256:${createHash("sha256").update(jcsCanonicalize(value), "utf8").digest("hex")}`;
+
+    expect(rule["selected_rule_action"]).toBe("ESCALATE");
+    expect(approval["approver_role"]).toBe(rule["selected_rule_assignee_role"]);
+    expect(Date.parse(String(approval["approved_at"]))).toBeLessThan(
+      Date.parse(String(binding["issued_at"])),
+    );
+
+    const context = record(record(payload["inputs_snapshot"])["context"]);
+    expect(approval["approved_action_digest"]).toBe(digest(context));
+    expect(approval["action_binding_digest"]).toBe(
+      digest({
+        payload_digest: record(binding["payload"])["digest"],
+        execution_target: binding["execution_target"],
+      }),
+    );
+    // A dollar more is another payout: the approval's digest no longer matches.
+    expect(digest({ ...context, amount_minor: 4_820_100 })).not.toBe(
+      approval["approved_action_digest"],
+    );
+
+    const verify = (changed: Record<string, unknown>) =>
+      verifyDossierProofBundle({ dossier_payload: changed, public_jwks: jwks }).verified;
+    expect(verify(payload)).toBe(true);
+    const changes: ReadonlyArray<(changed: Record<string, unknown>) => void> = [
+      (changed) => {
+        record(record(changed["execution_binding"])["presence_approval"])["approver_identity"] =
+          "synthetic-somebody-else";
+      },
+      (changed) => {
+        record(record(changed["inputs_snapshot"])["context"])["amount_minor"] = 4_820_100;
+      },
+      (changed) => {
+        const portable = record(changed["portable_artifact"]);
+        record(record(portable["routing_decision"])["policy_evaluation"])[
+          "selected_rule_rationale"
+        ] = "Any payout goes ahead.";
+      },
+    ];
+    for (const change of changes) {
+      const changed = structuredClone(payload);
+      change(changed);
+      expect(verify(changed)).toBe(false);
+    }
+  });
+
   it("fails closed when signed issuer context is rewritten", async () => {
     const vector = await readJson<DossierVector>(
       new URL("owned-execution-bound.json", VECTORS_DIRECTORY),
@@ -390,6 +451,6 @@ describe("Decision Dossier conformance corpus", () => {
     });
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Verified 5 reproducible synthetic dossier vectors.");
+    expect(result.stdout).toContain("Verified 6 reproducible synthetic dossier vectors.");
   });
 });

@@ -82,6 +82,47 @@ const CASES = [
       },
     },
   },
+  {
+    slug: "approved-payout",
+    outcome: "ALLOW",
+    action: "payout.send",
+    target: "synthetic-supplier-account-1006",
+    amountMinor: 4_820_000,
+    reasonCodes: ["SYNTHETIC_APPROVED_BY_NAMED_PERSON"],
+    executionGrantIssued: true,
+    issuerTier: "owned",
+    // What the policy read. The payout is over the agent's limit and the bank details are new, so
+    // the rule below sends it to a person. The facts sit in the context, so they are signed.
+    facts: {
+      currency: "USD",
+      payee: "Harbor Supply (synthetic)",
+      agent_limit_minor: 1_000_000,
+      bank_details_changed_at: "2026-09-04T04:00:00.000Z",
+    },
+    // The rule that made it wait, in the fields the authority's policy_evaluation carries.
+    rule: {
+      resolution: "matched_rule",
+      decision_domain: "payout.send",
+      evaluated_rule_count: 1,
+      matched_rule_count: 1,
+      matched_rule_ids: ["synthetic_escalate_payout"],
+      selected_rule_id: "synthetic_escalate_payout",
+      selected_rule_name: "Large payouts and new bank details wait for a person",
+      selected_rule_action: "ESCALATE",
+      selected_rule_priority: 200,
+      selected_rule_rationale:
+        "A payout above USD 10,000.00, or to bank details changed in the last 7 days, waits for the Finance Controller.",
+      selected_rule_severity: "elevated",
+      selected_rule_assignee_role: "FINANCE_CONTROLLER",
+      selected_rule_sla_minutes: 60,
+    },
+    // The approval that let it go ahead: Presence's receipt, bound to this exact payout.
+    approval: {
+      approver: "synthetic-finance-controller-01",
+      role: "FINANCE_CONTROLLER",
+      approvedAt: "2026-09-04T09:58:30.000Z",
+    },
+  },
 ];
 
 function canonicalize(value) {
@@ -169,6 +210,30 @@ const EVALUATION_SEMANTICS = {
 };
 
 /**
+ * The approval of a held action, as Presence's receipt reaches the execution binding: who approved,
+ * in which role, when, how, and digests of the action and of where it runs. A different amount or a
+ * different account has different digests, so the approval does not cover it.
+ */
+function createApproval(testCase, payloadDigest, executionTarget) {
+  return {
+    approval_reference: `synthetic-approval-${testCase.slug}-001`,
+    receipt_dossier_id: `synthetic-presence-receipt-${testCase.slug}-001`,
+    approver_identity: testCase.approval.approver,
+    approver_role: testCase.approval.role,
+    approved_action_digest: payloadDigest,
+    action_binding_digest: `sha256:${sha256(
+      jcsCanonicalize({ payload_digest: payloadDigest, execution_target: executionTarget }),
+    )}`,
+    expires_at: FIXED_EXPIRY,
+    conditions_digest: `sha256:${sha256(
+      jcsCanonicalize({ required_role: testCase.approval.role }),
+    )}`,
+    approved_at: testCase.approval.approvedAt,
+    authenticator: { method: "webauthn", user_verified: true },
+  };
+}
+
+/**
  * One synthetic Decision Dossier in the shape the Decionis authority issues
  * under Protocol 1.1: the signed portable artifact carries the verdict, the
  * immutable policy reference, the evaluator semantics and a commitment to the
@@ -235,26 +300,32 @@ function createVector(testCase, privateKey) {
       target: testCase.target,
       amount_minor: testCase.amountMinor,
       ...(testCase.signals ? { signals: testCase.signals } : {}),
+      ...(testCase.facts ?? {}),
     },
   };
   const inputSnapshotDigest = `sha256:${sha256(jcsCanonicalize(inputsSnapshot))}`;
+  const payloadDigest = `sha256:${sha256(jcsCanonicalize(inputsSnapshot.context))}`;
+  const executionTarget = {
+    system: "synthetic-bank-core",
+    environment: "synthetic-production",
+    operation: testCase.action,
+    resource: testCase.target,
+    endpoint: "/synthetic/wires",
+  };
+  const presenceApproval = testCase.approval
+    ? createApproval(testCase, payloadDigest, executionTarget)
+    : null;
   const executionBinding = executionEligible
     ? {
         binding_schema_version: "1.0",
         dossier_id: dossierId,
         evaluation_id: evaluationId,
         payload: {
-          digest: `sha256:${sha256(jcsCanonicalize(inputsSnapshot.context))}`,
+          digest: payloadDigest,
           digest_algorithm: "SHA-256",
           canonicalization_profile: "RFC8785/JCS",
         },
-        execution_target: {
-          system: "synthetic-bank-core",
-          environment: "synthetic-production",
-          operation: testCase.action,
-          resource: testCase.target,
-          endpoint: "/synthetic/wires",
-        },
+        execution_target: executionTarget,
         policy: {
           identifier: policyId,
           version: policyId,
@@ -280,9 +351,15 @@ function createVector(testCase, privateKey) {
           jcsCanonicalize({ resource: testCase.target }),
         )}`,
         authorization_state_digest: `sha256:${sha256(
-          jcsCanonicalize({ policy: policyId, outcome: verdict }),
+          jcsCanonicalize({
+            policy: policyId,
+            outcome: verdict,
+            ...(presenceApproval
+              ? { presence_conditions_digest: presenceApproval.conditions_digest }
+              : {}),
+          }),
         )}`,
-        presence_approval: null,
+        presence_approval: presenceApproval,
       }
     : null;
   const executionBindingDigest = executionBinding
@@ -312,7 +389,7 @@ function createVector(testCase, privateKey) {
     policy_snapshot: policySnapshot,
     reason_codes: testCase.reasonCodes,
     execution_grant_issued: testCase.executionGrantIssued,
-    policy_evaluation: { evaluated_at: FIXED_TIME },
+    policy_evaluation: { evaluated_at: FIXED_TIME, ...(testCase.rule ?? {}) },
   };
   const governance = { policy_snapshot: policySnapshot };
   const issuerContext = testCase.issuerTier ? { tier: testCase.issuerTier } : null;
@@ -417,10 +494,11 @@ function createVector(testCase, privateKey) {
   };
 
   const issuer = issuerContext ? " from an owned workspace" : "";
+  const approved = presenceApproval ? ", approved by a named person" : "";
   return {
     vector_version: "agent-safe.decision-dossier-conformance/1",
     description: executionBinding
-      ? `Synthetic ALLOW Decision Dossier (Protocol 1.1)${issuer}, execution-eligible, with signed portable JSON, inputs snapshot, JSON-LD, and an RFC 8785/JCS execution binding.`
+      ? `Synthetic ALLOW Decision Dossier (Protocol 1.1)${issuer}${approved}, execution-eligible, with signed portable JSON, inputs snapshot, JSON-LD, and an RFC 8785/JCS execution binding.`
       : `Synthetic ${verdict} Decision Dossier (Protocol 1.1) with signed portable JSON, inputs snapshot, and JSON-LD artifacts; not execution-eligible, so it carries no execution binding.`,
     expected: {
       verified: true,
