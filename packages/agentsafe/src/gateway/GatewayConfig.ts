@@ -1,3 +1,9 @@
+import {
+  ASSERTION_ALGORITHMS,
+  CLIENT_AUTH_METHODS,
+  TOKEN_GRANTS,
+  type OAuthTokenConfig,
+} from "../credential/OAuthTokenSource.js";
 import { AGENT_TOKEN_HEADER } from "../identity/AgentIdentity.js";
 import { ApiProfiles } from "@decionis/agent-safe-pipeline";
 import { isAbsolute } from "node:path";
@@ -60,6 +66,8 @@ export const SESSION_HEADER = "agentsafe-session";
 /** The header a caller presents the identity provider's subject token in, per request; never forwarded. */
 export const SUBJECT_TOKEN_HEADER = "agentsafe-subject-token";
 export { AGENT_TOKEN_HEADER };
+/** The gateway's own MCP server, when it has one. */
+export const MCP_PATH = "/mcp";
 /** What a `401` for a missing or invalid agent token asks for. */
 export const AGENT_CHALLENGE = "AgentSafe-Agent-Token";
 /**
@@ -269,6 +277,12 @@ export interface GuardrailConfig {
 }
 
 /** The `mcp` section: the upstream MCP server, its profile and reads, and the endpoint's bounds. */
+/** `/mcp` as an OAuth protected resource (RFC 9728): its public address, and the scopes a token must have. */
+export interface McpOAuthConfig {
+  readonly resource: string;
+  readonly scopes: readonly string[];
+}
+
 export interface McpGatewayConfig {
   /** The upstream server's streamable-HTTP endpoint. */
   readonly upstream: string;
@@ -292,6 +306,10 @@ export interface McpGatewayConfig {
   readonly sessionMaxAgeMs: number;
   /** In shadow, the caller's header passed on to the MCP server; null passes none. */
   readonly forwardHeader: string | null;
+  /** The access token the gateway mints for the MCP server; null mints none. */
+  readonly token?: OAuthTokenConfig | null;
+  /** How MCP clients sign in: this endpoint as an OAuth protected resource; null when they do not. */
+  readonly oauth?: McpOAuthConfig | null;
   /** The SHA-256 the profile file must have; null checks none. */
   readonly profileSha256: string | null;
 }
@@ -365,6 +383,8 @@ export interface GatewayConfig {
      * caller's own value of that header is dropped either way.
      */
     readonly gatewayToken: { readonly file: string } | null;
+    /** The access token the gateway mints for each request, in place of the caller's; absent mints none. */
+    readonly token?: OAuthTokenConfig;
     readonly system: string;
     readonly environment: string;
     readonly timeoutMs: number;
@@ -522,6 +542,7 @@ export interface AgentIssuerConfig {
   readonly jwksUrl: string | null;
   readonly agentClaim: string;
   readonly agentToken: { readonly claim: string; readonly value: string } | null;
+  readonly clientClaim: string | null;
 }
 
 export interface AgentIdentityConfig {
@@ -557,6 +578,10 @@ const DEFAULT_MCP_SESSION_IDLE_SECONDS = 1_800;
 /** The secret an MCP upstream's credential is opened as, from `mcp.upstreamCredential.file`. */
 export const MCP_UPSTREAM_CREDENTIAL_SECRET =
   "AGENTSAFE_MCP_UPSTREAM_CREDENTIAL" satisfies SecretName;
+/** The gateway's own key or secret at its upstream's token server, and at the MCP server's. */
+export const UPSTREAM_CLIENT_KEY_SECRET = "AGENTSAFE_UPSTREAM_CLIENT_KEY" satisfies SecretName;
+export const MCP_UPSTREAM_CLIENT_KEY_SECRET =
+  "AGENTSAFE_MCP_UPSTREAM_CLIENT_KEY" satisfies SecretName;
 /** The secret `/mcp` seals its session ids with, from `mcp.sessionKeyFile`. */
 export const MCP_SESSION_KEY_SECRET = "AGENTSAFE_MCP_SESSION_KEY" satisfies SecretName;
 /** The longest a sealed `/mcp` session can be continued: a week. */
@@ -580,6 +605,26 @@ const RouteSchema = z.strictObject({
         .optional(),
     })
     .optional(),
+});
+
+/** An access token the gateway mints for its upstream (ADR 0018). */
+const UpstreamTokenSchema = z.strictObject({
+  tokenUrl: url,
+  grant: z.enum(TOKEN_GRANTS),
+  clientId: z.string().trim().min(1).max(500),
+  clientAuth: z.enum(CLIENT_AUTH_METHODS),
+  keyFile: z.string().trim().regex(/^\//, "an absolute path").max(500),
+  keyId: z.string().trim().min(1).max(200).optional(),
+  algorithm: z.enum(ASSERTION_ALGORITHMS).optional(),
+  certificateThumbprint: z
+    .string()
+    .trim()
+    .regex(/^[\w-]{43}$/)
+    .optional(),
+  assertionAudience: z.string().trim().min(1).max(500).optional(),
+  scope: z.string().trim().min(1).max(1_000).optional(),
+  resource: z.string().trim().min(1).max(500).optional(),
+  audience: z.string().trim().min(1).max(500).optional(),
 });
 
 const AuthoritySchema = z.strictObject({
@@ -622,6 +667,7 @@ export const GatewayFileSchema = z.strictObject({
           file: z.string().trim().min(1).max(500),
         })
         .optional(),
+      upstreamToken: UpstreamTokenSchema.optional(),
       gatewayToken: z.strictObject({ file: z.string().trim().min(1).max(500) }).optional(),
       hosted: z.boolean().optional(),
       tenantKeyDigests: z.array(z.string()).optional(),
@@ -684,6 +730,16 @@ export const GatewayFileSchema = z.strictObject({
       sessionKeyFile: z.string().trim().min(1).max(500).optional(),
       sessionMaxAgeSeconds: positiveInt.max(MAX_MCP_SESSION_MAX_AGE_SECONDS).optional(),
       forwardHeader: z.string().trim().min(1).max(64).optional(),
+      upstreamToken: UpstreamTokenSchema.optional(),
+      oauth: z
+        .strictObject({
+          resource: url,
+          scopes: z
+            .array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/))
+            .max(20)
+            .optional(),
+        })
+        .optional(),
       profileSha256: z
         .string()
         .regex(/^[0-9a-f]{64}$/)
@@ -834,6 +890,7 @@ export const GatewayFileV2Schema = GatewayFileSchema.omit({
                 value: z.string().trim().min(1).max(200),
               })
               .optional(),
+            clientClaim: z.string().trim().min(1).max(200).optional(),
           }),
         )
         .min(1)
@@ -1690,7 +1747,11 @@ export class GatewayConfigLoader {
     }
 
     const subject = GatewayConfigLoader.subject(file, allowInsecureLoopback, sources);
-    const mcp = GatewayConfigLoader.mcp(file, env, sources, principalHeader, mode);
+    const mcp = GatewayConfigLoader.mcp(file, env, sources, principalHeader, mode, {
+      hosted,
+      identityRequired: parsedFile.identity?.required === true,
+      allowInsecureLoopback,
+    });
     // A hosted gateway runs as replicas behind a balancer that keeps no
     // affinity, so a session must be one any replica can continue.
     if (mcp !== null && hosted && mcp.sessionKeyFile === null) {
@@ -1891,6 +1952,25 @@ export class GatewayConfigLoader {
       });
     }
     const holds = GatewayConfigLoader.holds(file, mode, escalation);
+    const tokenFacts = {
+      hosted,
+      identityRequired: parsedFile.identity?.required === true,
+      allowInsecureLoopback,
+    };
+    const upstreamToken = GatewayConfigLoader.upstreamToken(
+      file?.gateway?.upstreamToken,
+      "gateway.upstreamToken",
+      {
+        ...tokenFacts,
+        credential: credential !== null,
+        noExchange:
+          ownPolicy && mode === "ENFORCEMENT"
+            ? "an operator approves your own policy's holds with no agent present, so there is no token to exchange; use client_credentials"
+            : profile !== null
+              ? "the gateway reads a profile's targets as itself, with no agent's token; use client_credentials"
+              : null,
+      },
+    );
     const required: SecretName[] = [];
     if (kind !== "LOCAL" && !ownPolicy) required.push("DECIONIS_API_KEY");
     if (edge?.replay.store === "postgres") required.push("AGENTSAFE_EDGE_REPLAY_DATABASE_URL");
@@ -1898,6 +1978,8 @@ export class GatewayConfigLoader {
     if (edge?.records.mode === "federate") required.push("AGENTSAFE_EDGE_RECORDS_SIGNING_KEY");
     if (credential !== null) required.push("DOWNSTREAM_CREDENTIAL");
     if (mcp?.credential) required.push(MCP_UPSTREAM_CREDENTIAL_SECRET);
+    if (upstreamToken !== null) required.push(UPSTREAM_CLIENT_KEY_SECRET);
+    if (mcp?.token) required.push(MCP_UPSTREAM_CLIENT_KEY_SECRET);
     if (mcp?.sessionKeyFile) required.push(MCP_SESSION_KEY_SECRET);
     if (gatewayToken !== null) required.push(GATEWAY_TOKEN_SECRET);
     if (acceptance !== null) required.push(ACCEPTANCE_KEY_SECRET, ACCEPTANCE_TOKEN_SECRET);
@@ -1963,6 +2045,7 @@ export class GatewayConfigLoader {
         proofRequired,
         credential,
         gatewayToken,
+        ...(upstreamToken === null ? {} : { token: upstreamToken }),
         system: resolve(
           "upstream.system",
           [
@@ -2175,6 +2258,103 @@ export class GatewayConfigLoader {
    * https, or loopback with the authority's loopback allowance.
    */
   /**
+   * A token the gateway mints for an upstream: over https, in place of a
+   * credential from a file, and exchanged only where there is an agent's
+   * token to exchange whenever a request is sent.
+   */
+  private static upstreamToken(
+    section: z.infer<typeof UpstreamTokenSchema> | undefined,
+    setting: string,
+    facts: {
+      readonly credential: boolean;
+      readonly hosted: boolean;
+      readonly identityRequired: boolean;
+      readonly allowInsecureLoopback: boolean;
+      /** Why this upstream cannot be reached with an exchanged token; null when it can. */
+      readonly noExchange: string | null;
+    },
+  ): OAuthTokenConfig | null {
+    if (section === undefined) return null;
+    const refuse = (name: string, detail: string): never => {
+      throw new GatewayConfigError("CONFIG_INVALID", `${setting}${name}`, detail);
+    };
+    if (facts.credential) refuse("", "a minted token or a credential from a file, not both");
+    if (facts.hosted) refuse("", "a hosted gateway mints no tokens in this release");
+    if (section.grant === "token_exchange") {
+      if (!facts.identityRequired) {
+        refuse(".grant", "token_exchange needs identity.required: true, for a token to exchange");
+      }
+      if (facts.noExchange !== null) refuse(".grant", facts.noExchange);
+    } else if (section.audience !== undefined) {
+      refuse(".audience", "an exchange's parameter; client_credentials takes resource or scope");
+    }
+    return {
+      tokenUrl: GatewayConfigLoader.authorityUrl(
+        section.tokenUrl,
+        `${setting}.tokenUrl`,
+        facts.allowInsecureLoopback,
+      ),
+      grant: section.grant,
+      clientId: section.clientId,
+      clientAuth: section.clientAuth,
+      keyFile: section.keyFile,
+      keyId: section.keyId ?? null,
+      algorithm: section.algorithm ?? "ES256",
+      certificateThumbprint: section.certificateThumbprint ?? null,
+      assertionAudience: section.assertionAudience ?? null,
+      scope: section.scope ?? null,
+      resource: section.resource ?? null,
+      audience: section.audience ?? null,
+    };
+  }
+
+  /** `/mcp` as a protected resource: a public address that is this endpoint, with every caller verified. */
+  private static mcpOAuth(
+    section:
+      { readonly resource: string; readonly scopes?: readonly string[] | undefined } | undefined,
+    facts: { readonly identityRequired: boolean; readonly forwardHeader: boolean },
+  ): McpOAuthConfig | null {
+    if (section === undefined) return null;
+    if (!facts.identityRequired) {
+      throw new GatewayConfigError(
+        "CONFIG_MISSING",
+        "identity.required",
+        "mcp.oauth verifies every caller: identity.required true, with its issuers and agents",
+      );
+    }
+    if (facts.forwardHeader) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.forwardHeader",
+        "a token issued for this endpoint is never passed on; use mcp.upstreamToken",
+      );
+    }
+    let resource: URL | null = null;
+    try {
+      resource = new URL(section.resource);
+    } catch {
+      resource = null;
+    }
+    const loopback = resource !== null && EgressPolicy.isLoopbackHost(resource.hostname);
+    if (
+      resource === null ||
+      !(resource.protocol === "https:" || (resource.protocol === "http:" && loopback)) ||
+      !resource.pathname.endsWith(MCP_PATH) ||
+      resource.search !== "" ||
+      section.resource.includes("#") ||
+      resource.username !== "" ||
+      resource.password !== ""
+    ) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "mcp.oauth.resource",
+        `the address clients use for this endpoint: https, ending in ${MCP_PATH}, with no query or fragment`,
+      );
+    }
+    return { resource: resource.href, scopes: section.scopes ?? [] };
+  }
+
+  /**
    * Who may ask. Issuers and the agents file come together, and requiring an
    * identity needs both: a gateway never claims to check what it cannot.
    */
@@ -2244,6 +2424,20 @@ export class GatewayConfigLoader {
             `people's tokens can carry ${agentClaim} too: name the claim and value only an agent's own token has`,
           );
         }
+        if (issuer.clientClaim !== undefined && UNMARKING_CLAIMS.has(issuer.clientClaim)) {
+          throw new GatewayConfigError(
+            "CONFIG_INVALID",
+            `${setting}.clientClaim`,
+            "a claim that names the client, such as client_id or azp",
+          );
+        }
+        if (issuer.clientClaim !== undefined && issuer.agentToken === undefined) {
+          throw new GatewayConfigError(
+            "CONFIG_MISSING",
+            `${setting}.agentToken`,
+            "with clientClaim, name the claim and value only an application's own token has, or its token reads as a person's",
+          );
+        }
         const mark = issuer.agentToken?.claim;
         if (mark !== undefined && (UNMARKING_CLAIMS.has(mark) || mark === agentClaim)) {
           throw new GatewayConfigError(
@@ -2266,6 +2460,7 @@ export class GatewayConfigLoader {
                 ),
           agentClaim,
           agentToken: issuer.agentToken ?? null,
+          clientClaim: issuer.clientClaim ?? null,
         };
       }),
     };
@@ -2322,6 +2517,11 @@ export class GatewayConfigLoader {
     sources: Record<string, ConfigSource>,
     principalHeader: string | null,
     mode: GatewayMode,
+    facts: {
+      readonly hosted: boolean;
+      readonly identityRequired: boolean;
+      readonly allowInsecureLoopback: boolean;
+    },
   ): McpGatewayConfig | null {
     const section = file?.mcp;
     sources["mcp"] = section === undefined ? "default" : "file";
@@ -2381,6 +2581,16 @@ export class GatewayConfigLoader {
       }
       return origin;
     });
+    const token = GatewayConfigLoader.upstreamToken(section.upstreamToken, "mcp.upstreamToken", {
+      ...facts,
+      credential: credential !== null || forwardHeader !== null,
+      // An agent makes its call again to run what was approved, token and all.
+      noExchange: null,
+    });
+    const oauth = GatewayConfigLoader.mcpOAuth(section.oauth, {
+      identityRequired: facts.identityRequired,
+      forwardHeader: forwardHeader !== null,
+    });
     return {
       upstream,
       profile: section.profile,
@@ -2393,6 +2603,8 @@ export class GatewayConfigLoader {
       sessionMaxAgeMs:
         (section.sessionMaxAgeSeconds ?? DEFAULT_MCP_SESSION_MAX_AGE_SECONDS) * 1_000,
       forwardHeader,
+      ...(token === null ? {} : { token }),
+      ...(oauth === null ? {} : { oauth }),
       profileSha256: section.profileSha256 ?? null,
     };
   }

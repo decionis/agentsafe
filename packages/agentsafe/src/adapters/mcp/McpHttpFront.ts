@@ -43,8 +43,8 @@ export interface McpFrontSession {
   readonly state: () => McpSessionState;
   /** The caller's forwarded credential for the request about to be handled, or null. */
   readonly forward: (value: string | null) => void;
-  /** Ends the upstream session; settles once it is ended. */
-  close(): void | Promise<void>;
+  /** Ends the upstream session, `own` when its caller asked; settles once it is ended. */
+  close(own?: boolean): void | Promise<void>;
 }
 
 export interface McpHttpFrontOptions {
@@ -71,6 +71,12 @@ export interface McpHttpFrontOptions {
    * shadow: the credential stays the caller's, and is never kept.
    */
   readonly forwardHeader?: string;
+  /** Runs one request's work with what belongs to that request alone, such as its caller's token. */
+  readonly scope?: <T>(
+    request: McpHttpRequest,
+    subject: McpSession,
+    work: () => Promise<T>,
+  ) => Promise<T>;
   /**
    * The browser origins allowed to call the endpoint. A request that names
    * an origin not here is refused (MCP's guidance against DNS rebinding); a
@@ -142,16 +148,24 @@ export class McpHttpFront {
     if (origin !== undefined && !this.options.allowedOrigins.has(origin)) {
       return McpHttpFront.refuse(403, "MCP_ORIGIN_REFUSED");
     }
-    const answer = await this.answer(request, subject);
-    // An allowed browser origin may read the answer and the session it names.
-    return origin === undefined
+    const work = async () => await this.answer(request, subject);
+    const answer = await (this.options.scope?.(request, subject, work) ?? work());
+    return this.readable(origin, answer);
+  }
+
+  /** An answer an allowed browser origin may read, with the session it names or how to sign in. */
+  public readable(origin: string | undefined, answer: McpHttpAnswer): McpHttpAnswer {
+    return origin === undefined || !this.options.allowedOrigins.has(origin)
       ? answer
       : {
           ...answer,
           headers: {
             ...answer.headers,
             "access-control-allow-origin": origin,
-            "access-control-expose-headers": MCP_SESSION_HEADER,
+            "access-control-expose-headers":
+              answer.headers["www-authenticate"] === undefined
+                ? MCP_SESSION_HEADER
+                : "www-authenticate",
             vary: "origin",
           },
         };
@@ -350,7 +364,7 @@ export class McpHttpFront {
     // A call still in flight finishes on the upstream session; it is ended after.
     void held.session.proxy
       .idle()
-      .then(async () => await held.session.close())
+      .then(async () => await held.session.close(true))
       .catch(() => undefined);
     return { status: 204, headers: {}, body: null };
   }

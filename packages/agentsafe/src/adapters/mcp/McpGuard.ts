@@ -48,6 +48,8 @@ import { McpToolExecutor } from "./McpToolExecutor.js";
 export interface McpTool<TResult = unknown> {
   readonly binding: McpToolBinding;
   invoke(args: JsonObject): Promise<TResult>;
+  /** Has what `invoke` needs ready before the last check, such as a token. Refuses by throwing a code. */
+  ready?(): Promise<void>;
 }
 
 /**
@@ -58,6 +60,7 @@ export interface McpTool<TResult = unknown> {
 export interface McpProfiledTool<TResult = unknown> {
   readonly tool: string;
   invoke(args: JsonObject): Promise<TResult>;
+  ready?(): Promise<void>;
 }
 
 /** What the host knows about the session a call belongs to, never what the model sent. */
@@ -324,6 +327,7 @@ export class McpGuard {
           : {
               invoke: async (args) => await held.tool.invoke(args),
               digest: held.digest,
+              ready: async () => await held.tool.ready?.(),
               ...(held.refusal === undefined ? {} : { refusal: held.refusal }),
             };
       },
@@ -353,7 +357,11 @@ export class McpGuard {
     if ("binding" in tool) return tool;
     const binding = profile === undefined ? null : profiledBinding(profile, tool.tool);
     if (binding === null) throw new Error("MCP_TOOL_NOT_PROFILED");
-    return { binding, invoke: (args) => tool.invoke(args) };
+    return {
+      binding,
+      invoke: (args) => tool.invoke(args),
+      ...(tool.ready === undefined ? {} : { ready: async () => await tool.ready?.() }),
+    };
   }
 
   /** Why a session's verified agent may not call this tool now; null when it may, or none was presented. */

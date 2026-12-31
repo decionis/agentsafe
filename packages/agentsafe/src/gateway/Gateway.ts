@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { CredentialError } from "../credential/CredentialError.js";
+import { OAuthTokenSource, type OAuthTokenConfig } from "../credential/OAuthTokenSource.js";
 import {
   AGENT_ACTOR_TYPE,
   AGENT_REFUSAL_STATUS,
@@ -149,6 +152,8 @@ import {
   GatewayConfigError,
   GatewayConfigLoader,
   MCP_UPSTREAM_CREDENTIAL_SECRET,
+  MCP_UPSTREAM_CLIENT_KEY_SECRET,
+  UPSTREAM_CLIENT_KEY_SECRET,
   MCP_SESSION_KEY_SECRET,
   SESSION_HEADER,
   SUBJECT_TOKEN_HEADER,
@@ -294,6 +299,8 @@ const CERTIFICATE_UNVERIFIED = /^(?:UNABLE_TO_|SELF_SIGNED|DEPTH_ZERO|CERT_|ERR_
 interface UpstreamFailure {
   readonly code: string;
   readonly execution: "NOT_FORWARDED" | "INDETERMINATE";
+  /** The status it is answered with, when it is who was asking and not the upstream; 502 otherwise. */
+  readonly status?: number;
 }
 
 /** A hosted gateway's upstream proof: whom it binds, the check, and the state kept from it. */
@@ -322,6 +329,8 @@ interface McpParts {
   readonly profile: McpToolProfile;
   readonly egress: GuardedFetch;
   readonly credential: { readonly header: string; readonly value: () => string } | null;
+  /** What mints the MCP server's access token, when the gateway does. */
+  readonly tokens: OAuthTokenSource | null;
   /** What session ids are sealed with, when sessions are shared between processes. */
   readonly seal: McpSessionSeal | null;
 }
@@ -332,6 +341,27 @@ interface Reserved {
   refused: boolean;
   agent: AgentRefusal | null;
 }
+
+/** One `/mcp` request: its caller's token, and the upstream's minted for it. */
+interface McpCall {
+  readonly agentToken: string | null;
+  readonly forwarded: string | null;
+  readonly standing: () => Promise<AgentRefusal | null>;
+  minted: Promise<string> | null;
+}
+
+/** An agent that may no longer act, found once its request had a token and before it was sent. */
+class AgentStopped extends Error {
+  public constructor(
+    public readonly code: AgentRefusal,
+    public readonly agent: string | null,
+  ) {
+    super(code);
+  }
+}
+
+/** How long the gateway waits for a token server. */
+const TOKEN_TIMEOUT_MS = 10_000;
 
 export interface GatewayDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -348,6 +378,8 @@ export interface GatewayDependencies {
   readonly subjectJwksFetch?: FetchLike;
   /** The same, for the key sets of `identity.issuers`. */
   readonly agentJwksFetch?: FetchLike;
+  /** The transport under the guard to the token servers of `upstreamToken`. */
+  readonly tokenFetch?: FetchLike;
   /** The transport under the guard to the `mcp` section's upstream server; `node:http(s)` when absent. */
   readonly mcpUpstreamFetch?: FetchLike;
   readonly secrets?: SecretStore;
@@ -540,6 +572,12 @@ export class Gateway {
   /** With your own policy, the digest of the token `agentsafe approve` presents; null when no one can approve here. */
   private localApprovalDigest: Buffer | null = null;
   /** Holds an operator answered locally, by intent id, until they lapse. */
+  /** Who resumed a hold, and the token they did it with, for its one send; the hold itself keeps no token. */
+  private readonly resumedWith = new WeakMap<
+    InterceptedRequest,
+    { readonly token: string; readonly agent: AdmittedAgent }
+  >();
+  private readonly mcpTokens: OAuthTokenSource | null;
   private readonly localDecisions = new Map<string, LocalApproval>();
   /** The INDETERMINATE attempts a retry with the same idempotency key is linked to: kept where the holds are. */
   private readonly attempts: AttemptStore;
@@ -762,6 +800,7 @@ export class Gateway {
           ];
     this.runs = acceptance === null ? null : new AcceptanceRuns(this.acceptanceHost(acceptance));
     this.mcpEgress = mcp?.egress ?? null;
+    this.mcpTokens = mcp?.tokens ?? null;
     this.mcpLocal =
       config.mcp === null ||
       !config.authority.ownPolicy ||
@@ -797,12 +836,15 @@ export class Gateway {
     },
   ): McpHttpFront {
     const reads = new Set(settings.reads);
+    /** What belongs to one request and no other in its session, two of which can run at once. */
+    const calls = new AsyncLocalStorage<McpCall>();
     /** One agent session over `client`, forwarding what `forwarded` holds, when it forwards. */
     const session = (client: McpHttpClient, forwarded: { value: string | null }) => {
       const guard = new McpGuard({
         tools: parts.profile.tools().map((tool) => ({
           tool,
           invoke: upstreamInvoke(client, tool) as (args: JsonObject) => Promise<unknown>,
+          ready: async () => await client.ready(),
         })),
         profile: parts.profile,
         authority: deciding.authority,
@@ -846,18 +888,47 @@ export class Gateway {
         forward: (value: string | null) => {
           forwarded.value = value;
         },
-        close: async () => {
-          client.close();
+        close: async (own = false) => {
+          client.close(own);
           await client.ended();
         },
       };
     };
     /** A client of the MCP server: a new session, or the one `resume` names. */
     const client = (forwarded: { value: string | null }, resume?: McpSessionState) => {
+      const { tokens } = parts;
+      let last: string | null = null;
       const credential =
-        settings.forwardHeader === null
-          ? parts.credential
-          : { header: settings.forwardHeader, value: () => forwarded.value };
+        tokens !== null
+          ? {
+              header: "authorization",
+              // This request's own token, minted once for it, and its agent
+              // asked about again after: what is checked is what is sent.
+              value: async () => {
+                const call = calls.getStore();
+                if (call === undefined) throw new CredentialError("UPSTREAM_TOKEN_MISSING");
+                call.minted ??= tokens.token(call.agentToken);
+                const token = await call.minted;
+                const refused = await call.standing();
+                if (refused !== null) throw new CredentialError(refused);
+                last = `Bearer ${token}`;
+                return last;
+              },
+              // The session's own last token while it is good; without one, nothing is sent.
+              closing: () =>
+                last !== null && tokens.holds(last.slice("Bearer ".length)) ? last : undefined,
+              refused: (value: string) => tokens.forget(value.slice("Bearer ".length)),
+            }
+          : settings.forwardHeader === null
+            ? parts.credential
+            : {
+                header: settings.forwardHeader,
+                value: () => {
+                  const call = calls.getStore();
+                  return call === undefined ? forwarded.value : call.forwarded;
+                },
+                closing: () => forwarded.value,
+              };
       return new McpHttpClient({
         url: settings.upstream,
         fetch: parts.egress.fetch,
@@ -873,6 +944,7 @@ export class Gateway {
         SESSION_HEADER,
         SUBJECT_TOKEN_HEADER,
         ...(this.agents === null ? [] : [AGENT_TOKEN_HEADER]),
+        ...(settings.oauth == null ? [] : ["authorization"]),
         ...(settings.forwardHeader === null ? [] : [settings.forwardHeader]),
       ],
       maxSessions: settings.maxSessions,
@@ -880,6 +952,25 @@ export class Gateway {
       maxAgeMs: settings.sessionMaxAgeMs,
       clock: this.clock,
       ...(settings.forwardHeader === null ? {} : { forwardHeader: settings.forwardHeader }),
+      scope: async (request, subject, work) => {
+        const token = this.mcpToken(request.headers);
+        const { agent } = subject;
+        return await calls.run(
+          {
+            agentToken: typeof token === "string" ? token.trim() : null,
+            forwarded:
+              settings.forwardHeader === null
+                ? null
+                : (request.headers[settings.forwardHeader] ?? null),
+            standing: async () =>
+              agent === undefined || this.agents === null
+                ? null
+                : await this.agents.stands(agent, null),
+            minted: null,
+          },
+          work,
+        );
+      },
       ...(parts.seal === null
         ? {}
         : {
@@ -932,6 +1023,7 @@ export class Gateway {
     dependencies: GatewayDependencies,
     security: SecurityEvents,
     secrets: SecretStore | null,
+    tokens: OAuthTokenSource | null,
   ): McpParts | null {
     const settings = config.mcp;
     if (settings === null) return null;
@@ -998,7 +1090,7 @@ export class Gateway {
             .use((key) =>
               McpSessionSeal.fromKey(key, `${config.hostedTenant ?? ""}\n${settings.upstream}`),
             );
-    return { profile, egress, credential, seal };
+    return { profile, egress, credential, seal, tokens };
   }
 
   /**
@@ -1009,9 +1101,15 @@ export class Gateway {
   public async mcpSubject(
     headers: Readonly<Record<string, string>>,
   ): Promise<McpSession | SessionRefusal | AgentRefusal> {
-    const agent = await this.agentOf(headers);
+    const presented = this.mcpToken(headers);
+    if (typeof presented === "object") return this.agentRefusal(presented.refused, null);
+    const agent = await this.agentOf(headers, presented);
     if (agent !== null && "refused" in agent) {
       return this.agentRefusal(agent.refused, agent.agent);
+    }
+    const scopes = this.config.mcp?.oauth?.scopes ?? [];
+    if (agent !== null && !scopes.every((scope) => agent.scopes.includes(scope))) {
+      return this.agentRefusal("AGENT_SCOPE_INSUFFICIENT", agent.id);
     }
     const agents = this.agents;
     const verified =
@@ -1030,12 +1128,99 @@ export class Gateway {
     };
   }
 
+  /**
+   * The agent's token on a `/mcp` request: `AgentSafe-Agent-Token`, or, where
+   * clients sign in with OAuth, `Authorization: Bearer`. One of them: two
+   * would be two answers to who is asking.
+   */
+  private mcpToken(
+    headers: Readonly<Record<string, string>>,
+  ): string | undefined | { readonly refused: AgentRefusal } {
+    const own = headers[AGENT_TOKEN_HEADER];
+    const authorization = headers["authorization"];
+    if (this.config.mcp?.oauth == null || authorization === undefined) return own;
+    if (own !== undefined) return { refused: "AGENT_TOKEN_AMBIGUOUS" };
+    const bearer = /^bearer +(\S+)$/i.exec(authorization.trim())?.[1];
+    return bearer ?? { refused: "AGENT_TOKEN_INVALID" };
+  }
+
+  /** `/mcp`'s Protected Resource Metadata (RFC 9728), at the one path its address gives; null anywhere else. */
+  public mcpMetadata(path: string): Record<string, unknown> | null {
+    const oauth = this.config.mcp?.oauth;
+    if (oauth == null || path !== new URL(Gateway.metadataUrl(oauth.resource)).pathname)
+      return null;
+    return {
+      resource: oauth.resource,
+      authorization_servers: (this.config.identity?.issuers ?? []).map((issuer) => issuer.issuer),
+      bearer_methods_supported: ["header"],
+      ...(oauth.scopes.length === 0 ? {} : { scopes_supported: [...oauth.scopes] }),
+    };
+  }
+
+  /** What a refused `/mcp` request is told about signing in; null when it cannot, or signing in would not help. */
+  public mcpChallenge(code: string): string | null {
+    const oauth = this.config.mcp?.oauth;
+    if (oauth == null) return null;
+    const error =
+      code === "AGENT_TOKEN_REQUIRED"
+        ? []
+        : code === "AGENT_TOKEN_INVALID"
+          ? ['error="invalid_token"']
+          : code === "AGENT_SCOPE_INSUFFICIENT"
+            ? ['error="insufficient_scope"']
+            : null;
+    if (error === null) return null;
+    return `Bearer ${[
+      ...error,
+      ...(oauth.scopes.length === 0 ? [] : [`scope="${oauth.scopes.join(" ")}"`]),
+      `resource_metadata="${Gateway.metadataUrl(oauth.resource)}"`,
+    ].join(", ")}`;
+  }
+
+  private static metadataUrl(resource: string): string {
+    const { origin, pathname } = new URL(resource);
+    return `${origin}/.well-known/oauth-protected-resource${pathname}`;
+  }
+
+  /**
+   * The upstream's token for a request, then the agent once more: minting can
+   * take seconds, so who may ask is asked after it, on every path.
+   */
+  private async tokenFor(
+    request: InterceptedRequest,
+    stopped: () => Promise<AgentStopped | null>,
+  ): Promise<string | null> {
+    const token = await this.upstream.token(this.agentTokenOf(request));
+    const found = await stopped();
+    if (found !== null) throw found;
+    return token;
+  }
+
+  private async agentStopped(captured: CapturedIntent): Promise<AgentStopped | null> {
+    const code = await this.agentStands(captured);
+    return code === null ? null : new AgentStopped(code, this.agentIdOf(captured));
+  }
+
+  private async readerStopped(agent: AdmittedAgent | null): Promise<AgentStopped | null> {
+    if (agent === null || this.agents === null) return null;
+    const code = await this.agents.stands(agent, null);
+    return code === null ? null : new AgentStopped(code, agent.id);
+  }
+
+  /** The agent's token a request is sent for, where it is exchanged: its own, or the one that resumed it. */
+  private agentTokenOf(request: InterceptedRequest): string | null {
+    return (
+      this.resumedWith.get(request)?.token ?? request.headers[AGENT_TOKEN_HEADER]?.trim() ?? null
+    );
+  }
+
   /** The agent a request presents (ADR 0017): null when none is configured, or none is presented or required. */
   private async agentOf(
     headers: Readonly<Record<string, string>>,
+    presented: string | undefined = headers[AGENT_TOKEN_HEADER],
   ): Promise<AdmittedAgent | RefusedAgent | null> {
     if (this.agents === null) return null;
-    const agent = await this.agents.admit(headers);
+    const agent = await this.agents.admit(headers, presented);
     if (agent === null) this.metrics.requests.inc({ kind: "agent_unidentified" });
     return agent;
   }
@@ -1175,9 +1360,21 @@ export class Gateway {
     intentId: string,
     headers: Readonly<Record<string, string>>,
   ): Promise<AgentRefusal | "ESCALATION_NOT_HELD" | null> {
+    const asked = await this.askedAfterHold(intentId, headers);
+    return "refused" in asked ? asked.refused : null;
+  }
+
+  /** `holdCaller`, with the agent that asked when it may. */
+  private async askedAfterHold(
+    intentId: string,
+    headers: Readonly<Record<string, string>>,
+  ): Promise<
+    | { readonly refused: AgentRefusal | "ESCALATION_NOT_HELD" }
+    | { readonly agent: AdmittedAgent | null }
+  > {
     const agent = await this.agentOf(headers);
     if (agent !== null && "refused" in agent) {
-      return this.agentRefusal(agent.refused, agent.agent);
+      return { refused: this.agentRefusal(agent.refused, agent.agent) };
     }
     const held = this.holds.get(intentId);
     const owner =
@@ -1186,7 +1383,21 @@ export class Gateway {
         : this.callerOf(held.captured);
     const known = held !== undefined || this.localDecisions.has(intentId);
     const caller = agent === null ? null : callerKey(agent);
-    return known && owner !== caller ? "ESCALATION_NOT_HELD" : null;
+    return known && owner !== caller ? { refused: "ESCALATION_NOT_HELD" } : { agent };
+  }
+
+  /**
+   * Whether a request may still be sent for: the agent it was captured for,
+   * and the credential that resumed it, which can be another of that agent's.
+   */
+  private async runnerStands(
+    request: InterceptedRequest,
+    captured: CapturedIntent,
+  ): Promise<AgentRefusal | null> {
+    const refused = await this.agentStands(captured);
+    const resumed = this.resumedWith.get(request);
+    if (refused !== null || resumed === undefined || this.agents === null) return refused;
+    return await this.agents.stands(resumed.agent, captured.intent.action);
   }
 
   /** An idempotency key as attempts are kept under it: each verified caller's keys are its own. */
@@ -1285,6 +1496,18 @@ export class Gateway {
               [MCP_UPSTREAM_CREDENTIAL_SECRET]: undefined,
               [`${MCP_UPSTREAM_CREDENTIAL_SECRET}_FILE`]: config.mcp.credential.file,
             }),
+        ...(config.upstream.token === undefined
+          ? {}
+          : {
+              [UPSTREAM_CLIENT_KEY_SECRET]: undefined,
+              [`${UPSTREAM_CLIENT_KEY_SECRET}_FILE`]: config.upstream.token.keyFile,
+            }),
+        ...(config.mcp?.token == null
+          ? {}
+          : {
+              [MCP_UPSTREAM_CLIENT_KEY_SECRET]: undefined,
+              [`${MCP_UPSTREAM_CLIENT_KEY_SECRET}_FILE`]: config.mcp.token.keyFile,
+            }),
         ...(config.mcp?.sessionKeyFile == null
           ? {}
           : {
@@ -1364,7 +1587,54 @@ export class Gateway {
         }
       });
     }
-    const mcp = Gateway.mcpParts(config, dependencies, security, secrets);
+    const tokensOf = (
+      token: OAuthTokenConfig | null | undefined,
+      secret: typeof UPSTREAM_CLIENT_KEY_SECRET | typeof MCP_UPSTREAM_CLIENT_KEY_SECRET,
+    ): OAuthTokenSource | null => {
+      if (token == null) return null;
+      if (secrets === null || !secrets.has(secret)) {
+        throw new SecretError("CONFIG_SECRET_MISSING", secret);
+      }
+      const egress = new GuardedFetch({
+        policy: new EgressPolicy([
+          { origin: new URL(token.tokenUrl).origin, pathPrefixes: ["/"], ca: null, pins: [] },
+        ]),
+        events: security,
+        maxResponseBytes: 64 * 1024,
+        ...(dependencies.tokenFetch === undefined ? {} : { transport: dependencies.tokenFetch }),
+      });
+      // The key is read at each use, so a rotated file takes effect at once.
+      return new OAuthTokenSource(
+        token,
+        () => secrets.get(secret),
+        egress.fetch,
+        clock,
+        TOKEN_TIMEOUT_MS,
+        () => egress.close(),
+      );
+    };
+    // Each key is used once here, so one that cannot sign refuses the gateway.
+    const checked = async (tokens: OAuthTokenSource | null, setting: string) => {
+      try {
+        await tokens?.check();
+      } catch {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          `${setting}.keyFile`,
+          "a PKCS #8 private key of the algorithm named",
+        );
+      }
+      return tokens;
+    };
+    const upstreamTokens = await checked(
+      tokensOf(config.upstream.token, UPSTREAM_CLIENT_KEY_SECRET),
+      "gateway.upstreamToken",
+    );
+    const mcpTokens = await checked(
+      tokensOf(config.mcp?.token, MCP_UPSTREAM_CLIENT_KEY_SECRET),
+      "mcp.upstreamToken",
+    );
+    const mcp = Gateway.mcpParts(config, dependencies, security, secrets, mcpTokens);
     const demo =
       config.authority.kind === "LOCAL"
         ? await (dependencies.demoAuthority ?? startDemoAuthority)()
@@ -1480,6 +1750,7 @@ export class Gateway {
                 secrets.get("DOWNSTREAM_CREDENTIAL").use((value) => value.toString("utf8")),
             },
           }),
+      ...(upstreamTokens === null ? {} : { tokens: upstreamTokens }),
       ...(config.upstream.gatewayToken === null || secrets === null
         ? {}
         : {
@@ -1581,6 +1852,7 @@ export class Gateway {
         issuer: issuer.issuer,
         agentClaim: issuer.agentClaim,
         agentToken: issuer.agentToken,
+        clientClaim: issuer.clientClaim,
         verifier: await Gateway.issuerKeys(
           issuer,
           `identity.issuers[${String(index)}]`,
@@ -1970,6 +2242,20 @@ export class Gateway {
         trust_level: this.workload.provenance.trust_level,
       });
     }
+    const oauth = this.config.mcp?.oauth;
+    if (
+      oauth != null &&
+      !(this.config.identity?.issuers ?? []).some(({ audience }) => audience === oauth.resource)
+    ) {
+      this.report({
+        event: "NOTE",
+        at: new Date(this.clock()).toISOString(),
+        level: "warn",
+        code: "MCP_OAUTH_AUDIENCE",
+        message:
+          "no identity.issuers audience is mcp.oauth.resource: a provider that puts the address a client asks for in aud issues tokens this gateway refuses",
+      });
+    }
     if (this.agents !== null && !this.agents.required) {
       this.report({
         event: "NOTE",
@@ -2230,7 +2516,11 @@ export class Gateway {
       const action = `http.${request.method.toLowerCase()}`;
       return this.agentRefused(request, action, agent.refused, agent.agent);
     }
-    return await this.forwardUnchanged(request, { "agentsafe-execution": "PASSTHROUGH" });
+    return await this.forwardUnchanged(
+      request,
+      { "agentsafe-execution": "PASSTHROUGH" },
+      async () => await this.tokenFor(request, async () => await this.readerStopped(agent)),
+    );
   }
 
   /**
@@ -2487,8 +2777,9 @@ export class Gateway {
     headers: Readonly<Record<string, string>> = {},
   ): Promise<GatewayResponse> {
     this.metrics.requests.inc({ kind: "control" });
-    const refused = await this.holdCaller(intentId, headers);
-    if (refused !== null) {
+    const asked = await this.askedAfterHold(intentId, headers);
+    if ("refused" in asked) {
+      const { refused } = asked;
       const status = refused === "ESCALATION_NOT_HELD" ? 404 : AGENT_REFUSAL_STATUS[refused];
       return this.own(
         status,
@@ -2570,6 +2861,10 @@ export class Gateway {
         intent_id: intentId,
       });
     }
+    const presented = headers[AGENT_TOKEN_HEADER]?.trim();
+    if (presented !== undefined && asked.agent !== null) {
+      this.resumedWith.set(claimed.request, { token: presented, agent: asked.agent });
+    }
     return await RequestContext.run({ principal: this.principalOf(claimed.captured) }, () =>
       this.execute(claimed.request, claimed.captured, resolution.decision, startedAt, null),
     );
@@ -2590,6 +2885,7 @@ export class Gateway {
     await this.mcp?.close();
     this.mcpEgress?.close();
     this.secrets?.close();
+    this.mcpTokens?.close();
     this.upstream.close();
   }
 
@@ -2788,10 +3084,16 @@ export class Gateway {
    * upstream proof or public-only resolution, no subject keys to fetch, no
    * reads after a refusal, and no acceptance runs of its own.
    */
+  private static outageUpstream(upstream: GatewayConfig["upstream"]): GatewayConfig["upstream"] {
+    const { token: _token, ...rest } = upstream;
+    void _token;
+    return { ...rest, proofRequired: false, publicOnly: false };
+  }
+
   private static outageConfig(config: GatewayConfig): GatewayConfig {
     return {
       ...config,
-      upstream: { ...config.upstream, proofRequired: false, publicOnly: false },
+      upstream: Gateway.outageUpstream(config.upstream),
       interception: { ...config.interception, observeRefusals: false },
       subject: null,
       mcp: null,
@@ -3182,7 +3484,11 @@ export class Gateway {
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request),
+        this.upstream.headersFor(
+          request,
+          {},
+          await this.tokenFor(request, async () => await this.readerStopped(agent)),
+        ),
         request.body,
         this.upstream.signal(),
       );
@@ -3510,16 +3816,21 @@ export class Gateway {
     const shadow = this.shadow;
     if (shadow === null) throw new Error("MODE_MISMATCH");
     const forwardStarted = this.clock();
-    const run = await shadow.observe(captured, () =>
-      this.upstream.send(
+    const run = await shadow.observe(captured, async () => {
+      const token = await this.tokenFor(request, async () => await this.agentStopped(captured));
+      return await this.upstream.send(
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request, { "x-agent-safe-intent-hash": captured.intentHash }),
+        this.upstream.headersFor(
+          request,
+          { "x-agent-safe-intent-hash": captured.intentHash },
+          token,
+        ),
         request.body,
         this.upstream.signal(),
-      ),
-    );
+      );
+    });
     this.metrics.observeForwardLatency(this.clock() - forwardStarted);
     const production = run.production;
     let upstreamStatus: number | null = null;
@@ -4020,15 +4331,27 @@ export class Gateway {
     await this.executor.run(captured, decision);
     // Fail-open applies only when no verdict was reached: it never overrides one.
     if (this.failurePolicyOf(request) === "FAIL_OPEN" && decision.verdictReached !== true) {
-      // Failing open is about the authority, never about who is asking.
-      const refused = await this.agentStands(captured);
-      if (refused !== null) {
-        return this.agentRefused(
-          request,
-          captured.intent.action,
-          refused,
-          this.agentIdOf(captured),
-        );
+      // Failing open is about the authority, never about who is asking or
+      // whether the upstream's token could be had: nothing is recorded as
+      // ungoverned until there is something to send.
+      let token: string | null;
+      try {
+        token = await this.tokenFor(request, async () => await this.agentStopped(captured));
+      } catch (error) {
+        const failure = this.failureOf(error);
+        this.report({
+          ...this.interception(request, captured, startedAt),
+          state: failure.status === undefined ? "AUTHORITY_UNAVAILABLE" : "REFUSED",
+          verdict: null,
+          reason_codes: [...decision.reasonCodes, failure.code],
+          execution: failure.execution,
+          decision_id: null,
+          dossier_id: null,
+          upstream_status: null,
+          finalization: null,
+          authority_ms: authorityMs,
+        });
+        return this.failed(failure);
       }
       this.metrics.ungoverned.inc();
       this.count("ungoverned");
@@ -4039,19 +4362,26 @@ export class Gateway {
         reason_codes: [...decision.reasonCodes],
         failure_policy: "FAIL_OPEN",
       });
-      const forwarded = await this.forwardUnchanged(request, {
-        "agentsafe-state": "AUTHORITY_UNAVAILABLE",
-        "agentsafe-execution": "FORWARDED_UNGOVERNED",
-      });
+      const forwarded = await this.forwardUnchanged(
+        request,
+        {
+          "agentsafe-state": "AUTHORITY_UNAVAILABLE",
+          "agentsafe-execution": "FORWARDED_UNGOVERNED",
+        },
+        async () => await Promise.resolve(token),
+      );
+      const sent = forwarded.headers.some(
+        ([name, value]) => name === "agentsafe-execution" && value === "FORWARDED_UNGOVERNED",
+      );
       this.report({
         ...this.interception(request, captured, startedAt),
         state: "AUTHORITY_UNAVAILABLE",
         verdict: null,
         reason_codes: decision.reasonCodes,
-        execution: "FORWARDED_UNGOVERNED",
+        execution: sent ? "FORWARDED_UNGOVERNED" : Gateway.dispositionOf(forwarded),
         decision_id: null,
         dossier_id: null,
-        upstream_status: forwarded.status,
+        upstream_status: sent ? forwarded.status : null,
         finalization: null,
         authority_ms: authorityMs,
       });
@@ -4125,7 +4455,13 @@ export class Gateway {
             observed = await reader.effect(plan, effect);
             this.effects.attach(authorization, observed.record);
           },
-      this.beforeDispatch(captured, money, binding, reserved),
+      this.beforeDispatch(
+        async () => await this.runnerStands(request, captured),
+        money,
+        binding,
+        reserved,
+      ),
+      this.agentTokenOf(request),
     );
     const forwardStarted = this.clock();
     let outcome: SafeExecutionResult<UpstreamResult>;
@@ -4342,7 +4678,7 @@ export class Gateway {
    * cannot be asked. What it found is left in `reserved` for the outcome.
    */
   private beforeDispatch(
-    captured: CapturedIntent,
+    standing: () => Promise<AgentRefusal | null>,
     money: MoneyRelease | null,
     binding: ExposureBinding,
     reserved: Reserved,
@@ -4350,7 +4686,7 @@ export class Gateway {
     const exposure = this.exposure;
     if (this.agents === null && (money === null || exposure === null)) return null;
     return async () => {
-      reserved.agent = await this.agentStands(captured);
+      reserved.agent = await standing();
       if (reserved.agent !== null) throw new PreDispatchRefusal(reserved.agent);
       if (money === null || exposure === null) return;
       if (!money.facts.ok) throw new PreDispatchRefusal(money.facts.code);
@@ -4362,7 +4698,7 @@ export class Gateway {
       if (check.status === "EXCEEDED") throw new PreDispatchRefusal(check.reasonCode);
       if (reserved.refused) throw new PreDispatchRefusal("EXPOSURE_UNAVAILABLE");
       // The ledger was asked over the network: ask who may send once more, last.
-      reserved.agent = await this.agentStands(captured);
+      reserved.agent = await standing();
       if (reserved.agent !== null) throw new PreDispatchRefusal(reserved.agent);
     };
   }
@@ -4533,6 +4869,7 @@ export class Gateway {
       ...(this.config.upstream.credential === null
         ? []
         : [this.config.upstream.credential.header.toLowerCase()]),
+      ...(this.config.upstream.token === undefined ? [] : ["authorization"]),
     ]);
     return {
       ...request,
@@ -4638,6 +4975,7 @@ export class Gateway {
   private async forwardUnchanged(
     request: InterceptedRequest,
     extra: Readonly<Record<string, string>>,
+    token: () => Promise<string | null>,
   ): Promise<GatewayResponse> {
     this.metrics.requests.inc({ kind: "passthrough" });
     this.count("passthrough");
@@ -4647,7 +4985,7 @@ export class Gateway {
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request),
+        this.upstream.headersFor(request, {}, await token()),
         request.body,
         this.upstream.signal(),
       );
@@ -4679,6 +5017,14 @@ export class Gateway {
    * tenant's configuration, reported once as `UPSTREAM_TLS_REFUSED`.
    */
   private failureOf(error: unknown): UpstreamFailure {
+    if (error instanceof CredentialError) return { code: error.code, execution: "NOT_FORWARDED" };
+    if (error instanceof AgentStopped) {
+      return {
+        code: this.agentRefusal(error.code, error.agent),
+        execution: "NOT_FORWARDED",
+        status: AGENT_REFUSAL_STATUS[error.code],
+      };
+    }
     if (error instanceof EgressError && error.code === "EGRESS_ADDRESS_REFUSED") {
       return { code: "UPSTREAM_ADDRESS_REFUSED", execution: "NOT_FORWARDED" };
     }
@@ -4715,10 +5061,19 @@ export class Gateway {
     };
   }
 
+  /** Whether a forward that failed can have reached the upstream, as its answer says. */
+  private static dispositionOf(answer: GatewayResponse): "NOT_FORWARDED" | "INDETERMINATE" {
+    return answer.headers.some(
+      ([name, value]) => name === "agentsafe-execution" && value === "NOT_FORWARDED",
+    )
+      ? "NOT_FORWARDED"
+      : "INDETERMINATE";
+  }
+
   /** The gateway's own answer to a forward that failed. */
   private failed(failure: UpstreamFailure): GatewayResponse {
-    return this.own(502, {
-      state: "ERROR",
+    return this.own(failure.status ?? 502, {
+      state: failure.status === undefined ? "ERROR" : "REFUSED",
       verdict: null,
       reason_codes: [failure.code],
       execution: failure.execution,

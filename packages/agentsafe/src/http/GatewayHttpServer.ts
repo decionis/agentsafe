@@ -1,3 +1,4 @@
+import { MCP_PROTOCOL_VERSION_HEADER } from "../adapters/mcp/McpHttpClient.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -16,7 +17,7 @@ import {
   type Gateway,
   type GatewayResponse,
 } from "../gateway/Gateway.js";
-import { AGENT_CHALLENGE, TENANT_KEY_HEADER } from "../gateway/GatewayConfig.js";
+import { AGENT_CHALLENGE, MCP_PATH, TENANT_KEY_HEADER } from "../gateway/GatewayConfig.js";
 import { AGENT_REFUSAL_STATUS, type AgentRefusal } from "../identity/AgentIdentity.js";
 import { ACCEPTANCE_RUN_HEADER } from "../acceptance/AcceptanceRun.js";
 import type { InterceptedRequest } from "../gateway/InterceptedRequest.js";
@@ -47,7 +48,7 @@ const INTENT_ID = /^[0-9a-f-]{36}$/;
 /** Who answered a hold, as they named themselves: printable, short, never a credential. */
 const LOCAL_APPROVER = /^[\w .@+-]{1,128}$/;
 /** The gateway's MCP endpoint, when its configuration has an `mcp` section (ADR 0013). */
-export const MCP_PATH = "/mcp";
+export { MCP_PATH };
 const METHOD_OVERRIDE_HEADERS = ["x-http-method-override", "x-http-method", "x-method-override"];
 
 /**
@@ -190,6 +191,25 @@ export class GatewayHttpServer {
       if (gateway === null) return this.unserved(request, method, url, response);
       if (url.pathname === GATEWAY_PREFIX || url.pathname.startsWith(`${GATEWAY_PREFIX}/`)) {
         return await this.own(gateway, method, url, request, response);
+      }
+      // How to sign in to /mcp is for a client that has not signed in yet.
+      const metadata = gateway.mcpMetadata(url.pathname);
+      if (metadata !== null) {
+        if (method === "OPTIONS") {
+          response.writeHead(204, {
+            ...RESPONSE_HEADERS,
+            "access-control-allow-origin": "*",
+            "access-control-allow-methods": "GET",
+            "access-control-allow-headers": MCP_PROTOCOL_VERSION_HEADER,
+          });
+          response.end();
+          return;
+        }
+        if (method !== "GET") throw new GuardError(405, "METHOD_NOT_ALLOWED");
+        return GatewayHttpServer.reply(response, 200, metadata, {
+          "access-control-allow-origin": "*",
+          "cache-control": "public, max-age=300",
+        });
       }
       // A browser's preflight for /mcp carries no credential, so it is
       // answered before the tenant key, by the allowed origins alone.
@@ -611,7 +631,23 @@ export class GatewayHttpServer {
         : Buffer.alloc(0);
     const headers = GatewayHttpServer.headersOf(request);
     const subject = await gateway.mcpSubject(headers);
-    if (typeof subject === "string") throw GatewayHttpServer.agentRefused(subject);
+    if (typeof subject === "string") {
+      if (gateway.config.mcp?.oauth == null) throw GatewayHttpServer.agentRefused(subject);
+      const challenge = gateway.mcpChallenge(subject);
+      // Readable to an allowed browser origin, which signs in by what it says.
+      return GatewayHttpServer.answerMcp(
+        response,
+        front.readable(headers["origin"], {
+          status: AGENT_REFUSAL_STATUS[subject as AgentRefusal] ?? 401,
+          headers: {
+            "content-type": "application/json",
+            ...(challenge === null ? {} : { "www-authenticate": challenge }),
+            "agentsafe-execution": "NOT_FORWARDED",
+          },
+          body: JSON.stringify({ code: subject }),
+        }),
+      );
+    }
     GatewayHttpServer.answerMcp(response, await front.handle({ method, headers, body }, subject));
   }
 

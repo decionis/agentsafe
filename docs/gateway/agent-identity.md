@@ -75,6 +75,11 @@ too, so say what marks an agent's own token:
 
 Check the claim against your provider's documentation: it must be one a person's token never carries.
 
+When a person signs in through an application and the provider writes no `act`, name the claim that holds
+the application with `clientClaim`, such as `client_id`. The application is then the agent, matched by
+`actor`, and the person is who it acts for. It needs `agentToken` too, or an application's own token would
+read as a person's. That is how [MCP clients sign in](./mcp-sign-in.md).
+
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
 and `aud` are the ones configured, it has not expired, and it is at most an hour old. You can name up to
 ten issuers. One cannot vouch for another's agents.

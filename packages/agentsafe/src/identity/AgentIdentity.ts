@@ -18,15 +18,19 @@ export type AgentRefusal =
   | "AGENT_UNKNOWN"
   | "AGENT_SUSPENDED"
   | "AGENT_ACTION_FORBIDDEN"
+  | "AGENT_TOKEN_AMBIGUOUS"
+  | "AGENT_SCOPE_INSUFFICIENT"
   | "AGENTS_FILE_UNAVAILABLE";
 
 /** The HTTP status each refusal is answered with. */
-export const AGENT_REFUSAL_STATUS: Readonly<Record<AgentRefusal, 401 | 403 | 503>> = {
+export const AGENT_REFUSAL_STATUS: Readonly<Record<AgentRefusal, 400 | 401 | 403 | 503>> = {
   AGENT_TOKEN_REQUIRED: 401,
   AGENT_TOKEN_INVALID: 401,
   AGENT_UNKNOWN: 403,
   AGENT_SUSPENDED: 403,
   AGENT_ACTION_FORBIDDEN: 403,
+  AGENT_TOKEN_AMBIGUOUS: 400,
+  AGENT_SCOPE_INSUFFICIENT: 403,
   AGENTS_FILE_UNAVAILABLE: 503,
 };
 
@@ -47,6 +51,8 @@ export interface AdmittedAgent {
   readonly onBehalfOf: string | null;
   /** When a delegation ends, in epoch milliseconds: the token's expiry. Null for the agent's own token. */
   readonly delegatedUntil: number | null;
+  /** What the token's `scope` or `scp` grants. */
+  readonly scopes: readonly string[];
 }
 
 /** The type an admitted agent has as an intent's actor. */
@@ -89,6 +95,12 @@ export interface AgentIssuer {
    * such as `azp` is in people's tokens too, and would make a person the agent.
    */
   readonly agentToken: { readonly claim: string; readonly value: string } | null;
+  /**
+   * The claim naming the client a person signed in through, such as
+   * `client_id`: a token without `act` that is not marked as an agent's own is
+   * then that client's, acting for the person in `sub`. Null reads none.
+   */
+  readonly clientClaim: string | null;
 }
 
 export interface AgentIdentityOptions {
@@ -143,12 +155,12 @@ export class AgentIdentity {
    */
   public async admit(
     headers: Readonly<Record<string, string>>,
+    presented: string | undefined = headers[AGENT_TOKEN_HEADER],
   ): Promise<AdmittedAgent | RefusedAgent | null> {
     const refuse = (refused: AgentRefusal, agent: string | null = null): RefusedAgent => ({
       refused,
       agent,
     });
-    const presented = headers[AGENT_TOKEN_HEADER];
     if (presented === undefined) {
       return this.options.required ? refuse("AGENT_TOKEN_REQUIRED") : null;
     }
@@ -175,6 +187,7 @@ export class AgentIdentity {
       credential,
       onBehalfOf: named.onBehalfOf,
       delegatedUntil: named.onBehalfOf === null ? null : verified.expiresAt,
+      scopes: AgentIdentity.scopesOf(verified.jwt),
     };
   }
 
@@ -182,11 +195,12 @@ export class AgentIdentity {
    * Whether an agent may take this action now: null when it may. Asked when a
    * request is admitted, and again just before an allowed action is sent. The
    * credential it was admitted on must still be the agent's, so taking a
-   * compromised one out of the file stops what was started with it.
+   * compromised one out of the file stops what was started with it. A null
+   * action is a read, which the action list does not cover.
    */
   public async stands(
     agent: Pick<AdmittedAgent, "id" | "credential">,
-    action: string,
+    action: string | null,
   ): Promise<AgentRefusal | null> {
     let registry: Registry;
     try {
@@ -198,7 +212,7 @@ export class AgentIdentity {
     if (entry === undefined) return "AGENT_UNKNOWN";
     if (entry.status !== "active") return "AGENT_SUSPENDED";
     if (registry.byToken.get(agent.credential) !== entry) return "AGENT_UNKNOWN";
-    return permitsAction(entry, action) ? null : "AGENT_ACTION_FORBIDDEN";
+    return action === null || permitsAction(entry, action) ? null : "AGENT_ACTION_FORBIDDEN";
   }
 
   /**
@@ -236,7 +250,18 @@ export class AgentIdentity {
     const act = jwt.claims["act"];
     if (act === undefined) {
       const mark = issuer.agentToken;
-      if (mark !== null && jwt.claims[mark.claim] !== mark.value) return null;
+      const own =
+        mark === null ? issuer.clientClaim === null : jwt.claims[mark.claim] === mark.value;
+      if (!own) {
+        if (issuer.clientClaim === null) return null;
+        const client = jwt.claims[issuer.clientClaim];
+        // A client's own token, unmarked: nobody signed in, so it speaks for nobody.
+        if (client === jwt.subject) return null;
+        return AgentIdentity.isName(client, MAX_PERSON_LENGTH) &&
+          AgentIdentity.isName(jwt.subject, MAX_PERSON_LENGTH)
+          ? { kind: "actor", name: client, onBehalfOf: jwt.subject }
+          : null;
+      }
       const name = jwt.claims[issuer.agentClaim];
       return AgentIdentity.isName(name, MAX_NAME_LENGTH)
         ? { kind: "subject", name, onBehalfOf: null }
@@ -250,6 +275,17 @@ export class AgentIdentity {
       AgentIdentity.isName(jwt.subject, MAX_PERSON_LENGTH)
       ? { kind: "actor", name, onBehalfOf: jwt.subject }
       : null;
+  }
+
+  /** RFC 9068's `scope`, a string of names, or `scp`, which some providers use, a string or a list. */
+  private static scopesOf(jwt: VerifiedJwt): readonly string[] {
+    return [jwt.claims["scope"], jwt.claims["scp"]].flatMap((value) =>
+      typeof value === "string"
+        ? value.split(" ").filter((name) => name !== "")
+        : Array.isArray(value)
+          ? value.filter((name): name is string => typeof name === "string")
+          : [],
+    );
   }
 
   private static credentialOf(issuer: string, kind: "subject" | "actor", name: string): string {

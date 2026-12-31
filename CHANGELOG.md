@@ -5,6 +5,16 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime, preview: short-lived upstream credentials. With `gateway.upstreamToken` or `mcp.upstreamToken`,
+  the gateway gets an OAuth access token once a request is allowed and about to be sent, as itself
+  (`client_credentials`) or in exchange for the agent's own token (`token_exchange`, RFC 8693). No token,
+  nothing sent. Off unless configured. Nothing to do.
+  [Short-lived upstream credentials](./docs/gateway/upstream-tokens.md).
+- Runtime, preview: MCP clients can sign in to the gateway's `/mcp` with OAuth. With `mcp.oauth`, the
+  gateway says which of your identity providers to use, as MCP's authorization specification describes,
+  and verifies the token on every request. `identity.issuers[].clientClaim` reads a person's sign-in as
+  the client acting for them. Off unless configured. Nothing to do.
+  [MCP clients sign in with OAuth](./docs/gateway/mcp-sign-in.md).
 - Runtime, preview: agent identity. With `identity.issuers` and `identity.agents`, a gateway verifies the
   token an agent presents in `AgentSafe-Agent-Token`, from any of up to ten identity providers, and
   refuses a request whose agent it cannot verify, does not know or has suspended, before any policy is

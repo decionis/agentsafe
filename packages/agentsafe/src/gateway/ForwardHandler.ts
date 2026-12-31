@@ -1,6 +1,8 @@
+import { CredentialError } from "../credential/CredentialError.js";
 import { z } from "zod";
 import {
   JsonValueSchema,
+  dispatchBudgetMs,
   preconditionOf,
   PreDispatchRefusal,
   type ActionHandler,
@@ -85,6 +87,8 @@ interface Held {
   readonly extraHeaders: Readonly<Record<string, string>>;
   readonly landed: Landed | null;
   readonly before: BeforeDispatch | null;
+  /** The agent's own token, for a gateway that exchanges it; kept only while the request runs. */
+  readonly agentToken: string | null;
   outcome: ForwardOutcome;
 }
 
@@ -102,12 +106,14 @@ export class RequestHolder {
     extraHeaders: Readonly<Record<string, string>>,
     landed: Landed | null = null,
     before: BeforeDispatch | null = null,
+    agentToken: string | null = null,
   ): void {
     this.held.set(intentId, {
       request,
       extraHeaders,
       landed,
       before,
+      agentToken,
       outcome: { response: null, failure: null },
     });
   }
@@ -183,6 +189,17 @@ export function gatewayForwardExecutor(
       if (request.method.toUpperCase() !== parameters.method || !bound) {
         throw new PreDispatchRefusal("PAYLOAD_BINDING_MISMATCH");
       }
+      // Minted before the last check, so what that check says is said last.
+      let token: string | null;
+      try {
+        token = await upstream.token(held.agentToken);
+      } catch (error) {
+        throw error instanceof CredentialError ? new PreDispatchRefusal(error.code) : error;
+      }
+      // A grant that ran out while the token server answered sends nothing.
+      if (token !== null && dispatchBudgetMs(upstream.timeoutMs, authorization) === 0) {
+        throw new PreDispatchRefusal("GRANT_EXPIRED");
+      }
       // The gateway's own last check runs on the bytes just verified, and
       // before the dispatch budget is taken, so its time is not the upstream's.
       if (held.before !== null) await held.before(authorization);
@@ -191,15 +208,19 @@ export function gatewayForwardExecutor(
         request: {
           method: parameters.method,
           request,
-          headers: upstream.headersFor(request, {
-            ...held.extraHeaders,
-            "x-agent-safe-intent-hash": intent.intentHash,
-            "x-agent-safe-decision-id": authorization.decisionId,
-            "x-agent-safe-dossier-id": authorization.dossierId,
-            ...(precondition === null
-              ? {}
-              : { [EXPECTED_STATE_VERSION_HEADER]: precondition.version }),
-          }),
+          headers: upstream.headersFor(
+            request,
+            {
+              ...held.extraHeaders,
+              "x-agent-safe-intent-hash": intent.intentHash,
+              "x-agent-safe-decision-id": authorization.decisionId,
+              "x-agent-safe-dossier-id": authorization.dossierId,
+              ...(precondition === null
+                ? {}
+                : { [EXPECTED_STATE_VERSION_HEADER]: precondition.version }),
+            },
+            token,
+          ),
         },
       };
     },
