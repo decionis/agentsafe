@@ -168,6 +168,8 @@ export class OAuthTokenSource {
       if (value !== null) form.set(name, value);
     }
     const authorization = await this.authenticate(form);
+    // The server counts the token's life from when it issued it, which is no earlier than this.
+    const asked = this.clock();
     let response: Response;
     let text: string;
     try {
@@ -189,16 +191,21 @@ export class OAuthTokenSource {
     if (response.status !== 200) throw new CredentialError("UPSTREAM_TOKEN_REFUSED");
     const parsed = OAuthTokenSource.parse(text);
     if (parsed === null) throw new CredentialError("UPSTREAM_TOKEN_INVALID");
-    // One whose lifetime the server does not name is used only for the least interval.
-    const usable =
-      parsed.expires_in === undefined
-        ? MIN_INTERVAL_MS
-        : parsed.expires_in * 1_000 - Math.min(REFRESH_MARGIN_MS, parsed.expires_in * 500);
     const now = this.clock();
+    const lifetime = parsed.expires_in === undefined ? null : parsed.expires_in * 1_000;
+    // An answer slower than the token's life brings one that has run out: it is never sent.
+    if (lifetime !== null && now >= asked + lifetime) {
+      throw new CredentialError("UPSTREAM_TOKEN_INVALID");
+    }
+    // One whose lifetime the server does not name is used only for the least interval.
+    const staleAt =
+      lifetime === null
+        ? now + MIN_INTERVAL_MS
+        : asked + lifetime - Math.min(REFRESH_MARGIN_MS, lifetime / 2);
     this.minted.delete(slot);
     const oldest = this.minted.size >= MAX_TOKENS ? this.minted.keys().next().value : undefined;
     if (oldest !== undefined) this.minted.delete(oldest);
-    this.minted.set(slot, { token: parsed.access_token, mintedAt: now, staleAt: now + usable });
+    this.minted.set(slot, { token: parsed.access_token, mintedAt: now, staleAt });
     return parsed.access_token;
   }
 

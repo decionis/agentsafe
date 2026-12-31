@@ -633,6 +633,29 @@ describe("short-lived upstream credentials and OAuth on /mcp", () => {
     expect(tokens.asked).toHaveLength(2);
   });
 
+  it("counts a token's life from when it was asked for, and never sends one that ran out on the way", async () => {
+    const { url } = await start();
+    // Good for ten seconds, and the answer takes four: past its half-life two seconds later.
+    tokens.lifetime = 10;
+    tokens.during = () => pass(4);
+    expect(await send(url)).toMatchObject({ sent: 1, authorization: "Bearer minted-1" });
+    expect(await send(url)).toMatchObject({ sent: 1, authorization: "Bearer minted-1" });
+    pass(2);
+    expect(await send(url)).toMatchObject({ sent: 1, authorization: "Bearer minted-2" });
+    // The answer takes as long as the token lives: nothing is sent, by a write or a read.
+    for (const method of ["POST", "GET"]) {
+      pass(6);
+      tokens.during = () => pass(10);
+      const late = await send(url, { method });
+      expect(late).toMatchObject({ status: 502, execution: "NOT_FORWARDED", sent: 0 });
+      expect(JSON.stringify(late.body)).toContain("UPSTREAM_TOKEN_INVALID");
+    }
+    // And it was not kept: the next answer in time is another token.
+    pass(6);
+    tokens.during = () => undefined;
+    expect(await send(url)).toMatchObject({ sent: 1, authorization: "Bearer minted-5" });
+  });
+
   it("exchanges each agent's own token, and keeps one agent's from another", async () => {
     const { url } = await start({
       kind: "demo",

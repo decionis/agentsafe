@@ -63,19 +63,19 @@ Use `client_credentials` there. Neither grant works with `agentsafe intercept` i
 
 Nothing is sent. The answer is `502` with `agentsafe-execution: NOT_FORWARDED` and one of:
 
-| Code                         | Means                                                  |
-| ---------------------------- | ------------------------------------------------------ |
-| `UPSTREAM_TOKEN_REFUSED`     | the token server did not answer `200`                  |
-| `UPSTREAM_TOKEN_UNREACHABLE` | it could not be reached, or did not answer in time     |
-| `UPSTREAM_TOKEN_INVALID`     | its answer was not a bearer token                      |
-| `UPSTREAM_TOKEN_NEEDS_AGENT` | an exchange with no agent's token to exchange          |
-| `UPSTREAM_TOKEN_KEY_INVALID` | the key file changed to one that cannot sign           |
-| `GRANT_EXPIRED`              | the permission ran out while the token server answered |
+| Code                         | Means                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `UPSTREAM_TOKEN_REFUSED`     | the token server did not answer `200`                                  |
+| `UPSTREAM_TOKEN_UNREACHABLE` | it could not be reached, or did not answer in time                     |
+| `UPSTREAM_TOKEN_INVALID`     | its answer was not a bearer token, or came after the token had expired |
+| `UPSTREAM_TOKEN_NEEDS_AGENT` | an exchange with no agent's token to exchange                          |
+| `UPSTREAM_TOKEN_KEY_INVALID` | the key file changed to one that cannot sign                           |
+| `GRANT_EXPIRED`              | the permission ran out while the token server answered                 |
 
 The token server must be `https`, and the gateway follows no redirect from it.
 
-A token is kept in memory until thirty seconds before it expires, or half its life if that is shorter. An
-exchanged one is used only for the exact agent token it came from. If your API answers `401`, the gateway
+A token is kept in memory until thirty seconds before it expires, or half its life if that is shorter,
+counted from when the gateway asked for it. An exchanged one is used only for the exact agent token it came from. If your API answers `401`, the gateway
 retires the token and gets another for a later request. It does not repeat the one that was refused. It
 asks for one token at most once in five seconds, so a refused one can be sent again until it is that old.
 
