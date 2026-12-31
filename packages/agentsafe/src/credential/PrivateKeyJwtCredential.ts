@@ -107,6 +107,8 @@ export class PrivateKeyJwtCredential implements DownstreamCredential {
       client_assertion: assertion,
       ...(options.scope === null ? {} : { scope: options.scope }),
     });
+    // The server counts the token's life from when it issued it, which is no earlier than this.
+    const asked = this.clock();
     let response: Response;
     try {
       response = await this.fetchImpl(options.tokenUrl, {
@@ -131,11 +133,15 @@ export class PrivateKeyJwtCredential implements DownstreamCredential {
     if (parsed.token_type.toLowerCase() !== "bearer") {
       throw new CredentialError("DOWNSTREAM_TOKEN_INVALID");
     }
+    // An answer slower than the token's life brings one that has run out: it is never sent.
+    if (this.clock() >= asked + parsed.expires_in * 1_000) {
+      throw new CredentialError("DOWNSTREAM_TOKEN_INVALID");
+    }
     const previous = this.cached;
     const token = SecretHandle.fromString("DOWNSTREAM_ACCESS_TOKEN", parsed.access_token);
     this.cached = {
       token,
-      refreshAt: this.clock() + Math.max(parsed.expires_in - REFRESH_MARGIN_SECONDS, 1) * 1_000,
+      refreshAt: asked + Math.max(parsed.expires_in - REFRESH_MARGIN_SECONDS, 1) * 1_000,
     };
     previous?.token.dispose();
     return token;

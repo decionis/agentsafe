@@ -55,6 +55,10 @@ apart from its version, and Govern stays at 2.3.2.
   later, set `authority.kind: decionis`; a key alone no longer switches that file.
 - Helm chart and the Linux package's example: `version: 2`, with `kind: decionis`. **What to do:** if
   you set `image.tag` to a runtime before 1.10.0, remove it; that runtime refuses the file.
+- Runtime, fix: the trusted executor (`agentsafe serve`) counts the life of a token it gets with
+  `private_key_jwt` from when it asked, not from when the answer arrived. A slow token server could make it
+  use a short-lived token after it expired. One that has expired on arrival is refused with
+  `DOWNSTREAM_TOKEN_INVALID`, and nothing is sent. Nothing to do.
 - Repository: what only a Decionis workspace or licence uses is in `packages/agentsafe/src/decionis`,
   a lint rule keeps the rest from importing it, and CI runs the built command line on a policy of its
   own with no route to any other host. Nothing to do.

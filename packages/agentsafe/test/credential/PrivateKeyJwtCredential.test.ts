@@ -165,6 +165,57 @@ describe("PrivateKeyJwtCredential", () => {
     expect(credential.fresh).toBe(false);
   });
 
+  it("counts a token's life from when it was asked for, and refuses one that ran out on the way", async () => {
+    const { pem } = material("ec");
+    const token = endpoint();
+    let now = 1_726_000_000_000;
+    let slow = 20_000;
+    token.answer(() => {
+      now += slow;
+      return Response.json({
+        access_token: `synthetic-access-token-${String(token.calls.length)}`,
+        token_type: "Bearer",
+        expires_in: 60,
+      });
+    });
+    const credential = new PrivateKeyJwtCredential(
+      {
+        tokenUrl: TOKEN_URL,
+        clientId: "synthetic-client",
+        keyId: null,
+        algorithm: "ES256",
+        audience: null,
+        scope: null,
+        timeoutMs: 2_000,
+      },
+      () => SecretHandle.fromString("DOWNSTREAM_PRIVATE_KEY", pem),
+      token.fetch,
+      () => now,
+    );
+    const request = {
+      method: "POST" as const,
+      url: "x",
+      body: null,
+      idempotencyKey: "k",
+      intentHash: "h",
+    };
+    const bearer = (count: number) => ({ authorization: `Bearer synthetic-access-token-${count}` });
+    // Renewed thirty seconds after it was asked for, ten after it arrived.
+    expect(await credential.headersFor(request)).toEqual(bearer(1));
+    now += 9_999;
+    expect(await credential.headersFor(request)).toEqual(bearer(1));
+    now += 1;
+    expect(await credential.headersFor(request)).toEqual(bearer(2));
+    // The answer takes as long as the token lives, so it is refused and not kept.
+    now += 60_000;
+    slow = 60_000;
+    expect(await refusal(credential.headersFor(request))).toBe("DOWNSTREAM_TOKEN_INVALID");
+    expect(credential.fresh).toBe(false);
+    slow = 0;
+    expect(await credential.headersFor(request)).toEqual(bearer(4));
+    credential.close();
+  });
+
   it("signs with PS256 and an RSA key, without a key id or scope, for the audience it is given", async () => {
     const { pem, publicPem } = material("rsa");
     const token = endpoint();
