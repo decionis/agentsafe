@@ -21,7 +21,7 @@ export interface McpSessionState {
 export interface McpSealedSession extends McpSessionState {
   readonly issuedAt: number;
   /** The verified agent that opened the session, and for whom; absent when none was presented. */
-  readonly agent?: string;
+  readonly agent?: string | undefined;
 }
 
 /**
@@ -65,7 +65,7 @@ export class McpSessionSeal {
         u: session.upstreamSession,
         v: session.protocolVersion,
         t: session.issuedAt,
-        ...(session.agent === undefined ? {} : { a: session.agent }),
+        a: session.agent,
       }),
     );
     const sealed = Buffer.concat([
@@ -110,7 +110,7 @@ export class McpSessionSeal {
       upstreamSession: u,
       protocolVersion: v,
       issuedAt: t,
-      ...(a === undefined ? {} : { agent: a }),
+      agent: a,
     };
   }
 }

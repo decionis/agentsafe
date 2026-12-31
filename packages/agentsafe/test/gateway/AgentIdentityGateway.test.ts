@@ -1061,6 +1061,22 @@ describe("agent identity at the gateway", () => {
       arguments: { paymentId: "p-1", ...(name === "get_payment" ? {} : { amountMinor: amount }) },
     });
 
+    it("continues an agent's sealed session on another replica, for that agent", async () => {
+      const extra = { sessionKeyFile: at("mcp.key") };
+      const first = await start(withMcp(extra));
+      const second = await start(withMcp(extra));
+      const session = await open(first.url, await billing());
+      const answer = await rpc(
+        second.url,
+        await billing(),
+        session,
+        "tools/call",
+        refund(500, "get_payment"),
+      );
+      expect(answer).toMatchObject({ status: 200 });
+      expect(calls).toEqual(["get_payment"]);
+    });
+
     it("needs a token to open a session and for every call after it", async () => {
       const { url, io } = await start(withMcp());
       expect(await rpc(url, null, null, "initialize")).toMatchObject({ status: 401 });
