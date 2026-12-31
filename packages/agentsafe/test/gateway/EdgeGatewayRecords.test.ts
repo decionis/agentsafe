@@ -7,8 +7,8 @@ import {
   nativeRecordCanonical,
   nativeRecordDigest,
   nativeRecordKey,
-} from "../../src/edge/NativeRecord.js";
-import { OUTBOX_FILE } from "../../src/edge/NativeRecordOutbox.js";
+} from "../../src/decionis/edge/NativeRecord.js";
+import { OUTBOX_FILE } from "../../src/decionis/edge/NativeRecordOutbox.js";
 import { Gateway } from "../../src/gateway/Gateway.js";
 import {
   GatewayConfigError,

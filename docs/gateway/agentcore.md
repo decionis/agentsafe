@@ -20,16 +20,19 @@ in [Deployment](./deployment.md) on ECS, EKS or a host: pin a verified digest, k
 key in a secret file, and put HTTPS in front of it. Configure it with the platform's profile:
 
 ```yaml
-version: 1
+version: 2
 gateway:
   listen: "0.0.0.0:8080"
   upstream: "https://marketplace.walmartapis.com" # or https://api.businesscentral.dynamics.com
   environment: production
 authority:
+  kind: decionis
   endpoint: "https://api.decionis.com"
   tenantId: "00000000-0000-4000-8000-000000000000" # your Decionis organization
   mode: enforcement
   failurePolicy: failClosed
+identity:
+  required: false
 interception:
   profile: walmart/api/v3 # or businesscentral/api/v2
   unmatched: govern

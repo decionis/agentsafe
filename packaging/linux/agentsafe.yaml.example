@@ -1,18 +1,25 @@
 # AgentSafe gateway configuration for the system service. Copy to
 # /etc/agentsafe/agentsafe.yaml and edit; the reference is
 # https://github.com/decionis/agentsafe/blob/master/docs/reference/config.md
-version: 1
+version: 2
 
 gateway:
   listen: "0.0.0.0:8080"
   upstream: "https://payments.internal.example"
 
 authority:
+  # Who decides: decionis, or policy for your own signed policy (policyBundle
+  # and trustJwks, both absolute paths), which needs no key.
+  kind: decionis
   # The key comes from /etc/agentsafe/environment (DECIONIS_API_KEY_FILE),
   # never from this file. Shadow first; enforcement once the decisions look right.
   mode: shadow
   failurePolicy: failClosed
   # tenantId: the key's organization id, or DECIONIS_TENANT_ID in the environment
+
+identity:
+  # Stated before enforcement: this release cannot require an agent identity.
+  required: false
 
 interception:
   http: true

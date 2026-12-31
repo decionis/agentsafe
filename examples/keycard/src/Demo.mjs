@@ -117,7 +117,9 @@ writeFileSync(join(work, "policy.yaml"), preset.replace(/^rules:\n/m, identityRu
 run("policy", "sign", "policy.yaml");
 writeFileSync(
   join(work, "gateway.yaml"),
-  `version: 1
+  `version: 2
+identity:
+  required: false
 subject:
   issuer: ${ISSUER}
   audience: ${AUDIENCE}

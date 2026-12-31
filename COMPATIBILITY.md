@@ -148,6 +148,18 @@ patch release fixes, and neither breaks what is listed below.
   surface, the fix ships anyway, in the smallest responsible release, with a security advisory and
   migration guidance ([maintenance policy](./docs/project/maintenance.md)).
 
+### Deprecated, and removed in 2.0
+
+2.0.0 ships no sooner than six months after the release that deprecated the last of these.
+
+| Deprecated                                                                           | Since          | Use instead                                                                                         |
+| ------------------------------------------------------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------- |
+| `version: 1` in `agentsafe.yaml`, with its `decionis:` section and `endpoint: local` | 1.10.0         | [`version: 2`](./docs/gateway/configuration.md#moving-from-version-1)                               |
+| A gateway that names no authority                                                    | 1.10.0         | `authority.kind`, `AGENTSAFE_AUTHORITY` or `--authority`                                            |
+| Fixture authorities and `InMemoryReplayStore` from the library's root                | 1.1.0          | `@decionis/agent-safe-pipeline/testing` ([below](#fixture-imports-in-1x))                           |
+| The `agentsafe` edge engine                                                          | runtime 0.10.0 | `kernel`, the default ([the decision engine](./docs/gateway/edge-authority.md#the-decision-engine)) |
+| `EffectAdapter`                                                                      | library 0.4.0  | `NativeExecutor` with `style: "dispatch"`                                                           |
+
 ### Fixture imports in 1.x
 
 Import local authorities and `InMemoryReplayStore` from
@@ -156,4 +168,4 @@ Configure `node --conditions=production`, the bundler's `production` export cond
 TypeScript's `customConditions: ["production"]` to resolve the production root now.
 It exposes the Decionis gate, grant verifier and shared replay-store contract. The fixture
 constructors remain development-only, and process-local replay state disappears on restart.
-Version 2.0 may remove the deprecated aliases from the default root.
+Version 2.0 removes the deprecated aliases from the default root.

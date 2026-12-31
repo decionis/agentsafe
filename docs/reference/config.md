@@ -1,12 +1,14 @@
 # Configuration reference
 
-The file is YAML, `version: 1`, and every key is optional but the upstream, which may also come
-from `--upstream` or `AGENTSAFE_UPSTREAM`. An unknown key is refused by name. The precedence over
+The file is YAML, `version: 2`, and every key is optional but three: the upstream, which may also
+come from `--upstream` or `AGENTSAFE_UPSTREAM`; `authority.kind`, or `--authority` or
+`AGENTSAFE_AUTHORITY`; and `identity.required`, when the gateway enforces. `version: 1` is
+deprecated and still read ([moving from it](../gateway/configuration.md#moving-from-version-1)). An unknown key is refused by name. The precedence over
 flags and variables is in [gateway configuration](../gateway/configuration.md); the variable for
 each key is in the [environment reference](./environment.md).
 
 ```yaml
-version: 1
+version: 2
 
 gateway:
   listen: "127.0.0.1:8080" # host:port, or ":8080" for every interface
@@ -27,16 +29,19 @@ gateway:
   system: "localhost:3000" # downstream_target.system in the intent; the upstream host by default
   environment: "local" # downstream_target.environment; "production" under NODE_ENV=production
 
-authority: # or `decionis:`; not both
-  kind: decionis # decionis | local | edge; inferred when unset (docs/gateway/edge-authority.md)
-  endpoint: "https://api.decionis.com" # or "local" for the demo authority
+authority:
+  kind: decionis # policy | decionis | edge | demo (docs/gateway/configuration.md#version-2)
+  endpoint: "https://api.decionis.com"
   mode: shadow # shadow | enforcement
   failurePolicy: failClosed # failClosed | failOpen
   tenantId: "00000000-0000-4000-8000-000000000009" # the key's organization; a UUID
   timeoutMs: 4000 # at most 15000
   allowInsecureLoopback: false # a plain-http authority on loopback, for a local double; never in production
-  policyBundle: "/etc/agentsafe/policy.jws" # your own signed policy (agentsafe policy sign); with trustJwks, kind edge and no key
+  policyBundle: "/etc/agentsafe/policy.jws" # your own signed policy (agentsafe policy sign); with trustJwks, for kind policy
   trustJwks: "/etc/agentsafe/policy.jwks.json" # the JWKS its key is trusted through; absolute paths
+
+identity:
+  required: false # stated when the gateway enforces; this release refuses true
 
 interception:
   http: true # false passes everything through

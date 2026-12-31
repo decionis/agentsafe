@@ -25,7 +25,9 @@ The verdict is inside the intent hash, so it cannot be changed after the decisio
 4. Name the guardrail in the configuration:
 
 ```yaml
-version: 1
+version: 2
+authority:
+  kind: decionis
 guardrail:
   provider: aws-bedrock
   guardrailId: "arn:aws:bedrock:eu-west-1:111122223333:guardrail/gr-abc123"

@@ -102,7 +102,9 @@ rules:
 );
 writeFileSync(
   join(work, "gateway.yaml"),
-  `version: 1
+  `version: 2
+identity:
+  required: false
 subject:
   issuer: ${ISSUER}
   audience: ${AUDIENCE}

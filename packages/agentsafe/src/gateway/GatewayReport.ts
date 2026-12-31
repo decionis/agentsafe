@@ -172,12 +172,23 @@ export interface McpCallReport {
   readonly resumed?: true;
 }
 
+/** A deprecated setting this gateway was started with: what replaces it, and the release that drops it. */
+export interface DeprecatedReport {
+  readonly event: "DEPRECATED";
+  readonly at: string;
+  readonly setting: string;
+  readonly detail: string;
+  readonly replacement: string;
+  readonly removed_in: string;
+}
+
 export type GatewayReport =
   | InterceptionReport
   | McpCallReport
   | StartedReport
   | BoundaryIdentifiedReport
   | WorkloadResolvedReport
+  | DeprecatedReport
   | NoteReport
   | StoppedReport
   | ActivationMilestoneReport
@@ -279,6 +290,12 @@ export function renderHuman(report: GatewayReport, options: RenderOptions): stri
           "Runtime",
           `${report.deployment_type}${report.environment === null ? "" : `, ${report.environment}`}`,
         ),
+        "",
+      ].join("\n");
+    case "DEPRECATED":
+      return [
+        row("Deprecated", `${report.setting} (${report.detail}), removed in ${report.removed_in}`),
+        row("Use", report.replacement),
         "",
       ].join("\n");
     case "WORKLOAD_RESOLVED":

@@ -64,9 +64,10 @@ out of the caller's body, query or headers, and these settings do not change the
 
 Raw request headers are not sent in the intent. An `Authorization` or `Cookie` header is the client's
 credential to the upstream; only the complete request digest binds its value. The raw value never
-reaches the authority or the evidence chain. Query parameters named `__proto__`, `constructor` or
-`prototype` are refused with `400 QUERY_PARAMETER_INVALID` so no field can disappear during
-normalization. With
+reaches the authority or the evidence chain, so policy cannot decide on a header such as `Prefer` or
+`If-Match` ([ADR 0015](../architecture/decisions/0015-request-digest.md)). Query parameters named
+`__proto__`, `constructor` or `prototype` are refused with `400 QUERY_PARAMETER_INVALID` so no field
+can disappear during normalization. With
 `interception.maxEmbeddedBodyBytes: 0` no body is embedded either: the authority sees the method,
 the path, the query and the body's digest, size and type, and policy cannot read its fields.
 

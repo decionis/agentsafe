@@ -16,7 +16,9 @@ or `NODE_ENV=production`.
 
 Writes `agentsafe.yaml` in the current directory and modifies nothing else. It reads
 `package.json` for a port a `dev`, `start` or `serve` script names, and `openapi.yaml`, `.yml` or
-`.json` for the consequential operations ([routes](../gateway/routes.md)).
+`.json` for the consequential operations ([routes](../gateway/routes.md)). The file is `version: 2` and
+names its authority: `decionis` when a Decionis key or a stored login is at hand, else `demo`. A key set
+later does not change it; edit `authority.kind`.
 
 | Option                | Meaning                                                                       |
 | --------------------- | ----------------------------------------------------------------------------- |

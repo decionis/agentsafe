@@ -415,7 +415,10 @@ export class TenantHost {
       flags: { json: true },
       env,
       file: {
-        version: 1,
+        version: 2,
+        // A tenant is always a Decionis workspace; its agents carry the tenant key.
+        authority: { kind: "decionis" },
+        identity: { required: false },
         ...(rateLimit === undefined ? {} : { gateway: { rateLimit } }),
         ...(tenant.interception === undefined ? {} : { interception: tenant.interception }),
         ...(tenant.presence === undefined ? {} : { presence: tenant.presence }),

@@ -663,6 +663,7 @@ export {
   GatewayConfigError,
   GatewayConfigLoader,
   GatewayFileSchema,
+  GatewayFileV2Schema,
   LOCAL_TENANT_ID,
   renderConfigFile,
   type AuthorityKind,
@@ -873,7 +874,7 @@ export {
   upstreamFromPackage,
   type InitReport,
 } from "./cli/Init.js";
-export { LOGIN_ARGUMENTS, runLogin, runLogout } from "./cli/Login.js";
+export { LOGIN_ARGUMENTS, runLogin, runLogout } from "./decionis/cli/Login.js";
 export {
   PROXY_ARGUMENTS,
   explainRefusal,

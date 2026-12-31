@@ -98,7 +98,9 @@ describe("the Linux packages", () => {
     const environment = await read("packaging/linux/environment.example");
     assert.doesNotMatch(environment, /^DECIONIS_API_KEY=/m);
     const example = parse(await read("packaging/linux/agentsafe.yaml.example"));
-    assert.equal(example.version, 1);
+    assert.equal(example.version, 2);
+    assert.equal(example.authority.kind, "decionis");
+    assert.deepEqual(example.identity, { required: false });
     assert.equal(example.authority.mode, "shadow");
     assert.equal(example.authority.failurePolicy, "failClosed");
   });

@@ -1,5 +1,5 @@
 import { stringify as toYaml } from "yaml";
-import type { GatewayConfig } from "../gateway/GatewayConfig.js";
+import { DEPRECATIONS_REMOVED_IN, type GatewayConfig } from "../gateway/GatewayConfig.js";
 import { parseArguments, ArgumentError } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
 import { explainRefusal, resolveGateway, PROXY_ARGUMENTS } from "./Proxy.js";
@@ -68,6 +68,10 @@ export function effectiveConfig(config: GatewayConfig): Record<string, unknown> 
     secrets: { required: [...config.secrets.required], values: "never shown" },
     production: config.production,
     sources: { ...config.sources },
+    deprecations: (config.deprecations ?? []).map((deprecation) => ({
+      ...deprecation,
+      removedIn: DEPRECATIONS_REMOVED_IN,
+    })),
   };
 }
 

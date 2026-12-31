@@ -82,15 +82,17 @@ function digestOf(value: JsonValue): string {
 
 /**
  * The effective configuration as the fingerprint digests it: every setting,
- * but never where it came from, which does not change what the gateway does.
+ * but never where it came from, nor what it says of a later release, which do
+ * not change what the gateway does.
  * The configuration holds no secret value, only the names of secrets and the
  * files they are read from; the tenant keys' digests are the one value derived
  * from a secret, so each is written as `[REDACTED]`, and a rotation that keeps
  * their number changes nothing.
  */
 export function redactedConfiguration(config: GatewayConfig): JsonValue {
-  const { sources: _sources, tenantKeys, ...settings } = config;
+  const { sources: _sources, deprecations: _deprecations, tenantKeys, ...settings } = config;
   void _sources;
+  void _deprecations;
   return JSON.parse(
     JSON.stringify({ ...settings, tenantKeys: tenantKeys.map(() => REDACTED) }),
   ) as JsonValue;

@@ -104,22 +104,17 @@ your own key, and put it in front of the MCP server your agent already uses.
    npx -y @decionis/agentsafe@1 policy sign policy.yaml
    ```
 
-3. **Put it in front of your MCP server, in shadow.** List the server's tools into a profile, and
-   [sort them](./docs/authority/mcp-server.md#put-it-in-front-of-your-own-server): keep the tools
-   that change something, and name the ones that only read with `--read`.
-
-   ```bash
-   npx -y @decionis/agentsafe@1 mcp --discover -- <your MCP server> > server.mcp.json
-   ```
-
-   Then run `agentsafe mcp` where your client ran the server. In Claude Code:
+3. **Put it in front of your MCP server, in shadow.** Run `agentsafe mcp` where your client ran the
+   server. In Claude Code:
 
    ```bash
    claude mcp add my-server -- npx -y @decionis/agentsafe@1 mcp --mode shadow \
-     --profile "$PWD/server.mcp.json" --read <tool> \
      --policy-bundle "$PWD/policy.jws" --trust-jwks "$PWD/policy.jwks.json" \
      -- <your MCP server>
    ```
+
+   Your policy decides on every tool the server lists, by name and arguments. A tool no rule matches
+   waits for a person ([how it decides](./docs/authority/mcp-server.md#with-your-own-policy-no-profile)).
 
    In shadow every call runs and AgentSafe records what your policy would have decided. When the
    decisions look right, change `shadow` to `enforcement`. A call that needs a person then waits until
@@ -128,7 +123,7 @@ your own key, and put it in front of the MCP server your agent already uses.
 [Enforce your own policy](./docs/quickstart/localpolicy.md) has the rules, the key and approvals.
 
 **An HTTP API instead of an MCP server?** Steps 1 and 2 are the same (`--preset payments` reads
-amounts), and there are no tools to sort. Start the gateway, then point your agent's base URL at
+amounts). Start the gateway, then point your agent's base URL at
 `http://127.0.0.1:8080`:
 
 ```bash

@@ -111,6 +111,7 @@ describe("public surface", () => {
       "GatewayConfigError",
       "GatewayConfigLoader",
       "GatewayFileSchema",
+      "GatewayFileV2Schema",
       "GatewayHttpServer",
       "Gauge",
       "GuardrailCheck",

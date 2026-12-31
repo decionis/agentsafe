@@ -1,14 +1,14 @@
 import { createHash, createPrivateKey } from "node:crypto";
 import { EVIDENCE_STREAM } from "../../src/audit/HashChainedAuditSink.js";
-import { countUsage } from "../../src/edge/UsageCount.js";
-import { usagePeriod, type UsagePeriod } from "../../src/edge/UsagePeriod.js";
+import { countUsage } from "../../src/decionis/edge/UsageCount.js";
+import { usagePeriod, type UsagePeriod } from "../../src/decionis/edge/UsagePeriod.js";
 import {
   signUsageReport,
   usageReportClaims,
   usageSigningKey,
   type UsageReportClaims,
   type UsageSigningKey,
-} from "../../src/edge/UsageReport.js";
+} from "../../src/decionis/edge/UsageReport.js";
 import { decision, EvidenceLog, lifecycle } from "./EvidenceLog.js";
 
 /** Where the vector lives, relative to the repository root. */

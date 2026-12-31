@@ -1509,13 +1509,13 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/cli/Dossier.test.ts",
+      "path": "packages/agentsafe/test/decionis/cli/Dossier.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/cli/Edge.test.ts",
+      "path": "packages/agentsafe/test/decionis/cli/Edge.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1551,7 +1551,7 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/cli/Login.test.ts",
+      "path": "packages/agentsafe/test/decionis/cli/Login.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1695,7 +1695,7 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/DecionisIngestion.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/DecionisIngestion.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1707,61 +1707,61 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/NativeRecord.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/NativeRecord.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/NativeRecordFederator.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/NativeRecordFederator.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/NativeRecordOutbox.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/NativeRecordOutbox.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/Entitlement.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/Entitlement.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/EntitlementEvaluation.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/EntitlementEvaluation.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/UsageCount.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/UsageCount.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/UsageMeter.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/UsageMeter.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/UsagePeriod.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/UsagePeriod.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/UsageReport.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/UsageReport.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/edge/UsageTally.test.ts",
+      "path": "packages/agentsafe/test/decionis/edge/UsageTally.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1803,7 +1803,7 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/exposure/DecionisExposureLedger.test.ts",
+      "path": "packages/agentsafe/test/decionis/exposure/DecionisExposureLedger.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -1965,7 +1965,7 @@
       "containsCustomerData": false
     },
     {
-      "path": "packages/agentsafe/test/gateway/HostedBoundaryTest.test.ts",
+      "path": "packages/agentsafe/test/decionis/gateway/HostedBoundaryTest.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
@@ -3352,6 +3352,12 @@
     },
     {
       "path": "packages/agentsafe/test/gateway/LocalApproval.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/GatewayConfigVersion.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false

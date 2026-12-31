@@ -24,7 +24,7 @@ import {
   type HostedBoundaryTestOptions,
   type HostedBoundaryTestReport,
   type HostedCaseResult,
-} from "../../src/gateway/HostedBoundaryTest.js";
+} from "../../src/decionis/gateway/HostedBoundaryTest.js";
 import { fakeProcess } from "../support/GatewayHarness.js";
 
 const ESC = String.fromCharCode(27);

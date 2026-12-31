@@ -39,13 +39,13 @@ import {
   type HostedBoundaryTestOptions,
   type HostedBoundaryTestReport,
   type HostedCaseResult,
-} from "../gateway/HostedBoundaryTest.js";
+} from "../decionis/gateway/HostedBoundaryTest.js";
 import { processSurface } from "../gateway/InstallSurface.js";
 import { packageVersion } from "../Version.js";
 import { ArgumentError, parseArguments } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
 import { readCredentials } from "./Credentials.js";
-import { shellWord } from "./Dossier.js";
+import { shellWord } from "../decionis/cli/Dossier.js";
 import {
   DEFAULT_COLUMNS,
   columnWidths,

@@ -32,7 +32,7 @@ import { runMcp } from "./cli/Mcp.js";
 import { runCards } from "./cli/Cards.js";
 import { runProfile } from "./cli/Profile.js";
 import { runRecords } from "./cli/Records.js";
-import { runEdge } from "./cli/Edge.js";
+import { runEdge } from "./decionis/cli/Edge.js";
 import { runVerifyAcceptance } from "./cli/VerifyAcceptance.js";
 import { helpFor, usage } from "./cli/Help.js";
 import { runVerifyIntent } from "./cli/VerifyIntent.js";

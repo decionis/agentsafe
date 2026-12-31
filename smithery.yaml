@@ -27,7 +27,7 @@ startCommand:
       profile:
         type: string
         title: Tool profile
-        description: Absolute path of the server's tool profile; `agentsafe mcp --discover -- <server>` writes its skeleton.
+        description: Optional. Absolute path of a tool profile; without one your policy decides on every tool the server lists.
       policyBundle:
         type: string
         title: Signed policy
@@ -53,7 +53,7 @@ startCommand:
         args: [
           ...base,
           "--mode", config.mode || "shadow",
-          "--profile", config.profile,
+          ...(config.profile ? ["--profile", config.profile] : []),
           "--policy-bundle", config.policyBundle,
           "--trust-jwks", config.trustJwks,
           "--", config.upstreamCommand, ...(config.upstreamArgs || []),

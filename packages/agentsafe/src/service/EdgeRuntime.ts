@@ -27,29 +27,29 @@ import {
 } from "../config/EdgeConfigLoader.js";
 import { BundleTrustAnchors, BundleTrustAnchorsInvalid } from "../edge/BundleTrustAnchors.js";
 import type { OwnPolicySettings } from "../gateway/GatewayConfig.js";
-import { EdgeLicence } from "../edge/EdgeLicence.js";
+import { EdgeLicence } from "../decionis/edge/EdgeLicence.js";
 import {
   POLICY_KERNEL_VERSION,
   PolicyKernelEngine,
   PolicyKernelUnavailable,
 } from "../edge/PolicyKernelEngine.js";
 import { memoryReplay, postgresReplay, type EdgeReplay, type LoadPg } from "../edge/EdgeReplay.js";
-import { FileEntitlementSource, UrlEntitlementSource } from "../edge/Entitlement.js";
+import { FileEntitlementSource, UrlEntitlementSource } from "../decionis/edge/Entitlement.js";
 import {
   buildNativeRecord,
   nativeRecordKey,
   NativeRecordError,
   type NativeRecordKey,
-} from "../edge/NativeRecord.js";
-import { NativeRecordFederator } from "../edge/NativeRecordFederator.js";
-import { NativeRecordOutbox, OutboxError } from "../edge/NativeRecordOutbox.js";
+} from "../decionis/edge/NativeRecord.js";
+import { NativeRecordFederator } from "../decionis/edge/NativeRecordFederator.js";
+import { NativeRecordOutbox, OutboxError } from "../decionis/edge/NativeRecordOutbox.js";
 import {
   FileUsageDelivery,
   UrlUsageDelivery,
   UsageMeter,
   type UsageDelivery,
-} from "../edge/UsageMeter.js";
-import { usageSigningKey, type UsageSigningKey } from "../edge/UsageReport.js";
+} from "../decionis/edge/UsageMeter.js";
+import { usageSigningKey, type UsageSigningKey } from "../decionis/edge/UsageReport.js";
 import type { FetchLike } from "../handlers/HandlerRegistration.js";
 import { RequestContext } from "../http/RequestContext.js";
 import type { SecurityEvents } from "../incident/SecurityEvents.js";
