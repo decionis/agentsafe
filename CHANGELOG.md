@@ -3,7 +3,12 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.10.0, runtime 1.10.0 — 2027-01-08
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise).
+The configuration file can now say who decides, and this release announces what 2.0.0 removes, at
+least six months ahead. Nothing you run today stops working: an existing file starts as before and
+prints a `DEPRECATED` line. The library is unchanged apart from its version, and Govern stays at 2.3.2.
 
 - Runtime: `agentsafe.yaml` has a `version: 2`, which names who decides instead of leaving it to be
   inferred: `authority.kind` is `policy` (your own signed policy), `decionis`, `edge` or `demo`, and a
