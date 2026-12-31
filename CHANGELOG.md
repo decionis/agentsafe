@@ -3,7 +3,7 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Library 1.10.0, runtime 1.10.0 — 2027-01-08
+## Library 1.10.0, runtime 1.10.0 — 2027-01-01
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise).
 The configuration file can now say who decides, and this release announces what 2.0.0 removes, at
