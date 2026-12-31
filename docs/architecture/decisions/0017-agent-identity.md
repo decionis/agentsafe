@@ -38,7 +38,8 @@ unknown caller has already been asked too much.
    or being decided. What has been sent cannot be recalled. A file that cannot be read or does not check refuses every agent (`503`): falling
    back to the last good copy could undo a suspension.
 8. **One agent's work is not another's.** Holds, their status and resume included, MCP sessions and the
-   gateway's own record of idempotency keys belong to the agent that made them. A resume token alone
+   gateway's own record of idempotency keys belong to the agent that made them, for the person it
+   acted for. A resume token alone
    resumes nothing.
 9. **The request does not choose which payment limit applies.** A limit that names the gateway's actor
    type or `AI_AGENT` covers every payment, with a token or without. An `agent` limit counts the

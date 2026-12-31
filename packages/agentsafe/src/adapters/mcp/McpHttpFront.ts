@@ -1,3 +1,4 @@
+import { callerKey } from "../../identity/AgentIdentity.js";
 import { randomUUID } from "node:crypto";
 import {
   JSON_RPC_ERRORS,
@@ -373,7 +374,7 @@ export class McpHttpFront {
   /** Whose session it is: the verified agent and the person it acts for, since either changes what it may see. */
   private static callerOf(subject: McpSession): string | null {
     const { agent } = subject;
-    return agent === undefined ? null : JSON.stringify([agent.id, agent.onBehalfOf]);
+    return agent === undefined ? null : callerKey(agent);
   }
 
   /** Whether an Accept header admits a JSON answer; no header admits anything. */

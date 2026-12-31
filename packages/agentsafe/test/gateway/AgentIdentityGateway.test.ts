@@ -534,7 +534,7 @@ describe("agent identity at the gateway", () => {
         attempts: { record(key: string, attempt: unknown): boolean };
       }
     ).attempts;
-    attempts.record("billing\norder-1", {
+    attempts.record(`${JSON.stringify(["billing", CORP, null])}\norder-1`, {
       requestDigest: "another request",
       intentId: "i",
       decisionId: null,
@@ -623,6 +623,32 @@ describe("agent identity at the gateway", () => {
     // Answered: still only the agent whose hold it was is told so.
     expect((await ask(await release(), true)).status).toBe(404);
     expect((await ask(await billing(), true)).status).toBe(409);
+  });
+
+  it("keeps one person's hold from another the same agent acts for", async () => {
+    const { url } = await start();
+    const held = await send(url, { token: await release(), amount: 50_000 });
+    const sam = await token(
+      platform.key,
+      { sub: "sam@company.example", act: { sub: "release-assistant" } },
+      { iss: PLATFORM },
+    );
+    for (const [presented, status] of [
+      [sam, 404],
+      [await release(), 200],
+    ] as const) {
+      const response = await fetch(
+        `${url}/_agentsafe/v1/escalations/${String(held.body["hold_id"])}`,
+        {
+          headers: {
+            "agentsafe-resume-token": String(held.body["resume_token"]),
+            "agentsafe-agent-token": presented,
+          },
+        },
+      );
+      await response.arrayBuffer();
+      expect(response.status).toBe(status);
+    }
   });
 
   it("does not run what a credential started once it is taken out of the file", async () => {

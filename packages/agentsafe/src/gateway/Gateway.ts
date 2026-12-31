@@ -5,6 +5,7 @@ import {
   AgentIdentity,
   agentActor,
   agentContext,
+  callerKey,
   type AdmittedAgent,
   type AgentRefusal,
   type RefusedAgent,
@@ -240,8 +241,8 @@ export interface LocalApproval {
   readonly approver: string;
   readonly at: string;
   readonly expiresAt: number;
-  /** The verified agent whose request it answered; null when none was presented. */
-  readonly agent: string | null;
+  /** Whose request it answered, agent and person; null when no agent was presented. */
+  readonly caller: string | null;
 }
 
 /** The most local answers a gateway remembers, so a second answer is refused by name. */
@@ -1128,6 +1129,21 @@ export class Gateway {
     return this.capturedAgent(captured)?.id ?? null;
   }
 
+  /** Whose work a captured intent is, as `callerKey` says it; null when no agent was presented. */
+  private callerOf(captured: CapturedIntent): string | null {
+    if (this.agentIdOf(captured) === null) return null;
+    const {
+      id,
+      issuer,
+      on_behalf_of: person,
+    } = captured.intent.context["agent"] as {
+      readonly id: string;
+      readonly issuer: string;
+      readonly on_behalf_of?: string;
+    };
+    return callerKey({ id, issuer, onBehalfOf: person ?? null });
+  }
+
   private capturedAgent(
     captured: CapturedIntent,
   ): { readonly id: string; readonly credential: string } | null {
@@ -1166,15 +1182,16 @@ export class Gateway {
     const held = this.holds.get(intentId);
     const owner =
       held === undefined
-        ? (this.localDecisions.get(intentId)?.agent ?? null)
-        : this.agentIdOf(held.captured);
+        ? (this.localDecisions.get(intentId)?.caller ?? null)
+        : this.callerOf(held.captured);
     const known = held !== undefined || this.localDecisions.has(intentId);
-    return known && owner !== (agent?.id ?? null) ? "ESCALATION_NOT_HELD" : null;
+    const caller = agent === null ? null : callerKey(agent);
+    return known && owner !== caller ? "ESCALATION_NOT_HELD" : null;
   }
 
-  /** An idempotency key as attempts are kept under it: each verified agent's keys are its own. */
-  private static attemptKey(key: string, agent: string | null): string {
-    return agent === null ? key : `${agent}\n${key}`;
+  /** An idempotency key as attempts are kept under it: each verified caller's keys are its own. */
+  private static attemptKey(key: string, caller: string | null): string {
+    return caller === null ? key : `${caller}\n${key}`;
   }
 
   /**
@@ -2253,7 +2270,7 @@ export class Gateway {
     }
     // A key that promised another operation is refused before anything,
     // the target read included, reaches the upstream.
-    const retry = this.retryLink(request, agent?.id ?? null);
+    const retry = this.retryLink(request, agent === null ? null : callerKey(agent));
     if (retry !== null && retry.retryOf !== null && retry.retryOf.requestDigest !== retry.digest) {
       return this.keyReused(request, action, retry.retryOf);
     }
@@ -2321,11 +2338,11 @@ export class Gateway {
    * null without a key, or in shadow, which forwards every request as it
    * came and so links none.
    */
-  private retryLink(request: InterceptedRequest, agent: string | null): RetryLink | null {
+  private retryLink(request: InterceptedRequest, caller: string | null): RetryLink | null {
     if (this.resolver === null) return null;
     const presented = idempotencyKeyOf(request);
     if (presented === null) return null;
-    const key = Gateway.attemptKey(presented, agent);
+    const key = Gateway.attemptKey(presented, caller);
     return { key, digest: retryDigest(request), retryOf: this.attempts.find(key) ?? null };
   }
 
@@ -2364,11 +2381,11 @@ export class Gateway {
    */
   private retriedReservation(
     request: InterceptedRequest,
-    agent: string | null,
+    caller: string | null,
   ): string | undefined {
     const key = idempotencyKeyOf(request);
     if (key === null) return undefined;
-    const earlier = this.attempts.find(Gateway.attemptKey(key, agent));
+    const earlier = this.attempts.find(Gateway.attemptKey(key, caller));
     if (earlier === undefined || earlier.requestDigest !== retryDigest(request)) return undefined;
     return earlier.reservationKey;
   }
@@ -2389,7 +2406,7 @@ export class Gateway {
   ): void {
     const presented = idempotencyKeyOf(request);
     if (presented === null) return;
-    const key = Gateway.attemptKey(presented, this.agentIdOf(captured));
+    const key = Gateway.attemptKey(presented, this.callerOf(captured));
     const digest = retryDigest(request);
     if (outcome === "DEFINITE") {
       this.attempts.forget(key, digest);
@@ -3876,7 +3893,7 @@ export class Gateway {
       approver,
       at,
       expiresAt: claimed.expiresAt,
-      agent: this.agentIdOf(captured),
+      caller: this.callerOf(captured),
     });
     this.link({
       event: "LOCAL_APPROVAL",
@@ -4082,7 +4099,8 @@ export class Gateway {
     // again from the request here, so a resumed hold is checked the same way.
     const agent = this.agentIdOf(captured);
     const money = this.moneyOf(request, agent);
-    const retryOf = money === null ? undefined : this.retriedReservation(request, agent);
+    const retryOf =
+      money === null ? undefined : this.retriedReservation(request, this.callerOf(captured));
     const binding: ExposureBinding = {
       intentId,
       intentHash: captured.intentHash,

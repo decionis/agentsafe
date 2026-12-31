@@ -70,6 +70,14 @@ export function agentContext(agent: AdmittedAgent): JsonObject {
   };
 }
 
+/**
+ * Whose work something is: the agent, the issuer that vouched for it and the
+ * person it acts for. One agent acting for two people is two callers.
+ */
+export function callerKey(agent: Pick<AdmittedAgent, "id" | "issuer" | "onBehalfOf">): string {
+  return JSON.stringify([agent.id, agent.issuer, agent.onBehalfOf]);
+}
+
 /** One issuer the gateway accepts agents' tokens from, with the keys that are its alone. */
 export interface AgentIssuer {
   readonly issuer: string;

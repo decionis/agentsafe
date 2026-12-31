@@ -1,4 +1,9 @@
-import { agentActor, agentContext, type AdmittedAgent } from "../../identity/AgentIdentity.js";
+import {
+  agentActor,
+  agentContext,
+  callerKey,
+  type AdmittedAgent,
+} from "../../identity/AgentIdentity.js";
 import {
   ActionRegistry,
   IntentCapture,
@@ -665,8 +670,7 @@ export class McpGuard {
       sessionActorChain:
         session.actor === undefined ? null : [...(session.actorChain ?? [session.actor])],
       actor: this.options.actor.id,
-      agent: session.agent?.id ?? null,
-      onBehalfOf: session.agent?.onBehalfOf ?? null,
+      caller: session.agent === undefined ? null : callerKey(session.agent),
       tenant: this.options.tenantId,
     });
   }
@@ -730,7 +734,7 @@ export class McpGuard {
   private static callDigest(invocation: McpInvocation, session: McpSession): string {
     const args = invocation.arguments as JsonObject;
     return jcsDigest(
-      session.agent === undefined ? args : { agent: session.agent.id, arguments: args },
+      session.agent === undefined ? args : { caller: callerKey(session.agent), arguments: args },
     ).slice(7, 23);
   }
 
