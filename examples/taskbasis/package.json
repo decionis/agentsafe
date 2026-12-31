@@ -1,0 +1,14 @@
+{
+  "name": "@decionis/agent-safe-example-taskbasis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Refuse a refund when its task is too old, even with a token issued a moment ago: the task_basis, txn and task_iat claims read by a policy of your own.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "demo": "pnpm --filter @decionis/agent-safe-pipeline build && pnpm --filter @decionis/agentsafe build && node src/Demo.mjs"
+  },
+  "dependencies": {
+    "@decionis/agentsafe": "workspace:*"
+  }
+}

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOCAL_AUTHORITY_API_KEY, LocalAuthority } from "@decionis/agent-safe-pipeline/testing";
 import { Gateway } from "../../src/gateway/Gateway.js";
 import { GatewayConfigError } from "../../src/gateway/GatewayConfig.js";
@@ -89,11 +89,22 @@ describe("the subject setting", () => {
       jwksUrl: null,
       claim: "customer_number",
       sessionTtlSeconds: 600,
+      taskClaims: false,
     });
     expect(on.interception.refuseUnknownReads).toBe(true);
     expect(
       testConfig("http://127.0.0.1:1", { file: { version: 1, subject } }).subject,
     ).toMatchObject({ claim: "sub", sessionTtlSeconds: 900 });
+  });
+
+  it("trusts the issuer's task claims only when told to, and not beside /mcp, which states none", () => {
+    const file = { version: 1, subject: { ...subject, taskClaims: true } };
+    expect(testConfig("http://127.0.0.1:1", { file }).subject?.taskClaims).toBe(true);
+    const mcp = { upstream: "https://mcp.example/mcp", profile: "/etc/agentsafe/mcp.json" };
+    expect(refused({ ...file, mcp })).toBe("CONFIG_INVALID subject.taskClaims");
+    expect(
+      testConfig("http://127.0.0.1:1", { file: { version: 1, subject, mcp } }).subject?.taskClaims,
+    ).toBe(false);
   });
 
   it("refuses what the profile cannot check by default once subjects are pinned with a profile", () => {
@@ -697,6 +708,85 @@ describe("a gateway that pins subjects", () => {
     expect(without.context).toBeNull();
     expect(without.status).toBe(401);
     expect(without.body).toMatchObject({ reason_codes: ["SUBJECT_SESSION_REQUIRED"] });
+  });
+
+  it("states a task's age from when it was created, not from when its token was issued", async () => {
+    // A refund allowed within ten minutes of the task: created at 10:00, checked
+    // at 10:02, then the token refreshed at 10:12 and checked at once.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = (time: string): void => {
+      vi.setSystemTime(new Date(`2027-01-04T${time}Z`));
+      now = Date.now();
+    };
+    try {
+      at("10:00:00");
+      const task = {
+        customer_number: MINE,
+        task_basis: "human",
+        txn: "synthetic-task-1",
+        task_iat: now / 1_000,
+      };
+      const trusting = (interception: Record<string, unknown> = {}): Record<string, unknown> => {
+        const file = fileWith(interception);
+        return { ...file, subject: { ...(file["subject"] as object), taskClaims: true } };
+      };
+      const stated = async (file: Record<string, unknown>, headers: Record<string, string>) =>
+        ((await grantContext(file, headers)).context as { session: JsonObject } | null)?.session;
+      const first = await token(task);
+      at("10:02:00");
+      const early = await stated(trusting(), { "agentsafe-subject-token": first });
+      expect(early).toEqual({
+        subject: MINE,
+        task_basis: "human",
+        task_txn: "synthetic-task-1",
+        task_iat: task.task_iat,
+        task_age_seconds: 120,
+      });
+      at("10:12:00");
+      const refreshed = await token(task);
+      for (const privacy of ["full", "facts"]) {
+        expect(
+          await stated(trusting({ privacy }), { "agentsafe-subject-token": refreshed }),
+        ).toEqual({ ...early, task_age_seconds: 720 });
+      }
+      // Rounded up, so a moment past a limit is past it; never below zero.
+      at("10:12:00.001");
+      expect(await stated(trusting(), { "agentsafe-subject-token": refreshed })).toMatchObject({
+        task_age_seconds: 721,
+      });
+      now = task.task_iat * 1_000 - 5_000;
+      expect(await stated(trusting(), { "agentsafe-subject-token": refreshed })).toMatchObject({
+        task_age_seconds: 0,
+      });
+      // Nothing is stated from an issuer that is not trusted to say.
+      expect(await stated(fileWith(), { "agentsafe-subject-token": refreshed })).toEqual({
+        subject: MINE,
+      });
+
+      // A session exchanged at the start ages with its task: held, not renewed.
+      at("10:00:00");
+      await build(trusting());
+      const answer = await exchange({
+        grant_type: EXCHANGE,
+        subject_token: await token(task, { expiresIn: "30m" }),
+        subject_token_type: JWT_TYPE,
+      });
+      const held = ((await answer.json()) as { access_token: string }).access_token;
+      at("10:11:00");
+      const before = authority.requests.length;
+      await fetch(`${origin}${BASE}/salesOrders`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "agentsafe-session": held },
+        body: JSON.stringify({ customerNumber: MINE }),
+      });
+      await teardown();
+      expect(
+        authority.requests.slice(before).find((seen) => seen.path === "/v1/authority/grants")?.body,
+      ).toMatchObject({ context: { session: { task_age_seconds: 660 } } });
+    } finally {
+      vi.useRealTimers();
+      now = Date.now();
+    }
   });
 
   it("withholds a write's answer that names another customer, in enforcement and in shadow", async () => {

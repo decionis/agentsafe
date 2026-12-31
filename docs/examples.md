@@ -87,6 +87,8 @@ pnpm --filter @decionis/agent-safe-example-changed-conditions demo
 - [`examples/keycard`](../examples/keycard): a Keycard-shaped agent identity as the verified
   principal: who acts and for whom, decided with the action on your own signed policy; five calls
   decided, one held and approved ([agent identity from Keycard](./gateway/keycard.md)).
+- [`examples/taskbasis`](../examples/taskbasis): a refund refused because its task is too old, with
+  a token issued a moment ago ([how old the task is](./gateway/subject-sessions.md#how-old-the-task-is)).
 
 ## Human approval
 

@@ -152,6 +152,65 @@ session, so an exchanged session keeps it. A token with no `act` states no actor
 identity provider that puts the person in `sub` and the agent in `act`, as
 [Keycard](./keycard.md) does, lets a policy decide on both with the action.
 
+### How old the task is
+
+An agent can keep getting new tokens for one task, so a token's `iat` does not say how long ago a
+person was involved. An issuer that follows
+[draft-cadena-oauth-task-basis-02](https://datatracker.ietf.org/doc/draft-cadena-oauth-task-basis/02/)
+says it in three claims: `task_basis` (`human`, `schedule` or `agent`: how the task was created),
+`txn` (the task) and `task_iat` (when it was created). The draft is an individual Internet-Draft,
+not a standard, and can change; so can this setting with it.
+
+Reading them is off by default, because accepting an issuer's tokens is not the same as relying on
+what it says of a task. Turn it on for an issuer you trust to say:
+
+```yaml
+subject:
+  # issuer, audience and keys as above
+  taskClaims: true
+```
+
+The gateway then states, beside `session.subject`:
+
+| Fact                       | From         | Here                                                   |
+| -------------------------- | ------------ | ------------------------------------------------------ |
+| `session.task_basis`       | `task_basis` | how the task was created                               |
+| `session.task_txn`         | `txn`        | the task, the same for each of its tokens              |
+| `session.task_iat`         | `task_iat`   | when it was created, in epoch seconds                  |
+| `session.task_age_seconds` | the clock    | its age when the gateway captured the call, rounded up |
+
+All four are stated or none is. When a claim is missing or malformed, the basis is another value, or
+`task_iat` is later than the token's `iat`, the token is still accepted and states no task. So a
+policy that needs a recent human task takes two rules:
+
+```yaml
+- rule_id: refund-needs-a-person-in-the-task
+  name: "Refuse unless a person took part in creating the task"
+  when: { field: context.session.task_basis, operator: NOT_IN, values: [human] }
+  then: { action: AUTO_REJECT }
+  priority: 400
+- rule_id: refund-task-too-old
+  name: "Refuse a task older than ten minutes, however new its token is"
+  when: { field: context.session.task_age_seconds, operator: GT, value: 600 }
+  then: { action: AUTO_REJECT }
+  priority: 300
+```
+
+Keep the first: `NOT_IN` matches an absent field and `GT` does not, so the age rule alone lets a
+token that names no task through. Do not write it as `EQ agent` for the same reason.
+
+- **The task only restricts.** `human` says the token's subject took part when the task was created,
+  not that they approved this action. Use it to refuse or hold, never as the approval.
+- **The age is checked once, at the decision.** A write held for a person is not measured again when
+  they approve it. Its hold ends with the session or token that admitted it.
+- **HTTP calls only.** The gateway's `/mcp` does not state a token's task, so it refuses to start
+  with both (`CONFIG_INVALID subject.taskClaims`).
+- **JWTs only.** The gateway does not call an introspection endpoint, and verifies only `RS256`,
+  `ES256` and `EdDSA`: an issuer that signs with a shared secret (`HS256`) is refused.
+
+[`examples/taskbasis`](../../examples/taskbasis) runs it: a token issued a moment ago, in a task
+that is too old, is refused.
+
 A held write lasts no longer than the session or token that admitted it: its hold ends when they
 do, if that is before the intent expires, so an approval never runs a call for a session that has
 ended.

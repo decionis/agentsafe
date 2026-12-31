@@ -3,6 +3,15 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: `subject.taskClaims: true` reads `task_basis`, `txn` and `task_iat` from a verified
+  subject token and states `session.task_basis`, `session.task_txn`, `session.task_iat` and
+  `session.task_age_seconds`, so a policy can refuse an old task whose token is new. Off by default,
+  and experimental: it follows an individual Internet-Draft, draft-cadena-oauth-task-basis-02, and
+  can change with it. HTTP calls only.
+  [How old the task is](./docs/gateway/subject-sessions.md#how-old-the-task-is).
+
 ## Library 1.9.0, runtime 1.9.0 — 2026-12-31
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),

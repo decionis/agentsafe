@@ -204,6 +204,11 @@ export interface SubjectConfig {
   readonly claim: string;
   /** The longest a session from the token exchange lasts; never past the token's own expiry. */
   readonly sessionTtlSeconds: number;
+  /**
+   * Whether the issuer is trusted to say how and when a token's task was
+   * created (`task_basis`, `txn`, `task_iat`); false by default.
+   */
+  readonly taskClaims: boolean;
 }
 
 export interface RouteConfig {
@@ -674,6 +679,7 @@ export const GatewayFileSchema = z.strictObject({
         .regex(/^[^\s"\\]+$/)
         .optional(),
       sessionTtlSeconds: z.number().int().min(60).max(3_600).optional(),
+      taskClaims: z.boolean().optional(),
     })
     .optional(),
   containment: z
@@ -2028,6 +2034,13 @@ export class GatewayConfigLoader {
         "subject.jwksFile or subject.jwksUrl: the identity provider's keys",
       );
     }
+    if (section.taskClaims === true && file?.mcp !== undefined) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "subject.taskClaims",
+        "HTTP calls only: /mcp does not state a token's task, so set one or the other",
+      );
+    }
     return {
       issuer: section.issuer,
       audience: section.audience,
@@ -2042,6 +2055,7 @@ export class GatewayConfigLoader {
             ),
       claim: section.claim ?? "sub",
       sessionTtlSeconds: section.sessionTtlSeconds ?? DEFAULT_SESSION_TTL_SECONDS,
+      taskClaims: section.taskClaims ?? false,
     };
   }
 

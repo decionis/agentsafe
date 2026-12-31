@@ -71,6 +71,7 @@ subject: # optional: pin each session to the customer your identity provider nam
   jwksUrl: null # https; fetched at start without a file, refreshed every 5 minutes
   claim: sub # the claim naming the customer
   sessionTtlSeconds: 900 # 60 to 3600; never past the token's own expiry
+  taskClaims: false # true: trust the issuer's task_basis, txn and task_iat (an Internet-Draft); not with mcp
 
 mcp: # optional: /mcp, an MCP server in front of one streamable-HTTP MCP server (docs/gateway/configuration.md#mcp-mcp)
   upstream: https://billing-mcp.example/mcp # https, or http on loopback; required

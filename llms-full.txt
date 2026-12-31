@@ -128,6 +128,7 @@ The repository is canonical at https://github.com/decionis/agentsafe; copies at 
 - Example: examples/acceptance-demo
 - Example: examples/local-escalation
 - Example: examples/keycard
+- Example: examples/taskbasis
 - Example: examples/trusted-executor
 - Example: examples/shopify-refund-agent
 - Example: examples/github-deploy-agent

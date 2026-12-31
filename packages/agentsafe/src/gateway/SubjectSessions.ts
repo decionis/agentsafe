@@ -24,6 +24,23 @@ export const MAX_SUBJECT_TOKEN_AGE_SECONDS = 3_600;
  */
 export const MAX_ACTOR_CHAIN = 4;
 
+/**
+ * The task a token was issued in, as draft-cadena-oauth-task-basis-02 states
+ * it: how the task was created, its identifier, and when. An individual
+ * Internet-Draft, which can change.
+ */
+export interface SubjectTask {
+  /** `task_basis`: one of {@link TASK_BASES}. */
+  readonly basis: string;
+  /** `txn`: every token of the task carries the same one. */
+  readonly txn: string;
+  /** `task_iat`, in epoch seconds: when the task was created, never when this token was issued. */
+  readonly createdAt: number;
+}
+
+/** The values of `task_basis` the draft defines (§3.1); any other is not taken from a token. */
+export const TASK_BASES: readonly unknown[] = ["human", "schedule", "agent"];
+
 /** A subject the gateway has pinned: who, until when, and a short digest that names the session in evidence. */
 export interface SubjectSession {
   readonly subject: string;
@@ -35,6 +52,8 @@ export interface SubjectSession {
    * and its first entry.
    */
   readonly actorChain?: readonly string[];
+  /** The task the token was issued in, when the operator trusts the issuer to say and it did. */
+  readonly task?: SubjectTask;
   readonly expiresAt: number;
   /** `sha256:` and 12 hex characters of the token's digest; never the token. */
   readonly id: string;
@@ -54,6 +73,8 @@ export interface VerifiedSubject {
   readonly subject: string;
   readonly actor?: string;
   readonly actorChain?: readonly string[];
+  /** The task the token was issued in, when the operator trusts the issuer to say and it did. */
+  readonly task?: SubjectTask;
   readonly expiresAt: number;
 }
 
@@ -78,6 +99,8 @@ export class IssuerSubjectVerifier implements SubjectTokenVerifier {
     private readonly jwt: WorkloadJwtVerifier,
     private readonly issuer: string,
     private readonly claim: string,
+    /** Whether this issuer is trusted to assert `task_basis`: a separate decision from its tokens. */
+    private readonly taskClaims = false,
   ) {}
 
   public async verify(token: string): Promise<VerifiedSubject> {
@@ -94,11 +117,37 @@ export class IssuerSubjectVerifier implements SubjectTokenVerifier {
       throw new JwtError("JWT_SUBJECT_UNKNOWN");
     }
     const chain = IssuerSubjectVerifier.actorChainOf(verified.claims["act"]);
+    const task = this.taskClaims ? IssuerSubjectVerifier.taskOf(verified.claims) : undefined;
     return {
       subject,
       ...(chain === undefined ? {} : { actor: chain[0], actorChain: chain }),
+      ...(task === undefined ? {} : { task }),
       expiresAt: Number(verified.claims.exp) * 1_000,
     };
+  }
+
+  /**
+   * The token's task, by the draft's §6: all three claims or none. One that is
+   * missing or malformed, a value the draft does not define, or a task said to
+   * begin after the token was issued leaves the task unstated rather than
+   * refuse the token, so a policy that requires a value fails without it. The
+   * token's `iat` was already checked against the clock, so a `task_iat` no
+   * later than it is not in the future either.
+   */
+  private static taskOf(claims: Readonly<Record<string, unknown>>): SubjectTask | undefined {
+    const { task_basis: basis, txn, task_iat: createdAt, iat } = claims;
+    if (
+      !TASK_BASES.includes(basis) ||
+      typeof txn !== "string" ||
+      txn.length === 0 ||
+      txn.length > 200 ||
+      typeof createdAt !== "number" ||
+      createdAt < 0 ||
+      createdAt > Number(iat)
+    ) {
+      return undefined;
+    }
+    return { basis: String(basis), txn, createdAt };
   }
 
   /**
@@ -247,6 +296,7 @@ export class SubjectSessions {
     const session: SubjectSession = {
       subject: verified.subject,
       ...SubjectSessions.actorsOf(verified),
+      ...(verified.task === undefined ? {} : { task: verified.task }),
       expiresAt,
       id: `sha256:${digest.slice(0, 12)}`,
     };
@@ -295,6 +345,7 @@ export class SubjectSessions {
       return {
         subject: verified.subject,
         ...SubjectSessions.actorsOf(verified),
+        ...(verified.task === undefined ? {} : { task: verified.task }),
         expiresAt: verified.expiresAt,
         id: `sha256:${SubjectSessions.digest(token).slice(0, 12)}`,
       };

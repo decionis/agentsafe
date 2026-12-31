@@ -1365,7 +1365,12 @@ export class Gateway {
       config.subject === null || jwks === null
         ? null
         : new SubjectSessions(
-            new IssuerSubjectVerifier(jwks, config.subject.issuer, config.subject.claim),
+            new IssuerSubjectVerifier(
+              jwks,
+              config.subject.issuer,
+              config.subject.claim,
+              config.subject.taskClaims,
+            ),
             { ttlSeconds: config.subject.sessionTtlSeconds, clock },
           );
     // A chain that does not start at genesis says where it was taken up, once
@@ -2547,7 +2552,7 @@ export class Gateway {
         ingress: "http",
         ...(normalized.principal === null ? {} : { claimed_principal: normalized.principal }),
         ...this.profileFacts(request, action),
-        ...Gateway.sessionContext(session),
+        ...this.sessionContext(session),
         ...Gateway.retryContext(retryOf),
       },
       idempotencyKey: normalized.idempotencyKey ?? randomUUID(),
@@ -2598,7 +2603,7 @@ export class Gateway {
         ingress: "http",
         ...matched.facts,
         api_profile: { id: matched.profile, operation: matched.operation },
-        ...Gateway.sessionContext(session),
+        ...this.sessionContext(session),
         ...Gateway.retryContext(retryOf),
       },
       idempotencyKey: normalized.idempotencyKey ?? randomUUID(),
@@ -2740,11 +2745,6 @@ export class Gateway {
   }
 
   /**
-   * The pinned subject as the authority reads it: the fact `session.subject`.
-   * A verified claim of the identity provider, never a value of the request;
-   * absent, never null, when the request presented no session.
-   */
-  /**
    * What the intent says of the INDETERMINATE attempt it retries: that
    * attempt's dossier, so policy can decide a retry of a write that may
    * already have happened, and the new dossier names the earlier one.
@@ -2755,7 +2755,15 @@ export class Gateway {
       : { retry_of: { dossier_id: retryOf.dossierId, outcome: "INDETERMINATE" } };
   }
 
-  private static sessionContext(session: SubjectSession | null): JsonObject {
+  /**
+   * The pinned subject as the authority reads it: the fact `session.subject`.
+   * A verified claim of the identity provider, never a value of the request;
+   * absent, never null, when the request presented no session. A task's age is
+   * counted here, when the call is captured, so a session held for a while or
+   * a refreshed token never makes an old task look new; it is rounded up, so
+   * a task a moment past a limit is past it.
+   */
+  private sessionContext(session: SubjectSession | null): JsonObject {
     if (session === null) return {};
     return {
       session: {
@@ -2766,6 +2774,17 @@ export class Gateway {
               actor: session.actor,
               actor_chain: [...session.actorChain],
               actor_depth: session.actorChain.length,
+            }),
+        ...(session.task === undefined
+          ? {}
+          : {
+              task_basis: session.task.basis,
+              task_txn: session.task.txn,
+              task_iat: session.task.createdAt,
+              task_age_seconds: Math.max(
+                Math.ceil(this.clock() / 1_000 - session.task.createdAt),
+                0,
+              ),
             }),
       },
     };

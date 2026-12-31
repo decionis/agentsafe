@@ -283,6 +283,101 @@ describe("IssuerSubjectVerifier", () => {
   });
 });
 
+describe("the task a token was issued in", () => {
+  const claims = { task_basis: "human", txn: "synthetic-task-1" };
+
+  async function verifierWith(taskClaims?: boolean) {
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const jwt = new WorkloadJwtVerifier({
+      audiences: ["agentsafe-gateway"],
+      keys: { keys: [{ ...(await exportJWK(publicKey)), kid: "k3", alg: "ES256" }] },
+      clockToleranceSeconds: 0,
+    });
+    const issuer = "https://login.example/synthetic";
+    const iat = Math.floor(Date.now() / 1_000);
+    const verifier = new IssuerSubjectVerifier(jwt, issuer, "sub", taskClaims);
+    return {
+      iat,
+      read: async (extra: Record<string, unknown>) =>
+        await verifier.verify(
+          await new SignJWT(extra)
+            .setProtectedHeader({ alg: "ES256", kid: "k3" })
+            .setIssuer(issuer)
+            .setAudience("agentsafe-gateway")
+            .setSubject("synthetic-user-1")
+            .setIssuedAt(iat)
+            .setExpirationTime("5m")
+            .sign(privateKey),
+        ),
+    };
+  }
+
+  it("is read only from an issuer the operator trusts to say", async () => {
+    const trusted = await verifierWith(true);
+    for (const basis of ["human", "schedule", "agent"]) {
+      expect(
+        (await trusted.read({ ...claims, task_basis: basis, task_iat: trusted.iat - 720 })).task,
+      ).toEqual({ basis, txn: "synthetic-task-1", createdAt: trusted.iat - 720 });
+    }
+    for (const setting of [undefined, false]) {
+      const untrusted = await verifierWith(setting);
+      expect(await untrusted.read({ ...claims, task_iat: untrusted.iat })).not.toHaveProperty(
+        "task",
+      );
+    }
+  });
+
+  it("is left unstated, and the token still accepted, when a claim is missing or malformed", async () => {
+    const { iat, read } = await verifierWith(true);
+    const whole = { ...claims, task_iat: iat };
+    for (const wrong of [
+      { task_basis: undefined },
+      { task_basis: "Human" },
+      { task_basis: ["human"] },
+      { txn: undefined },
+      { txn: "" },
+      { txn: 7 },
+      { txn: "t".repeat(201) },
+      { task_iat: undefined },
+      { task_iat: String(iat) },
+      { task_iat: null },
+      { task_iat: -1 },
+      { task_iat: iat + 1 },
+    ]) {
+      const verified = await read({ ...whole, ...wrong });
+      expect(verified.subject).toBe("synthetic-user-1");
+      expect(verified, JSON.stringify(wrong)).not.toHaveProperty("task");
+    }
+    // The bounds themselves stand: created with the token, at the epoch, the longest txn.
+    expect((await read(whole)).task?.createdAt).toBe(iat);
+    expect((await read({ ...whole, task_iat: 0 })).task?.createdAt).toBe(0);
+    expect((await read({ ...whole, txn: "t".repeat(200) })).task?.txn).toHaveLength(200);
+  });
+
+  it("is held with the session, by exchange and per request", async () => {
+    const task = { basis: "human", txn: "synthetic-task-1", createdAt: 1_000 };
+    const sessions = new SubjectSessions(
+      { verify: async (token) => ({ subject: token, task, expiresAt: Date.now() + 60_000 }) },
+      { ttlSeconds: 900, clock: () => Date.now() },
+    );
+    const answer = await sessions.exchange(form("synthetic-user-1"));
+    if (answer.status !== 200) throw new Error("expected a session");
+    expect(await sessions.resolve({ "agentsafe-session": answer.body.access_token })).toMatchObject(
+      { task },
+    );
+    expect(await sessions.resolve({ "agentsafe-subject-token": "synthetic-user-2" })).toMatchObject(
+      { task },
+    );
+    const plain = new SubjectSessions(echo(Date.now() + 60_000), {
+      ttlSeconds: 900,
+      clock: () => Date.now(),
+    });
+    expect(
+      await plain.resolve({ "agentsafe-subject-token": "synthetic-user-3" }),
+    ).not.toHaveProperty("task");
+  });
+});
+
 describe("the identity provider's key set by address", () => {
   let server: Server;
   let jwksUrl = "";

@@ -261,6 +261,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/pipeline
 
+  examples/taskbasis:
+    dependencies:
+      '@decionis/agentsafe':
+        specifier: workspace:*
+        version: link:../../packages/agentsafe
+
   examples/trusted-executor:
     dependencies:
       '@decionis/agent-safe-pipeline':
