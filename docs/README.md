@@ -21,7 +21,10 @@ you have not run anything yet.
 - [The gateway](./gateway/deployment.md), with its
   [configuration](./gateway/configuration.md), [routes](./gateway/routes.md),
   [HTTP interception](./gateway/http-interception.md) and
-  [failure policy](./gateway/failure-policy.md).
+  [failure policy](./gateway/failure-policy.md), and
+  [which agent is asking](./gateway/agent-identity.md),
+  [short-lived upstream credentials](./gateway/upstream-tokens.md) and
+  [sign-in for MCP clients](./gateway/mcp-sign-in.md).
 - [MCP servers](./authority/mcp-server.md), and [`McpGuard`](./authority/mcp-interception.md) for a
   server you write.
 - [Agent frameworks](./frameworks/govern-tool.md) with `governTool()`, and

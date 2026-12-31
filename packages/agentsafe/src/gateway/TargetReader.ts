@@ -139,7 +139,7 @@ export class TargetReader {
         "GET",
         read.path,
         TargetReader.search(read.query ?? {}),
-        upstream.ownHeaders(),
+        upstream.ownHeaders(await upstream.token(null)),
         Buffer.alloc(0),
         upstream.signal(),
       ));

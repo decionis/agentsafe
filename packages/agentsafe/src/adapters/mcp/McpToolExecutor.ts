@@ -1,4 +1,5 @@
 import {
+  dispatchBudgetMs,
   PreDispatchRefusal,
   ProviderRefusal,
   type ClaimedExecution,
@@ -18,6 +19,10 @@ import { jcsDigest } from "../JcsDigest.js";
 export interface HeldInvocation {
   readonly invoke: (args: JsonObject) => Promise<unknown>;
   readonly digest: string;
+  /** Has what the tool is called with ready, such as a token, before the last check. */
+  readonly ready?: () => Promise<void>;
+  /** Asked once more before the tool runs: a code when its caller may no longer make the call. */
+  readonly refusal?: () => Promise<string | null>;
 }
 
 /**
@@ -101,6 +106,16 @@ export class McpToolExecutor implements NativeExecutor<
     if (jcsDigest(parameters) !== held.digest) {
       throw new PreDispatchRefusal("MCP_ARGUMENTS_MISMATCH");
     }
+    try {
+      await held.ready?.();
+    } catch (error) {
+      throw new PreDispatchRefusal(error instanceof Error ? error.message : "");
+    }
+    if (held.ready !== undefined && dispatchBudgetMs(1, run.authorization) === 0) {
+      throw new PreDispatchRefusal("GRANT_EXPIRED");
+    }
+    const refusal = (await held.refusal?.()) ?? null;
+    if (refusal !== null) throw new PreDispatchRefusal(refusal);
     const receipt = await run.dispatch.run(async (): Promise<McpToolReceipt> => {
       try {
         return { kind: "RETURNED", result: await held.invoke(parameters) };

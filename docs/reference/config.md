@@ -18,6 +18,14 @@ gateway:
   upstreamCredential: # optional; the gateway, not its caller, presents the upstream's credential
     header: authorization # a header the gateway neither sets nor sends to the authority
     file: /run/secrets/upstream-credential # absolute; its contents are the header's whole value
+  upstreamToken: # optional, not with upstreamCredential: a token minted for each send (docs/gateway/upstream-tokens.md)
+    tokenUrl: https://login.example.com/oauth2/token
+    grant: client_credentials # or token_exchange
+    clientId: agentsafe-gateway
+    clientAuth: private_key_jwt # or client_secret_basic, client_secret_post
+    keyFile: /run/secrets/gateway-key # absolute; the PKCS #8 key, or the secret
+    algorithm: ES256 # or PS256, RS256; and keyId, certificateThumbprint, assertionAudience
+    scope: erp.write # and resource; audience with token_exchange
   gatewayToken: # optional; the gateway's own token, sent to the upstream as AgentSafe-Gateway-Token
     file: /run/secrets/gateway-token # absolute; a caller's value of the header is always dropped
   hosted: false # true: run for a tenant; public-only, operator-only status, host-only cookies, shadow unless it may enforce
@@ -41,7 +49,16 @@ authority:
   trustJwks: "/etc/agentsafe/policy.jwks.json" # the JWKS its key is trusted through; absolute paths
 
 identity:
-  required: false # stated when the gateway enforces; this release refuses true
+  required: false # stated when the gateway enforces; true needs issuers and agents
+  issuers: # optional, up to 10: whose tokens name an agent (docs/gateway/agent-identity.md)
+    - issuer: https://login.example.com/ # the token's iss, exactly
+      audience: agentsafe-gateway
+      jwksFile: /etc/agentsafe/login-jwks.json # or jwksUrl, or both
+      jwksUrl: https://login.example.com/.well-known/jwks.json
+      agentClaim: sub # the claim naming the agent in its own token
+      # agentToken: { claim: idtyp, value: app } # required with another agentClaim
+      # clientClaim: client_id # the client a person signed in through; needs agentToken
+  agents: /etc/agentsafe/agents.yaml # agent-safe.agents/1; read on every request
 
 interception:
   http: true # false passes everything through
@@ -90,6 +107,8 @@ mcp: # optional: /mcp, an MCP server in front of one streamable-HTTP MCP server 
   sessionKeyFile: null # sealed session ids every replica holding the file serves; required hosted
   sessionMaxAgeSeconds: 86400 # with a session key: how long a session can be continued, at most 604800
   forwardHeader: null # shadow only: the caller's header passed on to the MCP server
+  upstreamToken: null # as gateway.upstreamToken, for the MCP server
+  oauth: null # { resource, scopes }: MCP clients sign in (docs/gateway/mcp-sign-in.md)
   profileSha256: null # the profile file's SHA-256; a file that differs refuses the gateway
 
 actor:

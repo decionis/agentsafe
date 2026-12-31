@@ -1,3 +1,4 @@
+import { callerKey } from "../../identity/AgentIdentity.js";
 import { randomUUID } from "node:crypto";
 import {
   JSON_RPC_ERRORS,
@@ -42,8 +43,8 @@ export interface McpFrontSession {
   readonly state: () => McpSessionState;
   /** The caller's forwarded credential for the request about to be handled, or null. */
   readonly forward: (value: string | null) => void;
-  /** Ends the upstream session; settles once it is ended. */
-  close(): void | Promise<void>;
+  /** Ends the upstream session, `own` when its caller asked; settles once it is ended. */
+  close(own?: boolean): void | Promise<void>;
 }
 
 export interface McpHttpFrontOptions {
@@ -70,6 +71,12 @@ export interface McpHttpFrontOptions {
    * shadow: the credential stays the caller's, and is never kept.
    */
   readonly forwardHeader?: string;
+  /** Runs one request's work with what belongs to that request alone, such as its caller's token. */
+  readonly scope?: <T>(
+    request: McpHttpRequest,
+    subject: McpSession,
+    work: () => Promise<T>,
+  ) => Promise<T>;
   /**
    * The browser origins allowed to call the endpoint. A request that names
    * an origin not here is refused (MCP's guidance against DNS rebinding); a
@@ -85,6 +92,8 @@ export interface McpHttpFrontOptions {
 
 interface Held {
   readonly session: McpFrontSession;
+  /** The verified agent that opened it, and for whom, or null; no other caller may use it. */
+  readonly agent: string | null;
   lastUsed: number;
   inFlight: number;
 }
@@ -139,16 +148,24 @@ export class McpHttpFront {
     if (origin !== undefined && !this.options.allowedOrigins.has(origin)) {
       return McpHttpFront.refuse(403, "MCP_ORIGIN_REFUSED");
     }
-    const answer = await this.answer(request, subject);
-    // An allowed browser origin may read the answer and the session it names.
-    return origin === undefined
+    const work = async () => await this.answer(request, subject);
+    const answer = await (this.options.scope?.(request, subject, work) ?? work());
+    return this.readable(origin, answer);
+  }
+
+  /** An answer an allowed browser origin may read, with the session it names or how to sign in. */
+  public readable(origin: string | undefined, answer: McpHttpAnswer): McpHttpAnswer {
+    return origin === undefined || !this.options.allowedOrigins.has(origin)
       ? answer
       : {
           ...answer,
           headers: {
             ...answer.headers,
             "access-control-allow-origin": origin,
-            "access-control-expose-headers": MCP_SESSION_HEADER,
+            "access-control-expose-headers":
+              answer.headers["www-authenticate"] === undefined
+                ? MCP_SESSION_HEADER
+                : "www-authenticate",
             vary: "origin",
           },
         };
@@ -182,7 +199,8 @@ export class McpHttpFront {
 
   private async answer(request: McpHttpRequest, subject: McpSession): Promise<McpHttpAnswer> {
     const method = request.method.toUpperCase();
-    if (method === "DELETE") return this.end(request);
+    const agent = McpHttpFront.callerOf(subject);
+    if (method === "DELETE") return this.end(request, agent);
     if (method !== "POST") {
       return McpHttpFront.refuse(405, "METHOD_NOT_ALLOWED", { allow: "POST, DELETE" });
     }
@@ -200,9 +218,9 @@ export class McpHttpFront {
       return { status: 400, headers: JSON_HEADERS, body: errorLine(message.id, message.error) };
     }
     if (message.kind === "request" && message.method === "initialize") {
-      return await this.initialize(message.id, message.params, this.forwarded(request));
+      return await this.initialize(message.id, message.params, this.forwarded(request), agent);
     }
-    const held = this.held(request);
+    const held = this.held(request, agent);
     if (!("session" in held)) return held;
     held.lastUsed = this.clock();
     held.session.forward(this.forwarded(request));
@@ -252,6 +270,7 @@ export class McpHttpFront {
     id: JsonRpcId,
     params: Record<string, unknown> | undefined,
     forwarded: string | null,
+    agent: string | null,
   ): Promise<McpHttpAnswer> {
     const full = this.room();
     if (full !== null) return full;
@@ -269,8 +288,14 @@ export class McpHttpFront {
     const answer = await session.proxy.handle("initialize", params);
     const seal = this.options.seal;
     const sessionId =
-      seal === undefined ? randomUUID() : seal.seal({ ...session.state(), issuedAt: this.clock() });
-    this.sessions.set(sessionId, { session, lastUsed: this.clock(), inFlight: 0 });
+      seal === undefined
+        ? randomUUID()
+        : seal.seal({
+            ...session.state(),
+            issuedAt: this.clock(),
+            ...(agent === null ? {} : { agent }),
+          });
+    this.sessions.set(sessionId, { session, agent, lastUsed: this.clock(), inFlight: 0 });
     return {
       status: 200,
       headers: { ...JSON_HEADERS, [MCP_SESSION_HEADER]: sessionId },
@@ -295,14 +320,18 @@ export class McpHttpFront {
    * The session a request names: held here, or continued from its sealed
    * id; the refusal when it names none, or one that cannot be continued.
    */
-  private held(request: McpHttpRequest): Held | McpHttpAnswer {
+  private held(request: McpHttpRequest, agent: string | null): Held | McpHttpAnswer {
     const id = request.headers[MCP_SESSION_HEADER];
     if (id === undefined) return McpHttpFront.refuse(400, "MCP_SESSION_REQUIRED");
     const local = this.sessions.get(id);
-    if (local !== undefined) return local;
+    // Another agent's session is answered as one that does not exist.
+    if (local !== undefined) {
+      return local.agent === agent ? local : McpHttpFront.refuse(404, "MCP_SESSION_UNKNOWN");
+    }
     const sealed = this.options.seal?.open(id) ?? null;
     if (
       sealed === null ||
+      (sealed.agent ?? null) !== agent ||
       this.options.resume === undefined ||
       this.clock() - sealed.issuedAt >= this.maxAgeMs
     ) {
@@ -310,7 +339,12 @@ export class McpHttpFront {
     }
     const full = this.room();
     if (full !== null) return full;
-    const held = { session: this.options.resume(sealed), lastUsed: this.clock(), inFlight: 0 };
+    const held = {
+      session: this.options.resume(sealed),
+      agent,
+      lastUsed: this.clock(),
+      inFlight: 0,
+    };
     this.sessions.set(id, held);
     return held;
   }
@@ -321,8 +355,8 @@ export class McpHttpFront {
     return header === undefined ? null : (request.headers[header] ?? null);
   }
 
-  private end(request: McpHttpRequest): McpHttpAnswer {
-    const held = this.held(request);
+  private end(request: McpHttpRequest, agent: string | null): McpHttpAnswer {
+    const held = this.held(request, agent);
     if (!("session" in held)) return held;
     const id = request.headers[MCP_SESSION_HEADER] as string;
     this.sessions.delete(id);
@@ -330,7 +364,7 @@ export class McpHttpFront {
     // A call still in flight finishes on the upstream session; it is ended after.
     void held.session.proxy
       .idle()
-      .then(async () => await held.session.close())
+      .then(async () => await held.session.close(true))
       .catch(() => undefined);
     return { status: 204, headers: {}, body: null };
   }
@@ -349,6 +383,12 @@ export class McpHttpFront {
           .catch(() => undefined);
       }
     }
+  }
+
+  /** Whose session it is: the verified agent and the person it acts for, since either changes what it may see. */
+  private static callerOf(subject: McpSession): string | null {
+    const { agent } = subject;
+    return agent === undefined ? null : callerKey(agent);
   }
 
   /** Whether an Accept header admits a JSON answer; no header admits anything. */

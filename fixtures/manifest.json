@@ -3361,6 +3361,24 @@
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/AgentIdentityGateway.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/identity/AgentsFile.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/UpstreamTokenGateway.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
     }
   ]
 }

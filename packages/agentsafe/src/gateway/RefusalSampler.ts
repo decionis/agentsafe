@@ -25,7 +25,8 @@ export class RefusalSampler<Code extends string> {
     private readonly windowMs: number = REFUSAL_WINDOW_MS,
   ) {}
 
-  public refuse(code: Code): void {
+  /** Records one refusal; whether it was written, or only counted. */
+  public refuse(code: Code): boolean {
     if (this.timer === null) {
       this.timer = setTimeout(() => this.flush(), this.windowMs);
       this.timer.unref();
@@ -33,9 +34,10 @@ export class RefusalSampler<Code extends string> {
     if (this.written < this.limit) {
       this.written += 1;
       this.write(code);
-      return;
+      return true;
     }
     this.suppressed.set(code, (this.suppressed.get(code) ?? 0) + 1);
+    return false;
   }
 
   /** Closes the window now: each count is written, and the next refusal opens another. */

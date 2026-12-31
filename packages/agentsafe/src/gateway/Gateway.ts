@@ -1,3 +1,18 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { CredentialError } from "../credential/CredentialError.js";
+import { OAuthTokenSource, type OAuthTokenConfig } from "../credential/OAuthTokenSource.js";
+import {
+  AGENT_ACTOR_TYPE,
+  AGENT_REFUSAL_STATUS,
+  AGENT_TOKEN_HEADER,
+  AgentIdentity,
+  agentActor,
+  agentContext,
+  callerKey,
+  type AdmittedAgent,
+  type AgentRefusal,
+  type RefusedAgent,
+} from "../identity/AgentIdentity.js";
 import { createHash, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -130,12 +145,15 @@ import {
 import {
   ACCEPTANCE_KEY_SECRET,
   ACCEPTANCE_TOKEN_SECRET,
+  AGENT_CHALLENGE,
   DEPRECATIONS_REMOVED_IN,
   GATEWAY_TOKEN_SECRET,
   GATEWAY_TOKEN_HEADER,
   GatewayConfigError,
   GatewayConfigLoader,
   MCP_UPSTREAM_CREDENTIAL_SECRET,
+  MCP_UPSTREAM_CLIENT_KEY_SECRET,
+  UPSTREAM_CLIENT_KEY_SECRET,
   MCP_SESSION_KEY_SECRET,
   SESSION_HEADER,
   SUBJECT_TOKEN_HEADER,
@@ -228,6 +246,8 @@ export interface LocalApproval {
   readonly approver: string;
   readonly at: string;
   readonly expiresAt: number;
+  /** Whose request it answered, agent and person; null when no agent was presented. */
+  readonly caller: string | null;
 }
 
 /** The most local answers a gateway remembers, so a second answer is refused by name. */
@@ -279,6 +299,8 @@ const CERTIFICATE_UNVERIFIED = /^(?:UNABLE_TO_|SELF_SIGNED|DEPTH_ZERO|CERT_|ERR_
 interface UpstreamFailure {
   readonly code: string;
   readonly execution: "NOT_FORWARDED" | "INDETERMINATE";
+  /** The status it is answered with, when it is who was asking and not the upstream; 502 otherwise. */
+  readonly status?: number;
 }
 
 /** A hosted gateway's upstream proof: whom it binds, the check, and the state kept from it. */
@@ -307,9 +329,39 @@ interface McpParts {
   readonly profile: McpToolProfile;
   readonly egress: GuardedFetch;
   readonly credential: { readonly header: string; readonly value: () => string } | null;
+  /** What mints the MCP server's access token, when the gateway does. */
+  readonly tokens: OAuthTokenSource | null;
   /** What session ids are sealed with, when sessions are shared between processes. */
   readonly seal: McpSessionSeal | null;
 }
+
+/** What the check before a dispatch found: the reservations, or who may no longer ask. */
+interface Reserved {
+  check: ExposureCheck | null;
+  refused: boolean;
+  agent: AgentRefusal | null;
+}
+
+/** One `/mcp` request: its caller's token, and the upstream's minted for it. */
+interface McpCall {
+  readonly agentToken: string | null;
+  readonly forwarded: string | null;
+  readonly standing: () => Promise<AgentRefusal | null>;
+  minted: Promise<string> | null;
+}
+
+/** An agent that may no longer act, found once its request had a token and before it was sent. */
+class AgentStopped extends Error {
+  public constructor(
+    public readonly code: AgentRefusal,
+    public readonly agent: string | null,
+  ) {
+    super(code);
+  }
+}
+
+/** How long the gateway waits for a token server. */
+const TOKEN_TIMEOUT_MS = 10_000;
 
 export interface GatewayDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -324,6 +376,10 @@ export interface GatewayDependencies {
   readonly upstreamResolveTxt?: TxtResolver;
   /** The transport under the guard for the identity provider's key set; `node:https` when absent. */
   readonly subjectJwksFetch?: FetchLike;
+  /** The same, for the key sets of `identity.issuers`. */
+  readonly agentJwksFetch?: FetchLike;
+  /** The transport under the guard to the token servers of `upstreamToken`. */
+  readonly tokenFetch?: FetchLike;
   /** The transport under the guard to the `mcp` section's upstream server; `node:http(s)` when absent. */
   readonly mcpUpstreamFetch?: FetchLike;
   readonly secrets?: SecretStore;
@@ -516,6 +572,12 @@ export class Gateway {
   /** With your own policy, the digest of the token `agentsafe approve` presents; null when no one can approve here. */
   private localApprovalDigest: Buffer | null = null;
   /** Holds an operator answered locally, by intent id, until they lapse. */
+  /** Who resumed a hold, and the token they did it with, for its one send; the hold itself keeps no token. */
+  private readonly resumedWith = new WeakMap<
+    InterceptedRequest,
+    { readonly token: string; readonly agent: AdmittedAgent }
+  >();
+  private readonly mcpTokens: OAuthTokenSource | null;
   private readonly localDecisions = new Map<string, LocalApproval>();
   /** The INDETERMINATE attempts a retry with the same idempotency key is linked to: kept where the holds are. */
   private readonly attempts: AttemptStore;
@@ -558,6 +620,11 @@ export class Gateway {
   private readonly ledger = new ShadowLedger();
   private readonly bucket: TokenBucket | null;
   /** The tenant key's refusals on the security stream, bounded per window. */
+  /**
+   * One sampler for each code, and for each agent and code: a flood without a
+   * token never uses up the lines a suspended agent's attempt is owed.
+   */
+  private readonly agentRefusals = new Map<string, RefusalSampler<AgentRefusal>>();
   private readonly refusals: RefusalSampler<TenantKeyRefusal>;
   private lastShadowReportAt: number;
   /** The tenant keys admitted now: the configuration's, until a host replaces them in place. */
@@ -610,7 +677,8 @@ export class Gateway {
     activation: ActivationFunnel | null,
     private readonly proof: UpstreamProof | null,
     private readonly sessions: SubjectSessions | null,
-    private readonly jwks: WorkloadJwtVerifier | null,
+    private readonly jwks: readonly WorkloadJwtVerifier[],
+    private readonly agents: AgentIdentity | null,
     private readonly effects: EffectEvidenceRegister,
     /** The digest of the gateway this one replaces, when it replaces one. */
     private readonly replaced: string | null,
@@ -627,6 +695,7 @@ export class Gateway {
             ledger: exposureLedger,
             orgId: config.authority.tenantId,
             actorType: config.actor.type,
+            ...(agents === null ? {} : { otherActorTypes: [AGENT_ACTOR_TYPE] }),
             evidence: (fields) => {
               this.link(fields);
             },
@@ -731,6 +800,7 @@ export class Gateway {
           ];
     this.runs = acceptance === null ? null : new AcceptanceRuns(this.acceptanceHost(acceptance));
     this.mcpEgress = mcp?.egress ?? null;
+    this.mcpTokens = mcp?.tokens ?? null;
     this.mcpLocal =
       config.mcp === null ||
       !config.authority.ownPolicy ||
@@ -766,12 +836,15 @@ export class Gateway {
     },
   ): McpHttpFront {
     const reads = new Set(settings.reads);
+    /** What belongs to one request and no other in its session, two of which can run at once. */
+    const calls = new AsyncLocalStorage<McpCall>();
     /** One agent session over `client`, forwarding what `forwarded` holds, when it forwards. */
     const session = (client: McpHttpClient, forwarded: { value: string | null }) => {
       const guard = new McpGuard({
         tools: parts.profile.tools().map((tool) => ({
           tool,
           invoke: upstreamInvoke(client, tool) as (args: JsonObject) => Promise<unknown>,
+          ready: async () => await client.ready(),
         })),
         profile: parts.profile,
         authority: deciding.authority,
@@ -815,18 +888,47 @@ export class Gateway {
         forward: (value: string | null) => {
           forwarded.value = value;
         },
-        close: async () => {
-          client.close();
+        close: async (own = false) => {
+          client.close(own);
           await client.ended();
         },
       };
     };
     /** A client of the MCP server: a new session, or the one `resume` names. */
     const client = (forwarded: { value: string | null }, resume?: McpSessionState) => {
+      const { tokens } = parts;
+      let last: string | null = null;
       const credential =
-        settings.forwardHeader === null
-          ? parts.credential
-          : { header: settings.forwardHeader, value: () => forwarded.value };
+        tokens !== null
+          ? {
+              header: "authorization",
+              // This request's own token, minted once for it, and its agent
+              // asked about again after: what is checked is what is sent.
+              value: async () => {
+                const call = calls.getStore();
+                if (call === undefined) throw new CredentialError("UPSTREAM_TOKEN_MISSING");
+                call.minted ??= tokens.token(call.agentToken);
+                const token = await call.minted;
+                const refused = await call.standing();
+                if (refused !== null) throw new CredentialError(refused);
+                last = `Bearer ${token}`;
+                return last;
+              },
+              // The session's own last token while it is good; without one, nothing is sent.
+              closing: () =>
+                last !== null && tokens.holds(last.slice("Bearer ".length)) ? last : undefined,
+              refused: (value: string) => tokens.forget(value.slice("Bearer ".length)),
+            }
+          : settings.forwardHeader === null
+            ? parts.credential
+            : {
+                header: settings.forwardHeader,
+                value: () => {
+                  const call = calls.getStore();
+                  return call === undefined ? forwarded.value : call.forwarded;
+                },
+                closing: () => forwarded.value,
+              };
       return new McpHttpClient({
         url: settings.upstream,
         fetch: parts.egress.fetch,
@@ -841,6 +943,8 @@ export class Gateway {
         TENANT_KEY_HEADER,
         SESSION_HEADER,
         SUBJECT_TOKEN_HEADER,
+        ...(this.agents === null ? [] : [AGENT_TOKEN_HEADER]),
+        ...(settings.oauth == null ? [] : ["authorization"]),
         ...(settings.forwardHeader === null ? [] : [settings.forwardHeader]),
       ],
       maxSessions: settings.maxSessions,
@@ -848,6 +952,25 @@ export class Gateway {
       maxAgeMs: settings.sessionMaxAgeMs,
       clock: this.clock,
       ...(settings.forwardHeader === null ? {} : { forwardHeader: settings.forwardHeader }),
+      scope: async (request, subject, work) => {
+        const token = this.mcpToken(request.headers);
+        const { agent } = subject;
+        return await calls.run(
+          {
+            agentToken: typeof token === "string" ? token.trim() : null,
+            forwarded:
+              settings.forwardHeader === null
+                ? null
+                : (request.headers[settings.forwardHeader] ?? null),
+            standing: async () =>
+              agent === undefined || this.agents === null
+                ? null
+                : await this.agents.stands(agent, null),
+            minted: null,
+          },
+          work,
+        );
+      },
       ...(parts.seal === null
         ? {}
         : {
@@ -900,6 +1023,7 @@ export class Gateway {
     dependencies: GatewayDependencies,
     security: SecurityEvents,
     secrets: SecretStore | null,
+    tokens: OAuthTokenSource | null,
   ): McpParts | null {
     const settings = config.mcp;
     if (settings === null) return null;
@@ -966,7 +1090,7 @@ export class Gateway {
             .use((key) =>
               McpSessionSeal.fromKey(key, `${config.hostedTenant ?? ""}\n${settings.upstream}`),
             );
-    return { profile, egress, credential, seal };
+    return { profile, egress, credential, seal, tokens };
   }
 
   /**
@@ -976,16 +1100,309 @@ export class Gateway {
    */
   public async mcpSubject(
     headers: Readonly<Record<string, string>>,
-  ): Promise<McpSession | SessionRefusal> {
+  ): Promise<McpSession | SessionRefusal | AgentRefusal> {
+    const presented = this.mcpToken(headers);
+    if (typeof presented === "object") return this.agentRefusal(presented.refused, null);
+    const agent = await this.agentOf(headers, presented);
+    if (agent !== null && "refused" in agent) {
+      return this.agentRefusal(agent.refused, agent.agent);
+    }
+    const scopes = this.config.mcp?.oauth?.scopes ?? [];
+    if (agent !== null && !scopes.every((scope) => agent.scopes.includes(scope))) {
+      return this.agentRefusal("AGENT_SCOPE_INSUFFICIENT", agent.id);
+    }
+    const agents = this.agents;
+    const verified =
+      agent === null || agents === null
+        ? {}
+        : { agent: { ...agent, stands: (action: string) => agents.stands(agent, action) } };
     const session = this.sessions === null ? null : await this.sessions.resolve(headers);
-    if (session === null) return {};
+    if (session === null) return verified;
     if (typeof session === "string") return session;
     return {
+      ...verified,
       subject: session.subject,
       ...(session.actor === undefined || session.actorChain === undefined
         ? {}
         : { actor: session.actor, actorChain: session.actorChain }),
     };
+  }
+
+  /**
+   * The agent's token on a `/mcp` request: `AgentSafe-Agent-Token`, or, where
+   * clients sign in with OAuth, `Authorization: Bearer`. One of them: two
+   * would be two answers to who is asking.
+   */
+  private mcpToken(
+    headers: Readonly<Record<string, string>>,
+  ): string | undefined | { readonly refused: AgentRefusal } {
+    const own = headers[AGENT_TOKEN_HEADER];
+    const authorization = headers["authorization"];
+    if (this.config.mcp?.oauth == null || authorization === undefined) return own;
+    if (own !== undefined) return { refused: "AGENT_TOKEN_AMBIGUOUS" };
+    const bearer = /^bearer +(\S+)$/i.exec(authorization.trim())?.[1];
+    return bearer ?? { refused: "AGENT_TOKEN_INVALID" };
+  }
+
+  /** `/mcp`'s Protected Resource Metadata (RFC 9728), at the one path its address gives; null anywhere else. */
+  public mcpMetadata(path: string): Record<string, unknown> | null {
+    const oauth = this.config.mcp?.oauth;
+    if (oauth == null || path !== new URL(Gateway.metadataUrl(oauth.resource)).pathname)
+      return null;
+    return {
+      resource: oauth.resource,
+      authorization_servers: (this.config.identity?.issuers ?? []).map((issuer) => issuer.issuer),
+      bearer_methods_supported: ["header"],
+      ...(oauth.scopes.length === 0 ? {} : { scopes_supported: [...oauth.scopes] }),
+    };
+  }
+
+  /** What a refused `/mcp` request is told about signing in; null when it cannot, or signing in would not help. */
+  public mcpChallenge(code: string): string | null {
+    const oauth = this.config.mcp?.oauth;
+    if (oauth == null) return null;
+    const error =
+      code === "AGENT_TOKEN_REQUIRED"
+        ? []
+        : code === "AGENT_TOKEN_INVALID"
+          ? ['error="invalid_token"']
+          : code === "AGENT_SCOPE_INSUFFICIENT"
+            ? ['error="insufficient_scope"']
+            : null;
+    if (error === null) return null;
+    return `Bearer ${[
+      ...error,
+      ...(oauth.scopes.length === 0 ? [] : [`scope="${oauth.scopes.join(" ")}"`]),
+      `resource_metadata="${Gateway.metadataUrl(oauth.resource)}"`,
+    ].join(", ")}`;
+  }
+
+  private static metadataUrl(resource: string): string {
+    const { origin, pathname } = new URL(resource);
+    return `${origin}/.well-known/oauth-protected-resource${pathname}`;
+  }
+
+  /**
+   * The upstream's token for a request, then the agent once more: minting can
+   * take seconds, so who may ask is asked after it, on every path.
+   */
+  private async tokenFor(
+    request: InterceptedRequest,
+    stopped: () => Promise<AgentStopped | null>,
+  ): Promise<string | null> {
+    const token = await this.upstream.token(this.agentTokenOf(request));
+    const found = await stopped();
+    if (found !== null) throw found;
+    return token;
+  }
+
+  private async agentStopped(captured: CapturedIntent): Promise<AgentStopped | null> {
+    const code = await this.agentStands(captured);
+    return code === null ? null : new AgentStopped(code, this.agentIdOf(captured));
+  }
+
+  private async readerStopped(agent: AdmittedAgent | null): Promise<AgentStopped | null> {
+    if (agent === null || this.agents === null) return null;
+    const code = await this.agents.stands(agent, null);
+    return code === null ? null : new AgentStopped(code, agent.id);
+  }
+
+  /** The agent's token a request is sent for, where it is exchanged: its own, or the one that resumed it. */
+  private agentTokenOf(request: InterceptedRequest): string | null {
+    return (
+      this.resumedWith.get(request)?.token ?? request.headers[AGENT_TOKEN_HEADER]?.trim() ?? null
+    );
+  }
+
+  /** The agent a request presents (ADR 0017): null when none is configured, or none is presented or required. */
+  private async agentOf(
+    headers: Readonly<Record<string, string>>,
+    presented: string | undefined = headers[AGENT_TOKEN_HEADER],
+  ): Promise<AdmittedAgent | RefusedAgent | null> {
+    if (this.agents === null) return null;
+    const agent = await this.agents.admit(headers, presented);
+    if (agent === null) this.metrics.requests.inc({ kind: "agent_unidentified" });
+    return agent;
+  }
+
+  /**
+   * Counts and records a refusal of an agent. One whose token did not stand is
+   * sampled on the security stream, so a flood without a token cannot grow the
+   * chain with its rate; one that names an agent is a line on the chain.
+   */
+  private agentRefusal(code: AgentRefusal, agent: string | null): AgentRefusal {
+    this.recordAgentRefusal(code, agent);
+    return code;
+  }
+
+  /** As `agentRefusal`; false when the refusal was only counted, being one too many in its window. */
+  private recordAgentRefusal(code: AgentRefusal, agent: string | null): boolean {
+    this.metrics.requests.inc({ kind: "agent_refused" });
+    this.count("agent_refused");
+    const key = `${code}\n${agent ?? ""}`;
+    let sampler = this.agentRefusals.get(key);
+    if (sampler === undefined) {
+      sampler = this.agentRefusalSampler(agent);
+      this.agentRefusals.set(key, sampler);
+    }
+    return sampler.refuse(code);
+  }
+
+  /** Where one agent's refusals are written, by name, or those of callers nobody can name. */
+  private agentRefusalSampler(agent: string | null): RefusalSampler<AgentRefusal> {
+    if (agent === null) {
+      return new RefusalSampler(
+        (code) => this.security.emit({ event: "AUTH_FAILED", method: "agent_token", code }),
+        (code, count) =>
+          this.security.emit({
+            event: "AUTH_FAILED_SUPPRESSED",
+            method: "agent_token",
+            code,
+            count,
+          }),
+      );
+    }
+    return new RefusalSampler(
+      (code) => this.link({ event: "AGENT_REFUSED", agent, reason_codes: [code] }),
+      (code, count) =>
+        this.link({ event: "AGENT_REFUSED_SUPPRESSED", agent, reason_codes: [code], count }),
+    );
+  }
+
+  /** An agent refused before any policy was asked: the gateway's own answer, and a report line. */
+  private agentRefused(
+    request: InterceptedRequest,
+    action: string,
+    code: AgentRefusal,
+    agent: string | null = null,
+  ): GatewayResponse {
+    const recorded = this.recordAgentRefusal(code, agent);
+    const status = AGENT_REFUSAL_STATUS[code];
+    // One line per request without a token would let anyone fill the log.
+    if (recorded)
+      this.report({
+        event: "INTERCEPTED",
+        at: new Date(this.clock()).toISOString(),
+        method: request.method.toUpperCase(),
+        path: request.path,
+        action,
+        state: "REFUSED",
+        verdict: null,
+        reason_codes: [code],
+        execution: "NOT_FORWARDED",
+        mode: this.config.authority.mode,
+        authority: this.authorityName,
+        intent_id: null,
+        intent_hash: null,
+        decision_id: null,
+        dossier_id: null,
+        upstream_status: null,
+        finalization: null,
+        latency_ms: 0,
+        authority_ms: null,
+        ...(agent === null ? {} : { agent }),
+      });
+    return this.own(
+      status,
+      { state: "REFUSED", verdict: null, reason_codes: [code], execution: "NOT_FORWARDED" },
+      status === 401 ? { "www-authenticate": AGENT_CHALLENGE } : {},
+    );
+  }
+
+  /** The verified agent an intent was captured for, as its hashed context names it; null for none. */
+  private agentIdOf(captured: CapturedIntent): string | null {
+    return this.capturedAgent(captured)?.id ?? null;
+  }
+
+  /** Whose work a captured intent is, as `callerKey` says it; null when no agent was presented. */
+  private callerOf(captured: CapturedIntent): string | null {
+    if (this.agentIdOf(captured) === null) return null;
+    const {
+      id,
+      issuer,
+      on_behalf_of: person,
+    } = captured.intent.context["agent"] as {
+      readonly id: string;
+      readonly issuer: string;
+      readonly on_behalf_of?: string;
+    };
+    return callerKey({ id, issuer, onBehalfOf: person ?? null });
+  }
+
+  private capturedAgent(
+    captured: CapturedIntent,
+  ): { readonly id: string; readonly credential: string } | null {
+    if (this.agents === null) return null;
+    const agent = captured.intent.context["agent"] as
+      { readonly id?: unknown; readonly credential?: unknown } | undefined;
+    return typeof agent?.id === "string" && typeof agent.credential === "string"
+      ? { id: agent.id, credential: agent.credential }
+      : null;
+  }
+
+  /** Why the agent an intent was captured for may not take its action now; null when it may, or there is none. */
+  private async agentStands(captured: CapturedIntent): Promise<AgentRefusal | null> {
+    const agent = this.capturedAgent(captured);
+    if (this.agents === null) return null;
+    // Held before identity was required: nobody can say whose it is.
+    if (agent === null) return this.agents.required ? "AGENT_TOKEN_REQUIRED" : null;
+    return await this.agents.stands(agent, captured.intent.action);
+  }
+
+  /**
+   * Whether this caller may ask after a hold: null when it may. The resume
+   * token is not enough where agents are verified: another agent's hold is
+   * answered as one that is not there, answered already or not. A caller with
+   * no agent, asking after a hold that has none, is told as before. The listener asks
+   * this before `escalation`; `resume` asks it itself.
+   */
+  public async holdCaller(
+    intentId: string,
+    headers: Readonly<Record<string, string>>,
+  ): Promise<AgentRefusal | "ESCALATION_NOT_HELD" | null> {
+    const asked = await this.askedAfterHold(intentId, headers);
+    return "refused" in asked ? asked.refused : null;
+  }
+
+  /** `holdCaller`, with the agent that asked when it may. */
+  private async askedAfterHold(
+    intentId: string,
+    headers: Readonly<Record<string, string>>,
+  ): Promise<
+    | { readonly refused: AgentRefusal | "ESCALATION_NOT_HELD" }
+    | { readonly agent: AdmittedAgent | null }
+  > {
+    const agent = await this.agentOf(headers);
+    if (agent !== null && "refused" in agent) {
+      return { refused: this.agentRefusal(agent.refused, agent.agent) };
+    }
+    const held = this.holds.get(intentId);
+    const owner =
+      held === undefined
+        ? (this.localDecisions.get(intentId)?.caller ?? null)
+        : this.callerOf(held.captured);
+    const known = held !== undefined || this.localDecisions.has(intentId);
+    const caller = agent === null ? null : callerKey(agent);
+    return known && owner !== caller ? { refused: "ESCALATION_NOT_HELD" } : { agent };
+  }
+
+  /**
+   * Whether a request may still be sent for: the agent it was captured for,
+   * and the credential that resumed it, which can be another of that agent's.
+   */
+  private async runnerStands(
+    request: InterceptedRequest,
+    captured: CapturedIntent,
+  ): Promise<AgentRefusal | null> {
+    const refused = await this.agentStands(captured);
+    const resumed = this.resumedWith.get(request);
+    if (refused !== null || resumed === undefined || this.agents === null) return refused;
+    return await this.agents.stands(resumed.agent, captured.intent.action);
+  }
+
+  /** An idempotency key as attempts are kept under it: each verified caller's keys are its own. */
+  private static attemptKey(key: string, caller: string | null): string {
+    return caller === null ? key : `${caller}\n${key}`;
   }
 
   /**
@@ -1079,6 +1496,18 @@ export class Gateway {
               [MCP_UPSTREAM_CREDENTIAL_SECRET]: undefined,
               [`${MCP_UPSTREAM_CREDENTIAL_SECRET}_FILE`]: config.mcp.credential.file,
             }),
+        ...(config.upstream.token === undefined
+          ? {}
+          : {
+              [UPSTREAM_CLIENT_KEY_SECRET]: undefined,
+              [`${UPSTREAM_CLIENT_KEY_SECRET}_FILE`]: config.upstream.token.keyFile,
+            }),
+        ...(config.mcp?.token == null
+          ? {}
+          : {
+              [MCP_UPSTREAM_CLIENT_KEY_SECRET]: undefined,
+              [`${MCP_UPSTREAM_CLIENT_KEY_SECRET}_FILE`]: config.mcp.token.keyFile,
+            }),
         ...(config.mcp?.sessionKeyFile == null
           ? {}
           : {
@@ -1158,7 +1587,54 @@ export class Gateway {
         }
       });
     }
-    const mcp = Gateway.mcpParts(config, dependencies, security, secrets);
+    const tokensOf = (
+      token: OAuthTokenConfig | null | undefined,
+      secret: typeof UPSTREAM_CLIENT_KEY_SECRET | typeof MCP_UPSTREAM_CLIENT_KEY_SECRET,
+    ): OAuthTokenSource | null => {
+      if (token == null) return null;
+      if (secrets === null || !secrets.has(secret)) {
+        throw new SecretError("CONFIG_SECRET_MISSING", secret);
+      }
+      const egress = new GuardedFetch({
+        policy: new EgressPolicy([
+          { origin: new URL(token.tokenUrl).origin, pathPrefixes: ["/"], ca: null, pins: [] },
+        ]),
+        events: security,
+        maxResponseBytes: 64 * 1024,
+        ...(dependencies.tokenFetch === undefined ? {} : { transport: dependencies.tokenFetch }),
+      });
+      // The key is read at each use, so a rotated file takes effect at once.
+      return new OAuthTokenSource(
+        token,
+        () => secrets.get(secret),
+        egress.fetch,
+        clock,
+        TOKEN_TIMEOUT_MS,
+        () => egress.close(),
+      );
+    };
+    // Each key is used once here, so one that cannot sign refuses the gateway.
+    const checked = async (tokens: OAuthTokenSource | null, setting: string) => {
+      try {
+        await tokens?.check();
+      } catch {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          `${setting}.keyFile`,
+          "a PKCS #8 private key of the algorithm named",
+        );
+      }
+      return tokens;
+    };
+    const upstreamTokens = await checked(
+      tokensOf(config.upstream.token, UPSTREAM_CLIENT_KEY_SECRET),
+      "gateway.upstreamToken",
+    );
+    const mcpTokens = await checked(
+      tokensOf(config.mcp?.token, MCP_UPSTREAM_CLIENT_KEY_SECRET),
+      "mcp.upstreamToken",
+    );
+    const mcp = Gateway.mcpParts(config, dependencies, security, secrets, mcpTokens);
     const demo =
       config.authority.kind === "LOCAL"
         ? await (dependencies.demoAuthority ?? startDemoAuthority)()
@@ -1274,6 +1750,7 @@ export class Gateway {
                 secrets.get("DOWNSTREAM_CREDENTIAL").use((value) => value.toString("utf8")),
             },
           }),
+      ...(upstreamTokens === null ? {} : { tokens: upstreamTokens }),
       ...(config.upstream.gatewayToken === null || secrets === null
         ? {}
         : {
@@ -1361,7 +1838,46 @@ export class Gateway {
             record: (record) => edge.record(record),
           });
     const proof = Gateway.upstreamProof(config, dependencies, security, clock, continues !== null);
-    const jwks = await Gateway.subjectKeys(config, dependencies, security);
+    const jwks =
+      config.subject === null
+        ? null
+        : await Gateway.issuerKeys(
+            config.subject,
+            "subject",
+            dependencies.subjectJwksFetch,
+            security,
+          );
+    const agentIssuers = await Promise.all(
+      (config.identity?.issuers ?? []).map(async (issuer, index) => ({
+        issuer: issuer.issuer,
+        agentClaim: issuer.agentClaim,
+        agentToken: issuer.agentToken,
+        clientClaim: issuer.clientClaim,
+        verifier: await Gateway.issuerKeys(
+          issuer,
+          `identity.issuers[${String(index)}]`,
+          dependencies.agentJwksFetch,
+          security,
+        ),
+      })),
+    );
+    const agents =
+      config.identity === undefined
+        ? null
+        : new AgentIdentity({
+            required: config.identity.required,
+            issuers: agentIssuers,
+            file: config.identity.agents,
+            clock,
+          });
+    try {
+      await agents?.check();
+    } catch (error) {
+      const said = error instanceof Error ? error.message : "";
+      throw new Error(
+        said.startsWith("AGENTS_FILE_INVALID") ? said : "AGENTS_FILE_UNAVAILABLE: identity.agents",
+      );
+    }
     const sessions =
       config.subject === null || jwks === null
         ? null
@@ -1445,6 +1961,10 @@ export class Gateway {
       edge?.stop();
       throw error;
     }
+    const keys = [
+      ...(jwks === null ? [] : [jwks]),
+      ...agentIssuers.map((issuer) => issuer.verifier),
+    ];
     const gateway = new Gateway(
       config,
       upstream,
@@ -1471,7 +1991,8 @@ export class Gateway {
       continues?.activation ?? null,
       proof,
       sessions,
-      jwks,
+      keys,
+      agents,
       effects,
       continues?.fingerprint ?? null,
       acceptance,
@@ -1480,7 +2001,7 @@ export class Gateway {
     );
     gateway.guardrail =
       dependencies.guardrail === undefined ? Gateway.guardrailOf(config) : dependencies.guardrail;
-    jwks?.start();
+    for (const verifier of keys) verifier.start();
     // The first look at the proof starts once nothing can refuse the gateway;
     // a gateway built to replace another takes the proof over at the swap.
     if (proof !== null && !proof.takesOver) proof.monitor.start();
@@ -1587,18 +2108,21 @@ export class Gateway {
   }
 
   /**
-   * The identity provider's key set, when the gateway pins subjects: the file
+   * An identity provider's key set, for subjects or for agents: the file
    * when there is one, else one fetch from the address at start, refused by
    * name when it fails; refreshed from the address through the guarded
    * egress, sealed to its origin, with the last good set kept on a failure.
    */
-  private static async subjectKeys(
-    config: GatewayConfig,
-    dependencies: GatewayDependencies,
+  private static async issuerKeys(
+    subject: {
+      readonly audience: string;
+      readonly jwksFile: string | null;
+      readonly jwksUrl: string | null;
+    },
+    setting: string,
+    transport: FetchLike | undefined,
     security: SecurityEvents,
-  ): Promise<WorkloadJwtVerifier | null> {
-    const subject = config.subject;
-    if (subject === null) return null;
+  ): Promise<WorkloadJwtVerifier> {
     const egress =
       subject.jwksUrl === null
         ? null
@@ -1608,9 +2132,7 @@ export class Gateway {
             ]),
             events: security,
             maxResponseBytes: 256 * 1024,
-            ...(dependencies.subjectJwksFetch === undefined
-              ? {}
-              : { transport: dependencies.subjectJwksFetch }),
+            ...(transport === undefined ? {} : { transport }),
           });
     const refresh =
       egress === null || subject.jwksUrl === null
@@ -1621,7 +2143,7 @@ export class Gateway {
       try {
         text = readFileSync(subject.jwksFile, "utf8");
       } catch {
-        throw new Error("JWKS_UNAVAILABLE: subject.jwksFile");
+        throw new Error(`JWKS_UNAVAILABLE: ${setting}.jwksFile`);
       }
     } else if (refresh !== undefined) {
       try {
@@ -1634,7 +2156,7 @@ export class Gateway {
       } catch {
         text = null;
       }
-      if (text === null) throw new Error("JWKS_UNAVAILABLE: subject.jwksUrl");
+      if (text === null) throw new Error(`JWKS_UNAVAILABLE: ${setting}.jwksUrl`);
     }
     return new WorkloadJwtVerifier({
       audiences: [subject.audience],
@@ -1718,6 +2240,30 @@ export class Gateway {
         publisher: this.workload.publisher ?? null,
         source: this.workload.provenance.source,
         trust_level: this.workload.provenance.trust_level,
+      });
+    }
+    const oauth = this.config.mcp?.oauth;
+    if (
+      oauth != null &&
+      !(this.config.identity?.issuers ?? []).some(({ audience }) => audience === oauth.resource)
+    ) {
+      this.report({
+        event: "NOTE",
+        at: new Date(this.clock()).toISOString(),
+        level: "warn",
+        code: "MCP_OAUTH_AUDIENCE",
+        message:
+          "no identity.issuers audience is mcp.oauth.resource: a provider that puts the address a client asks for in aud issues tokens this gateway refuses",
+      });
+    }
+    if (this.agents !== null && !this.agents.required) {
+      this.report({
+        event: "NOTE",
+        at: new Date(this.clock()).toISOString(),
+        level: "warn",
+        code: "AGENT_IDENTITY_OPTIONAL",
+        message:
+          "identity.required is false: an agent can leave its token out, so suspension and allowed_actions bind only agents that present one",
       });
     }
     this.link({
@@ -1965,7 +2511,16 @@ export class Gateway {
    * that came through the gateway from one that never reached it.
    */
   public async passthrough(request: InterceptedRequest): Promise<GatewayResponse> {
-    return await this.forwardUnchanged(request, { "agentsafe-execution": "PASSTHROUGH" });
+    const agent = await this.agentOf(request.headers);
+    if (agent !== null && "refused" in agent) {
+      const action = `http.${request.method.toLowerCase()}`;
+      return this.agentRefused(request, action, agent.refused, agent.agent);
+    }
+    return await this.forwardUnchanged(
+      request,
+      { "agentsafe-execution": "PASSTHROUGH" },
+      async () => await this.tokenFor(request, async () => await this.readerStopped(agent)),
+    );
   }
 
   /**
@@ -1979,6 +2534,16 @@ export class Gateway {
     this.metrics.requests.inc({ kind: "governed" });
     this.count("governed");
     const startedAt = this.clock();
+    // Who is asking comes before anything about what is asked.
+    const agent = await this.agentOf(request.headers);
+    if (agent !== null && "refused" in agent) {
+      return this.agentRefused(request, action, agent.refused, agent.agent);
+    }
+    const forbidden =
+      agent === null || this.agents === null ? null : await this.agents.stands(agent, action);
+    if (forbidden !== null) {
+      return this.agentRefused(request, action, forbidden, agent?.id ?? null);
+    }
     const session = await this.sessionOf(request);
     if (typeof session === "string")
       return this.subjectRefused(request, action, null, session, null);
@@ -1995,7 +2560,7 @@ export class Gateway {
     }
     // A key that promised another operation is refused before anything,
     // the target read included, reaches the upstream.
-    const retry = this.retryLink(request);
+    const retry = this.retryLink(request, agent === null ? null : callerKey(agent));
     if (retry !== null && retry.retryOf !== null && retry.retryOf.requestDigest !== retry.digest) {
       return this.keyReused(request, action, retry.retryOf);
     }
@@ -2007,7 +2572,7 @@ export class Gateway {
     // A payment whose amount, currency or subject cannot be read cannot be
     // counted, so it is refused before anyone is asked; in shadow it goes
     // through as everything does, and the observation says so.
-    const money = this.moneyOf(request);
+    const money = this.moneyOf(request, agent?.id ?? null);
     if (money !== null && !money.facts.ok && this.shadow === null) {
       this.metrics.exposure.inc({ outcome: "UNREADABLE" });
       return this.own(400, {
@@ -2029,7 +2594,7 @@ export class Gateway {
           });
     let captured: CapturedIntent;
     try {
-      captured = this.captureIntent(request, action, session, target, retryOf, guardrail);
+      captured = this.captureIntent(request, action, session, target, retryOf, guardrail, agent);
     } catch (error) {
       const code = error instanceof Error ? error.message : "INTENT_INVALID";
       return this.own(code === "INTENT_TOO_LARGE" || code === "INTENT_TOO_COMPLEX" ? 413 : 400, {
@@ -2047,7 +2612,12 @@ export class Gateway {
     this.activation.intercepted();
     return await RequestContext.run({ principal: this.principalOf(captured) }, async () => {
       if (this.shadow !== null) return await this.observe(request, captured, startedAt);
-      const answer = await this.enforce(request, captured, startedAt, session?.expiresAt ?? null);
+      const answer = await this.enforce(
+        request,
+        captured,
+        startedAt,
+        Gateway.earliest(session?.expiresAt ?? null, agent?.delegatedUntil ?? null),
+      );
       if (retryOf === null || retryOf.dossierId === null) return answer;
       return { ...answer, headers: [...answer.headers, [RETRY_OF_HEADER, retryOf.dossierId]] };
     });
@@ -2058,10 +2628,11 @@ export class Gateway {
    * null without a key, or in shadow, which forwards every request as it
    * came and so links none.
    */
-  private retryLink(request: InterceptedRequest): RetryLink | null {
+  private retryLink(request: InterceptedRequest, caller: string | null): RetryLink | null {
     if (this.resolver === null) return null;
-    const key = idempotencyKeyOf(request);
-    if (key === null) return null;
+    const presented = idempotencyKeyOf(request);
+    if (presented === null) return null;
+    const key = Gateway.attemptKey(presented, caller);
     return { key, digest: retryDigest(request), retryOf: this.attempts.find(key) ?? null };
   }
 
@@ -2098,10 +2669,13 @@ export class Gateway {
    * the same idempotency key and the same request, so the same payment.
    * Undefined when it retries none, or none that reserved.
    */
-  private retriedReservation(request: InterceptedRequest): string | undefined {
+  private retriedReservation(
+    request: InterceptedRequest,
+    caller: string | null,
+  ): string | undefined {
     const key = idempotencyKeyOf(request);
     if (key === null) return undefined;
-    const earlier = this.attempts.find(key);
+    const earlier = this.attempts.find(Gateway.attemptKey(key, caller));
     if (earlier === undefined || earlier.requestDigest !== retryDigest(request)) return undefined;
     return earlier.reservationKey;
   }
@@ -2120,8 +2694,9 @@ export class Gateway {
     outcome: "INDETERMINATE" | "DEFINITE",
     reservationKey?: string,
   ): void {
-    const key = idempotencyKeyOf(request);
-    if (key === null) return;
+    const presented = idempotencyKeyOf(request);
+    if (presented === null) return;
+    const key = Gateway.attemptKey(presented, this.callerOf(captured));
     const digest = retryDigest(request);
     if (outcome === "DEFINITE") {
       this.attempts.forget(key, digest);
@@ -2196,8 +2771,27 @@ export class Gateway {
    * a grant executes, once; anything else is still held or refused. The
    * gateway never turns the hold into permission on its own.
    */
-  public async resume(intentId: string, resumeToken: string | null): Promise<GatewayResponse> {
+  public async resume(
+    intentId: string,
+    resumeToken: string | null,
+    headers: Readonly<Record<string, string>> = {},
+  ): Promise<GatewayResponse> {
     this.metrics.requests.inc({ kind: "control" });
+    const asked = await this.askedAfterHold(intentId, headers);
+    if ("refused" in asked) {
+      const { refused } = asked;
+      const status = refused === "ESCALATION_NOT_HELD" ? 404 : AGENT_REFUSAL_STATUS[refused];
+      return this.own(
+        status,
+        {
+          state: refused === "ESCALATION_NOT_HELD" ? "ERROR" : "REFUSED",
+          verdict: null,
+          reason_codes: [refused],
+          execution: "NOT_FORWARDED",
+        },
+        status === 401 ? { "www-authenticate": AGENT_CHALLENGE } : {},
+      );
+    }
     if (this.config.authority.ownPolicy) return this.resumeOwnPolicy(intentId, resumeToken);
     const entry = this.heldFor(intentId, resumeToken);
     if (typeof entry === "string") {
@@ -2267,6 +2861,10 @@ export class Gateway {
         intent_id: intentId,
       });
     }
+    const presented = headers[AGENT_TOKEN_HEADER]?.trim();
+    if (presented !== undefined && asked.agent !== null) {
+      this.resumedWith.set(claimed.request, { token: presented, agent: asked.agent });
+    }
     return await RequestContext.run({ principal: this.principalOf(claimed.captured) }, () =>
       this.execute(claimed.request, claimed.captured, resolution.decision, startedAt, null),
     );
@@ -2278,7 +2876,8 @@ export class Gateway {
     this.refusals.flush();
     this.handedOn();
     this.proof?.check.close();
-    this.jwks?.stop();
+    for (const sampler of this.agentRefusals.values()) sampler.flush();
+    for (const keys of this.jwks) keys.stop();
     this.holds.close();
     this.attempts.close();
     if (this.demo !== null) await this.demo.stop();
@@ -2286,7 +2885,13 @@ export class Gateway {
     await this.mcp?.close();
     this.mcpEgress?.close();
     this.secrets?.close();
+    this.mcpTokens?.close();
     this.upstream.close();
+  }
+
+  /** The earlier of two moments, either of which may not apply. */
+  private static earliest(a: number | null, b: number | null): number | null {
+    return a === null ? b : b === null ? a : Math.min(a, b);
   }
 
   /** Whether this gateway serves acceptance runs: its configuration names their key and token. */
@@ -2479,10 +3084,16 @@ export class Gateway {
    * upstream proof or public-only resolution, no subject keys to fetch, no
    * reads after a refusal, and no acceptance runs of its own.
    */
+  private static outageUpstream(upstream: GatewayConfig["upstream"]): GatewayConfig["upstream"] {
+    const { token: _token, ...rest } = upstream;
+    void _token;
+    return { ...rest, proofRequired: false, publicOnly: false };
+  }
+
   private static outageConfig(config: GatewayConfig): GatewayConfig {
     return {
       ...config,
-      upstream: { ...config.upstream, proofRequired: false, publicOnly: false },
+      upstream: Gateway.outageUpstream(config.upstream),
       interception: { ...config.interception, observeRefusals: false },
       subject: null,
       mcp: null,
@@ -2522,10 +3133,11 @@ export class Gateway {
     target: TargetPlan | null,
     retryOf: IndeterminateAttempt | null,
     guardrail?: GuardrailSignal,
+    agent: AdmittedAgent | null = null,
   ): CapturedIntent {
     const request = this.holdable(received);
     if (this.config.interception.privacy === "FACTS") {
-      return this.captureFacts(request, action, session, target, retryOf, guardrail);
+      return this.captureFacts(request, action, session, target, retryOf, guardrail, agent);
     }
     const plan = this.plan(request.method, request.path, request.search);
     const route = plan.kind === "GOVERN" ? plan.route : null;
@@ -2549,7 +3161,7 @@ export class Gateway {
     });
     const trusted: TrustedIntentContext = {
       tenantId: this.config.authority.tenantId,
-      actor: this.config.actor,
+      actor: agent === null ? this.config.actor : agentActor(agent, this.config.actor),
       downstreamTarget: {
         system: this.config.upstream.system,
         operation: action,
@@ -2560,8 +3172,9 @@ export class Gateway {
         ...normalized.context,
         ingress: "http",
         ...(normalized.principal === null ? {} : { claimed_principal: normalized.principal }),
-        ...this.profileFacts(request, action),
+        ...this.withoutAgent(this.profileFacts(request, action)),
         ...this.sessionContext(session),
+        ...(agent === null ? {} : agentContext(agent)),
         ...Gateway.retryContext(retryOf),
       },
       idempotencyKey: normalized.idempotencyKey ?? randomUUID(),
@@ -2590,6 +3203,7 @@ export class Gateway {
     target: TargetPlan | null,
     retryOf: IndeterminateAttempt | null,
     guardrail?: GuardrailSignal,
+    agent: AdmittedAgent | null = null,
   ): CapturedIntent {
     const matched = this.profileMatch(request);
     const operation =
@@ -2600,7 +3214,7 @@ export class Gateway {
     const normalized = normalizeFacts(request, action, operation, this.digestKey);
     const trusted: TrustedIntentContext = {
       tenantId: this.config.authority.tenantId,
-      actor: this.config.actor,
+      actor: agent === null ? this.config.actor : agentActor(agent, this.config.actor),
       downstreamTarget: {
         system: this.config.upstream.system,
         operation: action,
@@ -2610,9 +3224,10 @@ export class Gateway {
       context: {
         ...normalized.context,
         ingress: "http",
-        ...matched.facts,
+        ...this.withoutAgent(matched.facts),
         api_profile: { id: matched.profile, operation: matched.operation },
         ...this.sessionContext(session),
+        ...(agent === null ? {} : agentContext(agent)),
         ...Gateway.retryContext(retryOf),
       },
       idempotencyKey: normalized.idempotencyKey ?? randomUUID(),
@@ -2825,6 +3440,10 @@ export class Gateway {
     if (profile === null || operation === null) {
       return this.subjectRefused(request, operationId, null, "READ_OPERATION_UNMATCHED", null);
     }
+    const agent = await this.agentOf(request.headers);
+    if (agent !== null && "refused" in agent) {
+      return this.agentRefused(request, operation.action, agent.refused, agent.agent);
+    }
     const session = await this.sessionOf(request);
     if (session === null || typeof session === "string") {
       return this.subjectRefused(
@@ -2865,7 +3484,11 @@ export class Gateway {
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request),
+        this.upstream.headersFor(
+          request,
+          {},
+          await this.tokenFor(request, async () => await this.readerStopped(agent)),
+        ),
         request.body,
         this.upstream.signal(),
       );
@@ -3113,6 +3736,14 @@ export class Gateway {
     };
   }
 
+  /** `context.agent` is the verified agent's alone: a fact of that name read from the request is left out. */
+  private withoutAgent(facts: JsonObject): JsonObject {
+    if (this.agents === null || !Object.hasOwn(facts, "agent")) return facts;
+    const { agent: _agent, ...rest } = facts;
+    void _agent;
+    return rest;
+  }
+
   private profile(): ApiProfile | null {
     const profileId = this.config.interception.profile;
     return profileId === null ? null : ApiProfiles.get(profileId);
@@ -3171,6 +3802,8 @@ export class Gateway {
   }
 
   private principalOf(captured: CapturedIntent): string {
+    const agent = this.agentIdOf(captured);
+    if (agent !== null) return agent;
     const claimed = captured.intent.context["claimed_principal"];
     return typeof claimed === "string" ? claimed : this.config.actor.id;
   }
@@ -3183,16 +3816,21 @@ export class Gateway {
     const shadow = this.shadow;
     if (shadow === null) throw new Error("MODE_MISMATCH");
     const forwardStarted = this.clock();
-    const run = await shadow.observe(captured, () =>
-      this.upstream.send(
+    const run = await shadow.observe(captured, async () => {
+      const token = await this.tokenFor(request, async () => await this.agentStopped(captured));
+      return await this.upstream.send(
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request, { "x-agent-safe-intent-hash": captured.intentHash }),
+        this.upstream.headersFor(
+          request,
+          { "x-agent-safe-intent-hash": captured.intentHash },
+          token,
+        ),
         request.body,
         this.upstream.signal(),
-      ),
-    );
+      );
+    });
     this.metrics.observeForwardLatency(this.clock() - forwardStarted);
     const production = run.production;
     let upstreamStatus: number | null = null;
@@ -3216,7 +3854,7 @@ export class Gateway {
     }
     // The observation settles on its own bound and is reported when it does;
     // the client's response never waits for the authority, nor the ledger.
-    const money = this.moneyOf(request);
+    const money = this.moneyOf(request, this.agentIdOf(captured));
     const settled = (observation: ShadowObservation, exposure: ExposureReport | null): void => {
       this.metrics.shadowDecisions.inc({ verdict: observation.verdict ?? "NONE" });
       if (exposure !== null) this.ledger.recordExposure(exposure.status);
@@ -3560,8 +4198,14 @@ export class Gateway {
       const oldest = this.localDecisions.keys().next().value;
       if (oldest !== undefined) this.localDecisions.delete(oldest);
     }
-    this.localDecisions.set(intentId, { decision, approver, at, expiresAt: claimed.expiresAt });
     const { captured } = claimed;
+    this.localDecisions.set(intentId, {
+      decision,
+      approver,
+      at,
+      expiresAt: claimed.expiresAt,
+      caller: this.callerOf(captured),
+    });
     this.link({
       event: "LOCAL_APPROVAL",
       hold_id: intentId,
@@ -3687,6 +4331,28 @@ export class Gateway {
     await this.executor.run(captured, decision);
     // Fail-open applies only when no verdict was reached: it never overrides one.
     if (this.failurePolicyOf(request) === "FAIL_OPEN" && decision.verdictReached !== true) {
+      // Failing open is about the authority, never about who is asking or
+      // whether the upstream's token could be had: nothing is recorded as
+      // ungoverned until there is something to send.
+      let token: string | null;
+      try {
+        token = await this.tokenFor(request, async () => await this.agentStopped(captured));
+      } catch (error) {
+        const failure = this.failureOf(error);
+        this.report({
+          ...this.interception(request, captured, startedAt),
+          state: failure.status === undefined ? "AUTHORITY_UNAVAILABLE" : "REFUSED",
+          verdict: null,
+          reason_codes: [...decision.reasonCodes, failure.code],
+          execution: failure.execution,
+          decision_id: null,
+          dossier_id: null,
+          upstream_status: null,
+          finalization: null,
+          authority_ms: authorityMs,
+        });
+        return this.failed(failure);
+      }
       this.metrics.ungoverned.inc();
       this.count("ungoverned");
       this.link({
@@ -3696,19 +4362,26 @@ export class Gateway {
         reason_codes: [...decision.reasonCodes],
         failure_policy: "FAIL_OPEN",
       });
-      const forwarded = await this.forwardUnchanged(request, {
-        "agentsafe-state": "AUTHORITY_UNAVAILABLE",
-        "agentsafe-execution": "FORWARDED_UNGOVERNED",
-      });
+      const forwarded = await this.forwardUnchanged(
+        request,
+        {
+          "agentsafe-state": "AUTHORITY_UNAVAILABLE",
+          "agentsafe-execution": "FORWARDED_UNGOVERNED",
+        },
+        async () => await Promise.resolve(token),
+      );
+      const sent = forwarded.headers.some(
+        ([name, value]) => name === "agentsafe-execution" && value === "FORWARDED_UNGOVERNED",
+      );
       this.report({
         ...this.interception(request, captured, startedAt),
         state: "AUTHORITY_UNAVAILABLE",
         verdict: null,
         reason_codes: decision.reasonCodes,
-        execution: "FORWARDED_UNGOVERNED",
+        execution: sent ? "FORWARDED_UNGOVERNED" : Gateway.dispositionOf(forwarded),
         decision_id: null,
         dossier_id: null,
-        upstream_status: forwarded.status,
+        upstream_status: sent ? forwarded.status : null,
         finalization: null,
         authority_ms: authorityMs,
       });
@@ -3754,18 +4427,17 @@ export class Gateway {
     // A route that releases money: its reservations, made after the claim
     // and before the send, and ended once the upstream has answered. Read
     // again from the request here, so a resumed hold is checked the same way.
-    const money = this.moneyOf(request);
-    const retryOf = money === null ? undefined : this.retriedReservation(request);
+    const agent = this.agentIdOf(captured);
+    const money = this.moneyOf(request, agent);
+    const retryOf =
+      money === null ? undefined : this.retriedReservation(request, this.callerOf(captured));
     const binding: ExposureBinding = {
       intentId,
       intentHash: captured.intentHash,
       capturedAt: captured.intent.capturedAt,
       ...(retryOf === undefined ? {} : { retryOf }),
     };
-    const reserved: { check: ExposureCheck | null; refused: boolean } = {
-      check: null,
-      refused: false,
-    };
+    const reserved: Reserved = { check: null, refused: false, agent: null };
     // What the read after the write said, when the upstream answered 2xx and
     // the grant committed to an effect: registered for the finalization, and
     // kept for the report. Neither the read nor the comparison throws, so
@@ -3783,7 +4455,13 @@ export class Gateway {
             observed = await reader.effect(plan, effect);
             this.effects.attach(authorization, observed.record);
           },
-      this.beforeDispatch(money, binding, reserved),
+      this.beforeDispatch(
+        async () => await this.runnerStands(request, captured),
+        money,
+        binding,
+        reserved,
+      ),
+      this.agentTokenOf(request),
     );
     const forwardStarted = this.clock();
     let outcome: SafeExecutionResult<UpstreamResult>;
@@ -3795,6 +4473,14 @@ export class Gateway {
     }
     this.metrics.observeForwardLatency(this.clock() - forwardStarted);
     const check = reserved.check;
+    // A retry refused for its agent sent nothing itself, but what the ledger
+    // answered with is the first attempt's reservation, and that attempt may
+    // have paid: it is kept, never released by the retry.
+    const keptForEarlier =
+      reserved.agent !== null &&
+      check !== null &&
+      "replayed" in check &&
+      (check.replayed ?? []).length > 0;
     const settlement =
       check === null || this.exposure === null
         ? null
@@ -3804,7 +4490,9 @@ export class Gateway {
               ? "COMMITTED"
               : outcome.outcome === "UNKNOWN_AFTER_DISPATCH"
                 ? "INDETERMINATE"
-                : "NOT_EXECUTED",
+                : keptForEarlier
+                  ? "INDETERMINATE"
+                  : "NOT_EXECUTED",
             binding,
             outcome.outcome === "COMPLETED" && money !== null && money.facts.ok
               ? readSettledAmount(money.declaration, money.facts.facts, outcome.result)
@@ -3826,6 +4514,30 @@ export class Gateway {
       "agentsafe-intent-hash": captured.intentHash,
       ...(exposure === null ? {} : { "agentsafe-exposure": exposure.status }),
     };
+    if (reserved.agent !== null) {
+      // Allowed, then refused as it was about to be sent: the agent was
+      // suspended, or its file changed, while this was held or being decided.
+      const code = this.agentRefusal(reserved.agent, agent);
+      this.report({
+        ...base,
+        state: "REFUSED",
+        reason_codes: [code],
+        execution: "NOT_FORWARDED",
+        upstream_status: null,
+        finalization,
+      });
+      return this.own(AGENT_REFUSAL_STATUS[code], {
+        state: "REFUSED",
+        verdict: "ALLOW",
+        reason_codes: [code],
+        execution: "NOT_FORWARDED",
+        intent_id: intentId,
+        intent_hash: captured.intentHash,
+        decision_id: decision.decisionId,
+        dossier_id: decision.dossierId,
+        finalization,
+      });
+    }
     if (check !== null && reserved.refused) {
       return this.exposureRefused(captured, decision, base, check, finalization);
     }
@@ -3942,14 +4654,20 @@ export class Gateway {
    * the request is governed by a route that releases money; null otherwise,
    * and always null for a gateway with no such route.
    */
-  private moneyOf(request: InterceptedRequest): MoneyRelease | null {
+  private moneyOf(request: InterceptedRequest, agent: string | null): MoneyRelease | null {
     if (this.exposure === null) return null;
     const plan = this.plan(request.method, request.path, request.search);
     const route = plan.kind === "GOVERN" ? plan.route : null;
     if (route?.exposure === undefined) return null;
     return {
       declaration: route.exposure,
-      facts: readExposureFacts(route.exposure, request, route.path, this.config.actor.id),
+      facts: readExposureFacts(
+        route.exposure,
+        request,
+        route.path,
+        agent ?? this.config.actor.id,
+        this.agents !== null,
+      ),
     };
   }
 
@@ -3960,13 +4678,17 @@ export class Gateway {
    * cannot be asked. What it found is left in `reserved` for the outcome.
    */
   private beforeDispatch(
+    standing: () => Promise<AgentRefusal | null>,
     money: MoneyRelease | null,
     binding: ExposureBinding,
-    reserved: { check: ExposureCheck | null; refused: boolean },
+    reserved: Reserved,
   ): BeforeDispatch | null {
     const exposure = this.exposure;
-    if (money === null || exposure === null) return null;
+    if (this.agents === null && (money === null || exposure === null)) return null;
     return async () => {
+      reserved.agent = await standing();
+      if (reserved.agent !== null) throw new PreDispatchRefusal(reserved.agent);
+      if (money === null || exposure === null) return;
       if (!money.facts.ok) throw new PreDispatchRefusal(money.facts.code);
       const failOpen = money.declaration.failurePolicy === "FAIL_OPEN";
       const check = await exposure.reserve(money.facts.facts, binding, failOpen);
@@ -3975,6 +4697,9 @@ export class Gateway {
         check.status === "EXCEEDED" || (check.status === "UNAVAILABLE" && !failOpen);
       if (check.status === "EXCEEDED") throw new PreDispatchRefusal(check.reasonCode);
       if (reserved.refused) throw new PreDispatchRefusal("EXPOSURE_UNAVAILABLE");
+      // The ledger was asked over the network: ask who may send once more, last.
+      reserved.agent = await standing();
+      if (reserved.agent !== null) throw new PreDispatchRefusal(reserved.agent);
     };
   }
 
@@ -4139,10 +4864,12 @@ export class Gateway {
       TENANT_KEY_HEADER,
       SESSION_HEADER,
       SUBJECT_TOKEN_HEADER,
+      AGENT_TOKEN_HEADER,
       GATEWAY_TOKEN_HEADER,
       ...(this.config.upstream.credential === null
         ? []
         : [this.config.upstream.credential.header.toLowerCase()]),
+      ...(this.config.upstream.token === undefined ? [] : ["authorization"]),
     ]);
     return {
       ...request,
@@ -4224,6 +4951,7 @@ export class Gateway {
     | "finalization"
     | "authority_ms"
   > {
+    const agent = this.agentIdOf(captured);
     return {
       event: "INTERCEPTED",
       at: new Date(this.clock()).toISOString(),
@@ -4235,6 +4963,7 @@ export class Gateway {
       intent_id: captured.intent.intentId,
       intent_hash: captured.intentHash,
       latency_ms: Math.max(this.clock() - startedAt, 0),
+      ...(agent === null ? {} : { agent }),
     };
   }
 
@@ -4246,6 +4975,7 @@ export class Gateway {
   private async forwardUnchanged(
     request: InterceptedRequest,
     extra: Readonly<Record<string, string>>,
+    token: () => Promise<string | null>,
   ): Promise<GatewayResponse> {
     this.metrics.requests.inc({ kind: "passthrough" });
     this.count("passthrough");
@@ -4255,7 +4985,7 @@ export class Gateway {
         request.method.toUpperCase(),
         request.path,
         request.search,
-        this.upstream.headersFor(request),
+        this.upstream.headersFor(request, {}, await token()),
         request.body,
         this.upstream.signal(),
       );
@@ -4287,6 +5017,14 @@ export class Gateway {
    * tenant's configuration, reported once as `UPSTREAM_TLS_REFUSED`.
    */
   private failureOf(error: unknown): UpstreamFailure {
+    if (error instanceof CredentialError) return { code: error.code, execution: "NOT_FORWARDED" };
+    if (error instanceof AgentStopped) {
+      return {
+        code: this.agentRefusal(error.code, error.agent),
+        execution: "NOT_FORWARDED",
+        status: AGENT_REFUSAL_STATUS[error.code],
+      };
+    }
     if (error instanceof EgressError && error.code === "EGRESS_ADDRESS_REFUSED") {
       return { code: "UPSTREAM_ADDRESS_REFUSED", execution: "NOT_FORWARDED" };
     }
@@ -4323,10 +5061,19 @@ export class Gateway {
     };
   }
 
+  /** Whether a forward that failed can have reached the upstream, as its answer says. */
+  private static dispositionOf(answer: GatewayResponse): "NOT_FORWARDED" | "INDETERMINATE" {
+    return answer.headers.some(
+      ([name, value]) => name === "agentsafe-execution" && value === "NOT_FORWARDED",
+    )
+      ? "NOT_FORWARDED"
+      : "INDETERMINATE";
+  }
+
   /** The gateway's own answer to a forward that failed. */
   private failed(failure: UpstreamFailure): GatewayResponse {
-    return this.own(502, {
-      state: "ERROR",
+    return this.own(failure.status ?? 502, {
+      state: failure.status === undefined ? "ERROR" : "REFUSED",
       verdict: null,
       reason_codes: [failure.code],
       execution: failure.execution,

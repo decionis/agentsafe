@@ -1,3 +1,4 @@
+import { CredentialError } from "../../credential/CredentialError.js";
 import { randomInt } from "node:crypto";
 import type { FetchLike } from "../../handlers/HandlerRegistration.js";
 import { EgressError, type EgressCode } from "../../egress/EgressError.js";
@@ -53,7 +54,19 @@ export interface McpHttpClientOptions {
    * so a rotated file takes effect at once: the gateway's own credential, or
    * in shadow the caller's, forwarded. No header is sent while it is null.
    */
-  readonly credential?: { readonly header: string; readonly value: () => string | null };
+  readonly credential?: {
+    readonly header: string;
+    readonly value: () => string | null | Promise<string | null>;
+    /**
+     * What ends the session, which may happen with no caller's request to ask
+     * for: a value already had, never one obtained for it. `undefined` when
+     * there is none to end it with, and then the server is not asked. `value`
+     * when absent.
+     */
+    readonly closing?: () => string | null | undefined;
+    /** The server answered 401 to this value: it is not used again. */
+    readonly refused?: (value: string) => void;
+  };
   /**
    * An upstream session already open, continued rather than initialized:
    * an agent session another process opened (`McpSessionSeal`).
@@ -133,19 +146,28 @@ export class McpHttpClient implements McpClient {
 
   /**
    * Ends the session: the server is told with a DELETE, which it may refuse
-   * with 405. `ended` settles once that has been answered or given up on.
+   * with 405. `own` when the session's caller asked, so what ends it is asked
+   * for as for any request of theirs. `ended` settles once that has been answered or given up on.
    */
-  public close(): void {
+  public close(own = false): void {
     if (this.closed) return;
     this.closed = true;
     if (this.session === null) return;
-    this.ending = this.options
-      .fetch(this.options.url, {
-        method: "DELETE",
-        headers: this.headers(),
-        redirect: "manual",
-        signal: AbortSignal.timeout(Math.min(this.timeoutMs, END_TIMEOUT_MS)),
-      })
+    const closing = own ? undefined : this.options.credential?.closing;
+    const value = closing?.();
+    if (closing !== undefined && value === undefined) return;
+    this.ending = this.headers(
+      closing === undefined ? undefined : async () => await Promise.resolve(value ?? null),
+    )
+      .then(
+        async (headers) =>
+          await this.options.fetch(this.options.url, {
+            method: "DELETE",
+            headers,
+            redirect: "manual",
+            signal: AbortSignal.timeout(Math.min(this.timeoutMs, END_TIMEOUT_MS)),
+          }),
+      )
       .then(
         async (response) => {
           await response.body?.cancel().catch(() => undefined);
@@ -159,7 +181,23 @@ export class McpHttpClient implements McpClient {
     await this.ending;
   }
 
-  private headers(): Record<string, string> {
+  /** Has the credential ready, so a request made next waits for nothing but the server. */
+  public async ready(): Promise<void> {
+    await this.credential();
+  }
+
+  private async credential(): Promise<string | null> {
+    try {
+      return (await this.options.credential?.value()) ?? null;
+    } catch (error) {
+      if (error instanceof CredentialError) throw new McpUpstreamRefused(error.code);
+      throw error;
+    }
+  }
+
+  private async headers(
+    ask: () => Promise<string | null> = async () => await this.credential(),
+  ): Promise<Record<string, string>> {
     const headers: Record<string, string> = {
       "content-type": "application/json",
       accept: MCP_ACCEPT,
@@ -169,7 +207,7 @@ export class McpHttpClient implements McpClient {
       headers[MCP_PROTOCOL_VERSION_HEADER] = this.protocolVersion;
     }
     const credential = this.options.credential;
-    const value = credential?.value() ?? null;
+    const value = await ask();
     if (credential !== undefined && value !== null) headers[credential.header] = value;
     return headers;
   }
@@ -180,11 +218,12 @@ export class McpHttpClient implements McpClient {
    * a 5xx does not say whether it acted.
    */
   private async post(line: string): Promise<Response> {
+    const headers = await this.headers();
     let response: Response;
     try {
       response = await this.options.fetch(this.options.url, {
         method: "POST",
-        headers: this.headers(),
+        headers,
         body: line,
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -194,6 +233,8 @@ export class McpHttpClient implements McpClient {
     }
     const status = response.status;
     if (status >= 200 && status < 300) return response;
+    const sent = headers[this.options.credential?.header ?? ""];
+    if (status === 401 && sent !== undefined) this.options.credential?.refused?.(sent);
     await response.body?.cancel().catch(() => undefined);
     if (status === 404 && this.session !== null) {
       // The server no longer knows the session: it handled nothing under it.

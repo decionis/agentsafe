@@ -1,3 +1,6 @@
+import { CredentialError } from "../credential/CredentialError.js";
+import type { OAuthTokenSource } from "../credential/OAuthTokenSource.js";
+import { AGENT_TOKEN_HEADER } from "../identity/AgentIdentity.js";
 import type { FetchLike } from "../handlers/HandlerRegistration.js";
 import {
   GATEWAY_TOKEN_HEADER,
@@ -72,6 +75,7 @@ const GATEWAY_CREDENTIALS: ReadonlySet<string> = new Set([
   TENANT_KEY_HEADER,
   SESSION_HEADER,
   SUBJECT_TOKEN_HEADER,
+  AGENT_TOKEN_HEADER,
   GATEWAY_TOKEN_HEADER,
 ]);
 /** Response headers the relay recomputes, because it relays decoded bytes of a known length. */
@@ -93,6 +97,11 @@ export interface UpstreamOptions {
   readonly hostOnlyCookies?: boolean;
   /** Relay every response under a sandboxing content security policy (a hosted gateway). */
   readonly sandboxed?: boolean;
+  /**
+   * Mints the access token each request is sent with, in `Authorization`, in
+   * place of the caller's (ADR 0018); never beside `credential`.
+   */
+  readonly tokens?: OAuthTokenSource;
   /**
    * The credential the gateway presents in place of its caller: the header,
    * lower-case, and its value, read at each request so a rotation applies at
@@ -173,6 +182,7 @@ export class Upstream {
   public headersFor(
     request: InterceptedRequest,
     extra: Readonly<Record<string, string>> = {},
+    token: string | null = null,
   ): Record<string, string> {
     const connectionNamed = new Set(
       (request.headers["connection"] ?? "")
@@ -189,6 +199,7 @@ export class Upstream {
         REQUEST_OWNED.has(name) ||
         GATEWAY_CREDENTIALS.has(name) ||
         name === this.options.credential?.header ||
+        (name === "authorization" && this.options.tokens !== undefined) ||
         connectionNamed.has(name) ||
         name.startsWith(EVIDENCE_HEADER_PREFIX)
       ) {
@@ -211,7 +222,7 @@ export class Upstream {
     headers["accept-encoding"] = "identity";
     for (const [name, value] of Object.entries(extra)) headers[name.toLowerCase()] = value;
     // Last, so nothing the caller or the gateway added stands in for it.
-    return this.identified(headers);
+    return this.identified(headers, token);
   }
 
   /**
@@ -219,12 +230,29 @@ export class Upstream {
    * a write names: none of any caller's, only what the gateway presents as
    * itself, its upstream credential and its gateway token, when it holds them.
    */
-  public ownHeaders(): Record<string, string> {
-    return this.identified({ accept: "application/json", "accept-encoding": "identity" });
+  public ownHeaders(token: string | null = null): Record<string, string> {
+    return this.identified({ accept: "application/json", "accept-encoding": "identity" }, token);
+  }
+
+  /**
+   * The access token for one request, minted or still fresh; null when the
+   * gateway mints none. `agentToken` is what is exchanged for it, where that
+   * is the grant. Asked before a request is built, never while it is sent.
+   */
+  public async token(agentToken: string | null): Promise<string | null> {
+    return this.options.tokens === undefined ? null : await this.options.tokens.token(agentToken);
   }
 
   /** The headers, with the gateway's credential and token set over whatever they held. */
-  private identified(headers: Record<string, string>): Record<string, string> {
+  private identified(
+    headers: Record<string, string>,
+    token: string | null,
+  ): Record<string, string> {
+    if (this.options.tokens !== undefined) {
+      // A request built without asking for its token is never sent without one.
+      if (token === null) throw new CredentialError("UPSTREAM_TOKEN_MISSING");
+      headers["authorization"] = `Bearer ${token}`;
+    }
     const credential = this.options.credential;
     if (credential !== undefined) {
       const value = credential.value();
@@ -258,6 +286,9 @@ export class Upstream {
       redirect: "manual",
       signal,
     });
+    if (response.status === 401 && this.options.tokens !== undefined) {
+      this.options.tokens.forget((headers["authorization"] ?? "").slice("Bearer ".length));
+    }
     const relayed: (readonly [string, string])[] = [];
     for (const [name, value] of response.headers) {
       // Likewise on the way back: what the caller reads under `agentsafe-` is
@@ -287,6 +318,7 @@ export class Upstream {
   }
 
   public close(): void {
+    this.options.tokens?.close();
     this.options.close?.();
   }
 

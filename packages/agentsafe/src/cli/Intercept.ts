@@ -310,6 +310,13 @@ function resolveGovernedGateway(
     first.authority.kind === "LOCAL" && first.sources["authority.mode"] === "default"
       ? load("shadow")
       : first;
+  if (config.upstream.token !== undefined) {
+    throw new GatewayConfigError(
+      "CONFIG_INVALID",
+      "gateway.upstreamToken",
+      "not with agentsafe intercept in this release",
+    );
+  }
   const demo = demoEnforcementRefusal(config);
   if (demo !== null) throw demo;
   const keyFromLogin =

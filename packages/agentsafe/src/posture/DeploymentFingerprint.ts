@@ -52,7 +52,7 @@ export interface DeploymentFingerprintDocument {
   };
   /** Whose identity reaches the upstream: the caller's, or a credential the gateway holds; and its own token. */
   readonly upstream_identity: {
-    readonly mode: "CALLER" | "GATEWAY_CREDENTIAL";
+    readonly mode: "CALLER" | "GATEWAY_CREDENTIAL" | "GATEWAY_TOKEN";
     readonly header: string | null;
     readonly gateway_token: boolean;
   };
@@ -132,8 +132,16 @@ export function deploymentFingerprint(
       subject_issuer: config.subject?.issuer ?? null,
     },
     upstream_identity: {
-      mode: config.upstream.credential === null ? "CALLER" : "GATEWAY_CREDENTIAL",
-      header: config.upstream.credential?.header ?? null,
+      mode:
+        config.upstream.token !== undefined
+          ? "GATEWAY_TOKEN"
+          : config.upstream.credential === null
+            ? "CALLER"
+            : "GATEWAY_CREDENTIAL",
+      header:
+        config.upstream.token === undefined
+          ? (config.upstream.credential?.header ?? null)
+          : "authorization",
       gateway_token: config.upstream.gatewayToken !== null,
     },
     authority: {

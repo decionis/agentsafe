@@ -48,10 +48,9 @@ Version 2 says what version 1 left to be inferred. Everything else in the file i
   | `edge`     | a Decionis policy bundle, in this process ([the gateway at the edge](./edge-authority.md))                               |
   | `demo`     | a synthetic policy, for trying it; refused in production                                                                 |
 
-- **An enforcing gateway states `identity.required`.** This release cannot require every agent to
-  present a verified identity, so `false` is the only value it accepts, and `true` is refused rather
-  than ignored. [Subject-bound sessions](./subject-sessions.md) still verify a token an agent does
-  present.
+- **An enforcing gateway states `identity.required`:** whether every request must carry an agent's
+  verified token. `true` needs the issuers and the agents file ([agent identity](./agent-identity.md),
+  a preview).
 - **Two spellings are gone:** the `decionis:` section (write `authority:`) and `endpoint: local`
   (write `kind: demo`).
 

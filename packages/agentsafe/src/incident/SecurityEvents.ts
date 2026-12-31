@@ -13,7 +13,7 @@ const currency = z.string().regex(/^[A-Z]{3}$/);
 const period = z.string().regex(/^2\d{3}-(?:0[1-9]|1[0-2])$/);
 /** An operator's words or a trigger's own description; never anything from a request. */
 const reason = z.string().min(1).max(200);
-const authMethod = z.enum(["bearer", "jwt", "mtls", "tenant_key", "none"]);
+const authMethod = z.enum(["bearer", "jwt", "mtls", "tenant_key", "agent_token", "none"]);
 
 /**
  * What the security stream may say. Every field is an identifier, a code, an

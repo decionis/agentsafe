@@ -418,6 +418,18 @@ export {
   type PrincipalCredentialEntry,
   type PrincipalEntry,
 } from "./identity/PrincipalsFile.js";
+export {
+  AGENTS_VERSION,
+  AgentsFileError,
+  AgentsFileSchema,
+  parseAgentsFile,
+  type AgentEntry,
+} from "./identity/AgentsFile.js";
+export {
+  AGENT_TOKEN_HEADER,
+  type AdmittedAgent,
+  type AgentRefusal,
+} from "./identity/AgentIdentity.js";
 export { RateLimiter, type LockoutRule, type RateLimitRule } from "./identity/RateLimiter.js";
 export { assertSeparationOfDuties, separationViolated } from "./identity/SeparationOfDuties.js";
 export {
