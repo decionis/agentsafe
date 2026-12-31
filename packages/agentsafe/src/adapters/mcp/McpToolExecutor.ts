@@ -18,6 +18,8 @@ import { jcsDigest } from "../JcsDigest.js";
 export interface HeldInvocation {
   readonly invoke: (args: JsonObject) => Promise<unknown>;
   readonly digest: string;
+  /** Asked once more before the tool runs: a code when its caller may no longer make the call. */
+  readonly refusal?: () => Promise<string | null>;
 }
 
 /**
@@ -101,6 +103,8 @@ export class McpToolExecutor implements NativeExecutor<
     if (jcsDigest(parameters) !== held.digest) {
       throw new PreDispatchRefusal("MCP_ARGUMENTS_MISMATCH");
     }
+    const refusal = (await held.refusal?.()) ?? null;
+    if (refusal !== null) throw new PreDispatchRefusal(refusal);
     const receipt = await run.dispatch.run(async (): Promise<McpToolReceipt> => {
       try {
         return { kind: "RETURNED", result: await held.invoke(parameters) };

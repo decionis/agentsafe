@@ -20,6 +20,8 @@ export interface McpSessionState {
 /** A sealed session's state, and when it was opened. */
 export interface McpSealedSession extends McpSessionState {
   readonly issuedAt: number;
+  /** The verified agent that opened the session; absent when none was presented. */
+  readonly agent?: string;
 }
 
 /**
@@ -63,6 +65,7 @@ export class McpSessionSeal {
         u: session.upstreamSession,
         v: session.protocolVersion,
         t: session.issuedAt,
+        ...(session.agent === undefined ? {} : { a: session.agent }),
       }),
     );
     const sealed = Buffer.concat([
@@ -97,11 +100,17 @@ export class McpSessionSeal {
       return null;
     }
     // Authenticated: only this seal, under this context, wrote what opens.
-    const { u, v, t } = JSON.parse(plain.toString("utf8")) as {
+    const { u, v, t, a } = JSON.parse(plain.toString("utf8")) as {
       u: string | null;
       v: string | null;
       t: number;
+      a?: string;
     };
-    return { upstreamSession: u, protocolVersion: v, issuedAt: t };
+    return {
+      upstreamSession: u,
+      protocolVersion: v,
+      issuedAt: t,
+      ...(a === undefined ? {} : { agent: a }),
+    };
   }
 }

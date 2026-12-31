@@ -41,7 +41,15 @@ authority:
   trustJwks: "/etc/agentsafe/policy.jwks.json" # the JWKS its key is trusted through; absolute paths
 
 identity:
-  required: false # stated when the gateway enforces; this release refuses true
+  required: false # stated when the gateway enforces; true needs issuers and agents
+  issuers: # optional, up to 10: whose tokens name an agent (docs/gateway/agent-identity.md)
+    - issuer: https://login.example.com/ # the token's iss, exactly
+      audience: agentsafe-gateway
+      jwksFile: /etc/agentsafe/login-jwks.json # or jwksUrl, or both
+      jwksUrl: https://login.example.com/.well-known/jwks.json
+      agentClaim: sub # the claim naming the agent in its own token
+      # agentToken: { claim: idtyp, value: app } # required with another agentClaim
+  agents: /etc/agentsafe/agents.yaml # agent-safe.agents/1; read on every request
 
 interception:
   http: true # false passes everything through

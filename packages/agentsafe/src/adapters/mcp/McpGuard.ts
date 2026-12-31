@@ -1,3 +1,4 @@
+import { agentActor, agentContext, type AdmittedAgent } from "../../identity/AgentIdentity.js";
 import {
   ActionRegistry,
   IntentCapture,
@@ -68,6 +69,13 @@ export interface McpSession {
    * it. Without it, the chain is `actor` alone.
    */
   readonly actorChain?: readonly string[];
+  /** The agent the host verified for this call (ADR 0017): the intent's actor, in place of the host's own. */
+  readonly agent?: McpSessionAgent;
+}
+
+/** A verified agent, and whether it may take an action now: null, or the code that refuses it. */
+export interface McpSessionAgent extends AdmittedAgent {
+  readonly stands: (action: string) => Promise<string | null>;
 }
 
 export interface McpGuardOptions {
@@ -229,12 +237,15 @@ type Prepared =
       readonly captured: CapturedIntent;
       readonly tool: McpTool;
       readonly digest: string;
+      readonly refusal?: () => Promise<string | null>;
     };
 
 /** What an intent's dispatch is held to: the tool, and the arguments as bound. */
 interface Held {
   readonly tool: McpTool;
   readonly digest: string;
+  /** Whether the verified agent that made the call may still make it; absent when none was presented. */
+  readonly refusal?: () => Promise<string | null>;
 }
 
 /**
@@ -305,7 +316,11 @@ export class McpGuard {
         const held = this.held.get(intentId);
         return held === undefined
           ? undefined
-          : { invoke: async (args) => await held.tool.invoke(args), digest: held.digest };
+          : {
+              invoke: async (args) => await held.tool.invoke(args),
+              digest: held.digest,
+              ...(held.refusal === undefined ? {} : { refusal: held.refusal }),
+            };
       },
     );
     let registry = new ActionRegistry();
@@ -336,6 +351,13 @@ export class McpGuard {
     return { binding, invoke: (args) => tool.invoke(args) };
   }
 
+  /** Why a session's verified agent may not call this tool now; null when it may, or none was presented. */
+  public async agentRefusal(tool: string, session: McpSession): Promise<string | null> {
+    const action = this.bindings.get(tool)?.action;
+    if (session.agent === undefined || action === undefined) return null;
+    return await session.agent.stands(action);
+  }
+
   /** Every tool this guard governs, for a server publishing its tool list. */
   public governs(tool: string): boolean {
     return this.bindings.has(tool);
@@ -351,7 +373,9 @@ export class McpGuard {
     invocation: McpInvocation,
     session: McpSession = {},
   ): Promise<McpOutcome<TResult>> {
-    const prepared = await this.prepare(invocation, session);
+    const forbidden = await this.agentRefusal(invocation.tool, session);
+    const prepared =
+      forbidden === null ? await this.prepare(invocation, session) : { refused: forbidden };
     if (prepared.refused !== null) {
       // Refused before the authority was asked: no decision, no dossier.
       return {
@@ -365,7 +389,7 @@ export class McpGuard {
     const { captured } = prepared;
     // Held from capture, before the authority is asked, so there is no window
     // in which an intent exists without the arguments its dispatch is held to.
-    this.held.set(captured.intent.intentId, { tool: prepared.tool, digest: prepared.digest });
+    this.held.set(captured.intent.intentId, McpGuard.heldTo(prepared));
     let execution: SafeExecutionResult<TResult>;
     try {
       const decision = await this.options.authority.evaluate(captured);
@@ -393,7 +417,8 @@ export class McpGuard {
     invocation: McpInvocation,
     session: McpSession = {},
   ): Promise<McpDecision<TResult>> {
-    const bound = this.bind(invocation, session);
+    const forbidden = await this.agentRefusal(invocation.tool, session);
+    const bound = forbidden === null ? this.bind(invocation, session) : { refused: forbidden };
     if (bound.refused !== null) {
       return {
         verdict: null,
@@ -401,13 +426,13 @@ export class McpGuard {
         reason: bound.refused,
         intentHash: null,
         dossierId: null,
-        retry: "never",
+        retry: bound.refused === "AGENTS_FILE_UNAVAILABLE" ? "later" : "never",
       };
     }
     const key = this.holdKey(invocation.tool, bound.bound.argumentsDigest, session);
     const open = this.holds.get(key);
     if (open !== undefined) return await this.resume<TResult>(key, open);
-    const prepared = await this.captureBound(invocation, bound.binding, bound.bound);
+    const prepared = await this.captureBound(invocation, bound.binding, bound.bound, session);
     const { captured } = prepared;
     const intentHash = captured.intentHash;
     let decision: DecisionGate;
@@ -439,13 +464,21 @@ export class McpGuard {
     return McpGuard.refusalOf(intentHash, decision, execution);
   }
 
+  private static heldTo(held: Held): Held {
+    return {
+      tool: held.tool,
+      digest: held.digest,
+      ...(held.refusal === undefined ? {} : { refusal: held.refusal }),
+    };
+  }
+
   /** The executor's run of a decided intent, with its dispatch held to the tool and arguments. */
   private async dispatch<TResult>(
     held: Held & { readonly captured: CapturedIntent },
     decision: DecisionGate,
   ): Promise<SafeExecutionResult<TResult>> {
     const { intentId } = held.captured.intent;
-    this.held.set(intentId, { tool: held.tool, digest: held.digest });
+    this.held.set(intentId, McpGuard.heldTo(held));
     try {
       return await this.executor.run<TResult>(held.captured, decision);
     } finally {
@@ -632,6 +665,8 @@ export class McpGuard {
       sessionActorChain:
         session.actor === undefined ? null : [...(session.actorChain ?? [session.actor])],
       actor: this.options.actor.id,
+      agent: session.agent?.id ?? null,
+      onBehalfOf: session.agent?.onBehalfOf ?? null,
       tenant: this.options.tenantId,
     });
   }
@@ -688,7 +723,15 @@ export class McpGuard {
   private async prepare(invocation: McpInvocation, session: McpSession): Promise<Prepared> {
     const bound = this.bind(invocation, session);
     if (bound.refused !== null) return bound;
-    return await this.captureBound(invocation, bound.binding, bound.bound);
+    return await this.captureBound(invocation, bound.binding, bound.bound, session);
+  }
+
+  /** A call's own part of its idempotency key: two verified agents making one call are two calls. */
+  private static callDigest(invocation: McpInvocation, session: McpSession): string {
+    const args = invocation.arguments as JsonObject;
+    return jcsDigest(
+      session.agent === undefined ? args : { agent: session.agent.id, arguments: args },
+    ).slice(7, 23);
   }
 
   /** Binds an invocation to its tool, or names the refusal that stops it. */
@@ -698,7 +741,7 @@ export class McpGuard {
       const bound = bindMcpInvocation(invocation, binding, {
         idempotencyKey:
           this.options.createIdempotencyKey?.(invocation) ??
-          `mcp-${invocation.tool}-${jcsDigest(invocation.arguments as JsonObject).slice(7, 23)}`,
+          `mcp-${invocation.tool}-${McpGuard.callDigest(invocation, session)}`,
         ...(session.subject === undefined ? {} : { subject: session.subject }),
         ...(session.actor === undefined ? {} : { actor: session.actor }),
         ...(session.actorChain === undefined ? {} : { actorChain: session.actorChain }),
@@ -716,6 +759,7 @@ export class McpGuard {
     invocation: McpInvocation,
     binding: McpToolBinding,
     bound: BoundMcpInvocation,
+    session: McpSession,
   ): Promise<Exclude<Prepared, { readonly refused: string }>> {
     // Asked by the host about the arguments as the model sent them, before
     // capture, so the verdict is inside the hash the dispatch is held to.
@@ -728,22 +772,29 @@ export class McpGuard {
           });
     const signals =
       guardrail === undefined ? this.options.signals : { ...this.options.signals, guardrail };
+    const { agent } = session;
     const captured = this.capture.capture(bound.proposal, {
       tenantId: this.options.tenantId,
-      actor: this.options.actor,
+      actor: agent === undefined ? this.options.actor : agentActor(agent, this.options.actor),
       downstreamTarget: {
         system: binding.system,
         operation: binding.operation,
         ...(binding.environment === undefined ? {} : { environment: binding.environment }),
       },
-      context: bound.context,
+      context: agent === undefined ? bound.context : { ...bound.context, ...agentContext(agent) },
       idempotencyKey: bound.idempotencyKey,
       ...(bound.correlationId === undefined ? {} : { correlationId: bound.correlationId }),
       ...(signals === undefined ? {} : { signals }),
     });
     const tool = this.tools.get(invocation.tool);
     if (tool === undefined) throw new Error("MCP_TOOL_NOT_REGISTERED");
-    return { refused: null, captured, tool, digest: bound.argumentsDigest };
+    return {
+      refused: null,
+      captured,
+      tool,
+      digest: bound.argumentsDigest,
+      ...(agent === undefined ? {} : { refusal: async () => await agent.stands(binding.action) }),
+    };
   }
 
   /**

@@ -179,6 +179,8 @@ export function readExposureFacts(
   request: InterceptedRequest,
   routePath: string,
   actorId: string,
+  /** The gateway verifies its agents: the actor is the agent, whatever the request says. */
+  verified = false,
 ): ExposureFactsResult {
   const root: { [key: string]: Json } = {
     path: pathParameters(routePath, request.path),
@@ -190,7 +192,7 @@ export function readExposureFacts(
   // A step that moves no money (a change of a vendor's bank details): no
   // amount, and ISO 4217's "no currency", so only a sequence limit counts it.
   if (declaration.amount === null || declaration.currency === null) {
-    const subjects = readSubjects(declaration, root, actorId);
+    const subjects = readSubjects(declaration, root, actorId, verified);
     if (subjects === null) return { ok: false, code: "EXPOSURE_SUBJECT_UNREADABLE" };
     return {
       ok: true,
@@ -211,7 +213,7 @@ export function readExposureFacts(
     currency,
   );
   if (amount === null) return { ok: false, code: "EXPOSURE_AMOUNT_UNREADABLE" };
-  const subjects = readSubjects(declaration, root, actorId);
+  const subjects = readSubjects(declaration, root, actorId, verified);
   if (subjects === null) return { ok: false, code: "EXPOSURE_SUBJECT_UNREADABLE" };
   return {
     ok: true,
@@ -224,12 +226,14 @@ function readSubjects(
   declaration: ExposureDeclaration,
   root: { [key: string]: Json },
   actorId: string,
+  verified: boolean,
 ): Partial<Record<ExposureRouteSubject, string>> | null {
   const subjects: Partial<Record<ExposureRouteSubject, string>> = {};
   for (const [kind, pointer] of Object.entries(declaration.subjects) as [
     ExposureRouteSubject,
     string,
   ][]) {
+    if (verified && kind === "agent") continue;
     const value = scalar(walkPointer(root, pointer))?.trim();
     if (value === undefined || value === "" || value.length > MAX_SUBJECT_LENGTH) return null;
     subjects[kind] = value;

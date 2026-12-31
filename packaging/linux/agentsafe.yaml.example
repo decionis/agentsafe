@@ -18,7 +18,8 @@ authority:
   # tenantId: the key's organization id, or DECIONIS_TENANT_ID in the environment
 
 identity:
-  # Stated before enforcement: this release cannot require an agent identity.
+  # Whether every request must carry an agent's verified token; true needs
+  # identity.issuers and identity.agents.
   required: false
 
 interception:

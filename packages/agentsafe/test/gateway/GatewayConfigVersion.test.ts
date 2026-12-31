@@ -106,7 +106,7 @@ describe("version 2 of the gateway configuration", () => {
     );
   });
 
-  it("asks an enforcing gateway to state identity.required, and refuses true in any mode", () => {
+  it("asks an enforcing gateway to state identity.required, and refuses true with nothing to check", () => {
     const kind = "demo";
     expect(refusal({ file: v2({ kind, mode: "enforcement" }) })).toMatchObject({
       code: "CONFIG_MISSING",
@@ -116,7 +116,7 @@ describe("version 2 of the gateway configuration", () => {
     expect(load({ file: stated }).authority.mode).toBe("ENFORCEMENT");
     for (const mode of ["shadow", "enforcement"]) {
       expect(refusal({ file: v2({ kind, mode }, { identity: { required: true } }) })).toMatchObject(
-        { code: "CONFIG_INVALID", setting: "identity.required" },
+        { code: "CONFIG_MISSING", setting: "identity.issuers" },
       );
     }
     expect(refusal({ file: { version: 1, identity: { required: false } } as unknown }).code).toBe(

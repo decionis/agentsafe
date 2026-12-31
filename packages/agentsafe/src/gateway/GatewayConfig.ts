@@ -1,3 +1,4 @@
+import { AGENT_TOKEN_HEADER } from "../identity/AgentIdentity.js";
 import { ApiProfiles } from "@decionis/agent-safe-pipeline";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -58,6 +59,9 @@ export const TENANT_KEY_HEADER = "agentsafe-tenant-key";
 export const SESSION_HEADER = "agentsafe-session";
 /** The header a caller presents the identity provider's subject token in, per request; never forwarded. */
 export const SUBJECT_TOKEN_HEADER = "agentsafe-subject-token";
+export { AGENT_TOKEN_HEADER };
+/** What a `401` for a missing or invalid agent token asks for. */
+export const AGENT_CHALLENGE = "AgentSafe-Agent-Token";
 /**
  * The header the gateway presents its own token to the upstream in, so the
  * upstream can tell a request came through it; a caller's value is never forwarded.
@@ -506,6 +510,25 @@ export interface GatewayConfig {
   readonly sources: Readonly<Record<string, ConfigSource>>;
   /** What this configuration relies on that the next major release removes; said once at start. */
   readonly deprecations?: readonly ConfigDeprecation[];
+  /** Which agents may ask, and whether every request must say (ADR 0017); absent when not configured. */
+  readonly identity?: AgentIdentityConfig;
+}
+
+/** An identity provider whose agents this gateway knows, and where its keys are. */
+export interface AgentIssuerConfig {
+  readonly issuer: string;
+  readonly audience: string;
+  readonly jwksFile: string | null;
+  readonly jwksUrl: string | null;
+  readonly agentClaim: string;
+  readonly agentToken: { readonly claim: string; readonly value: string } | null;
+}
+
+export interface AgentIdentityConfig {
+  readonly required: boolean;
+  readonly issuers: readonly AgentIssuerConfig[];
+  /** The agents file (`agent-safe.agents/1`), read on every request. */
+  readonly agents: string;
 }
 
 export type ConfigSource = "flag" | "environment" | "file" | "credentials" | "default";
@@ -788,7 +811,37 @@ export const GatewayFileV2Schema = GatewayFileSchema.omit({
       endpoint: url.refine((value) => value !== "local", "name it: kind demo").optional(),
     })
     .optional(),
-  identity: z.strictObject({ required: z.boolean() }).optional(),
+  identity: z
+    .strictObject({
+      required: z.boolean(),
+      issuers: z
+        .array(
+          z.strictObject({
+            issuer: z.string().trim().min(1).max(500),
+            audience: z.string().trim().min(1).max(500),
+            jwksFile: z.string().trim().min(1).max(500).optional(),
+            jwksUrl: url.optional(),
+            agentClaim: z
+              .string()
+              .trim()
+              .min(1)
+              .max(200)
+              .regex(/^[^\s"\\]+$/)
+              .optional(),
+            agentToken: z
+              .strictObject({
+                claim: z.string().trim().min(1).max(200),
+                value: z.string().trim().min(1).max(200),
+              })
+              .optional(),
+          }),
+        )
+        .min(1)
+        .max(10)
+        .optional(),
+      agents: z.string().trim().regex(/^\//, "an absolute path").max(500).optional(),
+    })
+    .optional(),
 });
 
 /** A deprecated setting this configuration relies on, for the line the gateway prints at start. */
@@ -801,13 +854,27 @@ export interface ConfigDeprecation {
 /** The major release that stops accepting what is deprecated here. */
 export const DEPRECATIONS_REMOVED_IN = "2.0.0";
 
+/** Claims any token of the issuer's carries, so none of them can say whose kind of token it is. */
+const UNMARKING_CLAIMS: ReadonlySet<string> = new Set([
+  "iss",
+  "aud",
+  "sub",
+  "act",
+  "exp",
+  "iat",
+  "nbf",
+  "jti",
+]);
+
+type IdentitySection = NonNullable<z.infer<typeof GatewayFileV2Schema>["identity"]>;
+
 /** A file of either version, in the one shape the loader reads. */
 interface ParsedGatewayFile {
   readonly document: GatewayFile | null;
   readonly version: 1 | 2 | null;
   /** `version: 2` named your own policy, so no key in the environment can make it anything else. */
   readonly namesPolicy: boolean;
-  readonly identityRequired: boolean | null;
+  readonly identity: IdentitySection | null;
 }
 
 /** What the command line may override; every field is optional and wins over everything else. */
@@ -1341,20 +1408,13 @@ export class GatewayConfigLoader {
     );
     // Asked of an enforcing gateway only: shadow refuses nothing.
     if (parsedFile.version === 2 && mode === "ENFORCEMENT") {
-      if (parsedFile.identityRequired === null) {
+      if (parsedFile.identity === null) {
         throw new GatewayConfigError(
           "CONFIG_MISSING",
           "identity.required",
           "an enforcing version 2 gateway says whether every agent must present an identity",
         );
       }
-    }
-    if (parsedFile.identityRequired === true) {
-      throw new GatewayConfigError(
-        "CONFIG_INVALID",
-        "identity.required",
-        "this release cannot require an agent identity; say false",
-      );
     }
     // A workspace an example provisioned without an account holds a key the
     // authority accepts in shadow only; starting it in enforcement would fail
@@ -1695,6 +1755,7 @@ export class GatewayConfigLoader {
       TENANT_KEY_HEADER,
       SESSION_HEADER,
       SUBJECT_TOKEN_HEADER,
+      AGENT_TOKEN_HEADER,
       GATEWAY_TOKEN_HEADER,
     ].find((header) => header === principalHeader?.toLowerCase());
     if (ownCredential !== undefined) {
@@ -1883,6 +1944,11 @@ export class GatewayConfigLoader {
       production ? "JSON" : "HUMAN",
     );
 
+    const identity = GatewayConfigLoader.identity(parsedFile.identity, {
+      hosted,
+      acceptance: file?.acceptance !== undefined,
+      allowInsecureLoopback,
+    });
     return {
       listen,
       hosted,
@@ -2085,6 +2151,7 @@ export class GatewayConfigLoader {
       secrets: { required },
       sources,
       deprecations: GatewayConfigLoader.deprecations(parsedFile.version, kindNamed),
+      ...(identity === null ? {} : { identity }),
     };
   }
 
@@ -2107,6 +2174,103 @@ export class GatewayConfigLoader {
    * set, on disk or at an address the guarded egress fetches. The address is
    * https, or loopback with the authority's loopback allowance.
    */
+  /**
+   * Who may ask. Issuers and the agents file come together, and requiring an
+   * identity needs both: a gateway never claims to check what it cannot.
+   */
+  private static identity(
+    section: IdentitySection | null,
+    facts: {
+      readonly hosted: boolean;
+      readonly acceptance: boolean;
+      readonly allowInsecureLoopback: boolean;
+    },
+  ): AgentIdentityConfig | null {
+    const issuers = section?.issuers;
+    const agents = section?.agents;
+    if (section === null || (!section.required && issuers === undefined && agents === undefined)) {
+      return null;
+    }
+    if (issuers === undefined || agents === undefined) {
+      throw new GatewayConfigError(
+        "CONFIG_MISSING",
+        issuers === undefined ? "identity.issuers" : "identity.agents",
+        "an agent's token is checked against its issuer's keys and the agents file: name both",
+      );
+    }
+    if (facts.hosted) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "identity.issuers",
+        "a hosted gateway does not verify agents' tokens in this release",
+      );
+    }
+    if (facts.acceptance) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "acceptance",
+        "an acceptance run presents no agent token: run it on a gateway without identity.issuers",
+      );
+    }
+    const seen = new Set<string>();
+    return {
+      required: section.required,
+      agents,
+      issuers: issuers.map((issuer, index) => {
+        const setting = `identity.issuers[${String(index)}]`;
+        if (seen.has(issuer.issuer)) {
+          throw new GatewayConfigError("CONFIG_INVALID", `${setting}.issuer`, "given twice");
+        }
+        seen.add(issuer.issuer);
+        if (issuer.jwksFile === undefined && issuer.jwksUrl === undefined) {
+          throw new GatewayConfigError(
+            "CONFIG_MISSING",
+            `${setting}.jwksFile`,
+            "jwksFile or jwksUrl: the identity provider's keys",
+          );
+        }
+        if (issuer.agentClaim === "act") {
+          throw new GatewayConfigError(
+            "CONFIG_INVALID",
+            `${setting}.agentClaim`,
+            "a delegated token's act is always read; name the claim of the agent's own token",
+          );
+        }
+        const agentClaim = issuer.agentClaim ?? "sub";
+        if (agentClaim !== "sub" && issuer.agentToken === undefined) {
+          throw new GatewayConfigError(
+            "CONFIG_MISSING",
+            `${setting}.agentToken`,
+            `people's tokens can carry ${agentClaim} too: name the claim and value only an agent's own token has`,
+          );
+        }
+        const mark = issuer.agentToken?.claim;
+        if (mark !== undefined && (UNMARKING_CLAIMS.has(mark) || mark === agentClaim)) {
+          throw new GatewayConfigError(
+            "CONFIG_INVALID",
+            `${setting}.agentToken`,
+            `${mark} is in people's tokens as well, so it marks nothing`,
+          );
+        }
+        return {
+          issuer: issuer.issuer,
+          audience: issuer.audience,
+          jwksFile: issuer.jwksFile ?? null,
+          jwksUrl:
+            issuer.jwksUrl === undefined
+              ? null
+              : GatewayConfigLoader.authorityUrl(
+                  issuer.jwksUrl,
+                  `${setting}.jwksUrl`,
+                  facts.allowInsecureLoopback,
+                ),
+          agentClaim,
+          agentToken: issuer.agentToken ?? null,
+        };
+      }),
+    };
+  }
+
   private static subject(
     file: GatewayFile | null,
     allowInsecureLoopback: boolean,
@@ -2346,7 +2510,7 @@ export class GatewayConfigLoader {
   /** The file's shape, in either version, refused by the name of the first key that is wrong. */
   private static file(raw: unknown): ParsedGatewayFile {
     if (raw === null || raw === undefined) {
-      return { document: null, version: null, namesPolicy: false, identityRequired: null };
+      return { document: null, version: null, namesPolicy: false, identity: null };
     }
     if (typeof raw === "object" && (raw as { version?: unknown }).version === 2) {
       const parsed = GatewayFileV2Schema.safeParse(raw);
@@ -2366,12 +2530,12 @@ export class GatewayConfigLoader {
         },
         version: 2,
         namesPolicy: authority?.kind === "policy",
-        identityRequired: identity?.required ?? null,
+        identity: identity ?? null,
       };
     }
     const parsed = GatewayFileSchema.safeParse(raw);
     if (!parsed.success) return GatewayConfigLoader.refuseFile(parsed.error);
-    return { document: parsed.data, version: 1, namesPolicy: false, identityRequired: null };
+    return { document: parsed.data, version: 1, namesPolicy: false, identity: null };
   }
 
   private static refuseFile(error: z.ZodError): never {
@@ -3078,8 +3242,8 @@ export function renderConfigFile(options: {
     "  failurePolicy: failClosed",
     "",
     "identity:",
-    "  # Whether every agent must present a verified identity. This release",
-    "  # cannot require one, so an enforcing gateway says so here.",
+    "  # Whether every request must carry an agent's verified token. true needs",
+    "  # identity.issuers and identity.agents (docs/gateway/agent-identity.md).",
     "  required: false",
     "",
     "interception:",

@@ -1,3 +1,4 @@
+import { AGENT_TOKEN_HEADER } from "../identity/AgentIdentity.js";
 import type { FetchLike } from "../handlers/HandlerRegistration.js";
 import {
   GATEWAY_TOKEN_HEADER,
@@ -72,6 +73,7 @@ const GATEWAY_CREDENTIALS: ReadonlySet<string> = new Set([
   TENANT_KEY_HEADER,
   SESSION_HEADER,
   SUBJECT_TOKEN_HEADER,
+  AGENT_TOKEN_HEADER,
   GATEWAY_TOKEN_HEADER,
 ]);
 /** Response headers the relay recomputes, because it relays decoded bytes of a known length. */

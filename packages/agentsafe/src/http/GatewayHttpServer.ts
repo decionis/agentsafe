@@ -16,7 +16,8 @@ import {
   type Gateway,
   type GatewayResponse,
 } from "../gateway/Gateway.js";
-import { TENANT_KEY_HEADER } from "../gateway/GatewayConfig.js";
+import { AGENT_CHALLENGE, TENANT_KEY_HEADER } from "../gateway/GatewayConfig.js";
+import { AGENT_REFUSAL_STATUS, type AgentRefusal } from "../identity/AgentIdentity.js";
 import { ACCEPTANCE_RUN_HEADER } from "../acceptance/AcceptanceRun.js";
 import type { InterceptedRequest } from "../gateway/InterceptedRequest.js";
 import { UPSTREAM_PROOF_HEADER } from "../gateway/UpstreamProof.js";
@@ -354,7 +355,11 @@ export class GatewayHttpServer {
       if (!INTENT_ID.test(intentId)) throw new GuardError(404, "NOT_FOUND");
       const resumeToken = GatewayHttpServer.resumeTokenOf(request);
       if (rest.length === 1 && method === "GET") {
-        const held = gateway.escalation(intentId, resumeToken);
+        const refused = await gateway.holdCaller(intentId, GatewayHttpServer.headersOf(request));
+        if (refused !== null && refused !== "ESCALATION_NOT_HELD") {
+          throw GatewayHttpServer.agentRefused(refused);
+        }
+        const held = refused ?? gateway.escalation(intentId, resumeToken);
         if (held === "ESCALATION_NOT_HELD") throw new GuardError(404, held);
         if (held === "RESUME_TOKEN_INVALID") throw new GuardError(403, held);
         return GatewayHttpServer.reply(response, 200, held);
@@ -369,7 +374,10 @@ export class GatewayHttpServer {
       if (rest.length === 2 && rest[1] === "resume" && method === "POST") {
         // The body, if any, is read and discarded: the gateway holds the intent.
         await GatewayHttpServer.readBody(request, 1024);
-        return this.write(response, await gateway.resume(intentId, resumeToken));
+        return this.write(
+          response,
+          await gateway.resume(intentId, resumeToken, GatewayHttpServer.headersOf(request)),
+        );
       }
       throw new GuardError(
         rest.length === 1 || rest[1] === "resume" ? 405 : 404,
@@ -603,8 +611,17 @@ export class GatewayHttpServer {
         : Buffer.alloc(0);
     const headers = GatewayHttpServer.headersOf(request);
     const subject = await gateway.mcpSubject(headers);
-    if (typeof subject === "string") throw new GuardError(401, subject);
+    if (typeof subject === "string") throw GatewayHttpServer.agentRefused(subject);
     GatewayHttpServer.answerMcp(response, await front.handle({ method, headers, body }, subject));
+  }
+
+  /** A refusal of who is asking, an agent or a subject session, with the status its code has. */
+  private static agentRefused(code: string): GuardError {
+    return new GuardError(
+      AGENT_REFUSAL_STATUS[code as AgentRefusal] ?? 401,
+      code,
+      code.startsWith("AGENT_TOKEN_") ? { "www-authenticate": AGENT_CHALLENGE } : {},
+    );
   }
 
   private static answerMcp(response: ServerResponse, answer: McpHttpAnswer): void {

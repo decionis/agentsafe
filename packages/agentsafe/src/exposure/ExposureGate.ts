@@ -92,6 +92,12 @@ export interface ExposureGateOptions {
   readonly orgId: string;
   /** The gateway's actor type, for a limit restricted to some actor types. */
   readonly actorType: string;
+  /**
+   * Other types a release here can be for: a limit that names any of them, or
+   * the gateway's own, covers it, so presenting an identity or leaving it out
+   * never takes a release out from under a limit.
+   */
+  readonly otherActorTypes?: readonly string[];
   /** Writes one chained line on the gateway's own stream. */
   readonly evidence: (fields: ChainFields) => void;
   /** Counts each outcome, by a code the gateway produced. */
@@ -445,8 +451,9 @@ export class ExposureGate {
 
   /** Whether a limit governs this action: its action type, its actor type, and an amount to count. */
   private covers(limit: ExposureLimit, facts: ExposureFacts): boolean {
+    const types = [this.options.actorType, ...(this.options.otherActorTypes ?? [])];
     if (!limit.actionTypes.includes(facts.actionType)) return false;
-    if (limit.actorTypes !== undefined && !limit.actorTypes.includes(this.options.actorType)) {
+    if (limit.actorTypes !== undefined && !limit.actorTypes.some((type) => types.includes(type))) {
       return false;
     }
     if (limit.kind === "sequence") {

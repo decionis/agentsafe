@@ -72,6 +72,8 @@ export interface InterceptionReport {
   readonly finalization: string | null;
   readonly latency_ms: number;
   readonly authority_ms: number | null;
+  /** The verified agent that made the request, when it presented a token. */
+  readonly agent?: string;
   /**
    * A forwarded write's effect, as the gateway read it back: `CONFIRMED`
    * when the read after it states what the call asked, `UNKNOWN` when it
@@ -170,6 +172,8 @@ export interface McpCallReport {
   readonly retry?: string;
   /** The same call made again, which resumed the one held for a person. */
   readonly resumed?: true;
+  /** The verified agent that made the call, when it presented a token. */
+  readonly agent?: string;
 }
 
 /** A deprecated setting this gateway was started with: what replaces it, and the release that drops it. */

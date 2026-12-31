@@ -5,6 +5,14 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime, preview: agent identity. With `identity.issuers` and `identity.agents`, a gateway verifies the
+  token an agent presents in `AgentSafe-Agent-Token`, from any of up to ten identity providers, and
+  refuses a request whose agent it cannot verify, does not know or has suspended, before any policy is
+  asked. `identity.required: true` refuses a request with no token, reads included. A suspended agent is
+  refused on its next request, and what it had waiting does not run. The verified agent is the intent's
+  actor, and a policy reads `agent.id`, `agent.owner`, `agent.issuer` and `agent.on_behalf_of`. HTTP and
+  `/mcp`; needs `version: 2`. Off unless configured. Nothing to do.
+  [Agent identity](./docs/gateway/agent-identity.md).
 - Runtime: `agentsafe.yaml` has a `version: 2`, which names who decides instead of leaving it to be
   inferred: `authority.kind` is `policy` (your own signed policy), `decionis`, `edge` or `demo`, and a
   gateway that names none refuses to start. With `kind: policy`, a Decionis key that happens to be set

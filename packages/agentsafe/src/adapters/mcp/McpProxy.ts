@@ -35,6 +35,8 @@ export interface McpCallEvent {
   readonly retry?: string;
   /** The call was the same call made again, and resumed the one held for a person. */
   readonly resumed?: true;
+  /** The verified agent that made the call, when it presented a token. */
+  readonly agent?: string;
 }
 
 export interface McpProxyOptions {
@@ -220,9 +222,10 @@ export class McpProxy {
       throw new McpRpcError(JSON_RPC_ERRORS.INVALID_PARAMS, "Invalid params");
     }
     const kind = this.kindOf(name);
+    const report = this.reporter(session);
     if (kind === "read") {
       const result = await this.upstream("tools/call", { name, arguments: args });
-      this.report({
+      report({
         tool: name,
         kind,
         verdict: null,
@@ -244,7 +247,7 @@ export class McpProxy {
         dossierId: null,
         retry: "never",
       };
-      this.report({ tool: name, kind, ...outcome });
+      report({ tool: name, kind, ...outcome });
       return refusalResult(outcome);
     }
     const invocation = {
@@ -252,10 +255,24 @@ export class McpProxy {
       arguments: args,
       transport: this.options.transport ?? "stdio",
     };
+    // Who may call is the gateway's to refuse, in shadow too; what may run is policy's.
+    const forbidden = await this.options.guard.agentRefusal(name, session);
+    if (forbidden !== null) {
+      const outcome: McpRefusalOutcome = {
+        verdict: null,
+        executed: false,
+        reason: forbidden,
+        intentHash: null,
+        dossierId: null,
+        retry: forbidden === "AGENTS_FILE_UNAVAILABLE" ? "later" : "never",
+      };
+      report({ tool: name, kind, ...outcome });
+      return refusalResult(outcome);
+    }
     if (this.options.mode === "SHADOW") return await this.observe(name, invocation, session);
     const decided = await this.options.guard.decide(invocation, session);
     if (decided.executed === true) {
-      this.report({
+      report({
         tool: name,
         kind,
         verdict: "ALLOW",
@@ -270,7 +287,7 @@ export class McpProxy {
     // The hold is the model's to read; the operator's line names the verdict and the reason.
     const { hold: _hold, ...reported } = decided;
     void _hold;
-    this.report({ tool: name, kind, ...reported });
+    report({ tool: name, kind, ...reported });
     return refusalResult(decided);
   }
 
@@ -289,6 +306,7 @@ export class McpProxy {
     session: McpSession,
   ): Promise<unknown> {
     const shadow = this.options.shadow as ShadowPipeline;
+    const report = this.reporter(session);
     const run = await this.options.guard.observe(
       invocation as { tool: string; arguments: JsonObject; transport: string },
       session,
@@ -297,7 +315,7 @@ export class McpProxy {
     );
     const executed = run.production.status === "COMPLETED";
     if (run.observation === null) {
-      this.report({
+      report({
         tool: name,
         kind: "governed",
         verdict: null,
@@ -308,7 +326,7 @@ export class McpProxy {
       });
     } else {
       const reported = run.observation.then((observation) =>
-        this.report({
+        report({
           tool: name,
           kind: "governed",
           verdict: observation.verdict,
@@ -347,6 +365,12 @@ export class McpProxy {
       }
       throw error;
     }
+  }
+
+  /** Reports a call beside the verified agent that made it. */
+  private reporter(session: McpSession): (event: Omit<McpCallEvent, "event" | "mode">) => void {
+    const agent = session.agent === undefined ? {} : { agent: session.agent.id };
+    return (event) => this.report({ ...event, ...agent });
   }
 
   private report(event: Omit<McpCallEvent, "event" | "mode">): void {

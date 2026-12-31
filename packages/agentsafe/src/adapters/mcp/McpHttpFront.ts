@@ -85,6 +85,8 @@ export interface McpHttpFrontOptions {
 
 interface Held {
   readonly session: McpFrontSession;
+  /** The verified agent that opened it, or null; no other caller may use it. */
+  readonly agent: string | null;
   lastUsed: number;
   inFlight: number;
 }
@@ -182,7 +184,8 @@ export class McpHttpFront {
 
   private async answer(request: McpHttpRequest, subject: McpSession): Promise<McpHttpAnswer> {
     const method = request.method.toUpperCase();
-    if (method === "DELETE") return this.end(request);
+    const agent = subject.agent?.id ?? null;
+    if (method === "DELETE") return this.end(request, agent);
     if (method !== "POST") {
       return McpHttpFront.refuse(405, "METHOD_NOT_ALLOWED", { allow: "POST, DELETE" });
     }
@@ -200,9 +203,9 @@ export class McpHttpFront {
       return { status: 400, headers: JSON_HEADERS, body: errorLine(message.id, message.error) };
     }
     if (message.kind === "request" && message.method === "initialize") {
-      return await this.initialize(message.id, message.params, this.forwarded(request));
+      return await this.initialize(message.id, message.params, this.forwarded(request), agent);
     }
-    const held = this.held(request);
+    const held = this.held(request, agent);
     if (!("session" in held)) return held;
     held.lastUsed = this.clock();
     held.session.forward(this.forwarded(request));
@@ -252,6 +255,7 @@ export class McpHttpFront {
     id: JsonRpcId,
     params: Record<string, unknown> | undefined,
     forwarded: string | null,
+    agent: string | null,
   ): Promise<McpHttpAnswer> {
     const full = this.room();
     if (full !== null) return full;
@@ -269,8 +273,14 @@ export class McpHttpFront {
     const answer = await session.proxy.handle("initialize", params);
     const seal = this.options.seal;
     const sessionId =
-      seal === undefined ? randomUUID() : seal.seal({ ...session.state(), issuedAt: this.clock() });
-    this.sessions.set(sessionId, { session, lastUsed: this.clock(), inFlight: 0 });
+      seal === undefined
+        ? randomUUID()
+        : seal.seal({
+            ...session.state(),
+            issuedAt: this.clock(),
+            ...(agent === null ? {} : { agent }),
+          });
+    this.sessions.set(sessionId, { session, agent, lastUsed: this.clock(), inFlight: 0 });
     return {
       status: 200,
       headers: { ...JSON_HEADERS, [MCP_SESSION_HEADER]: sessionId },
@@ -295,14 +305,18 @@ export class McpHttpFront {
    * The session a request names: held here, or continued from its sealed
    * id; the refusal when it names none, or one that cannot be continued.
    */
-  private held(request: McpHttpRequest): Held | McpHttpAnswer {
+  private held(request: McpHttpRequest, agent: string | null): Held | McpHttpAnswer {
     const id = request.headers[MCP_SESSION_HEADER];
     if (id === undefined) return McpHttpFront.refuse(400, "MCP_SESSION_REQUIRED");
     const local = this.sessions.get(id);
-    if (local !== undefined) return local;
+    // Another agent's session is answered as one that does not exist.
+    if (local !== undefined) {
+      return local.agent === agent ? local : McpHttpFront.refuse(404, "MCP_SESSION_UNKNOWN");
+    }
     const sealed = this.options.seal?.open(id) ?? null;
     if (
       sealed === null ||
+      (sealed.agent ?? null) !== agent ||
       this.options.resume === undefined ||
       this.clock() - sealed.issuedAt >= this.maxAgeMs
     ) {
@@ -310,7 +324,12 @@ export class McpHttpFront {
     }
     const full = this.room();
     if (full !== null) return full;
-    const held = { session: this.options.resume(sealed), lastUsed: this.clock(), inFlight: 0 };
+    const held = {
+      session: this.options.resume(sealed),
+      agent,
+      lastUsed: this.clock(),
+      inFlight: 0,
+    };
     this.sessions.set(id, held);
     return held;
   }
@@ -321,8 +340,8 @@ export class McpHttpFront {
     return header === undefined ? null : (request.headers[header] ?? null);
   }
 
-  private end(request: McpHttpRequest): McpHttpAnswer {
-    const held = this.held(request);
+  private end(request: McpHttpRequest, agent: string | null): McpHttpAnswer {
+    const held = this.held(request, agent);
     if (!("session" in held)) return held;
     const id = request.headers[MCP_SESSION_HEADER] as string;
     this.sessions.delete(id);
