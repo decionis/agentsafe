@@ -208,7 +208,9 @@ async function freePort(): Promise<number> {
 function configFile(upstream: string, port: number, keyFile: string): string {
   const namespaces = [`          soap: "${SOAP}"`, `          mro: "${MRO}"`];
   return [
-    "version: 1",
+    "version: 2",
+    "identity:",
+    "  required: false",
     "gateway:",
     `  listen: "${LOOPBACK}:${String(port)}"`,
     `  upstream: "${upstream}"`,
@@ -216,6 +218,7 @@ function configFile(upstream: string, port: number, keyFile: string): string {
     `    header: ${KEY_HEADER}`,
     `    file: ${JSON.stringify(keyFile)}`,
     "authority:",
+    "  kind: decionis",
     "  mode: enforcement",
     "interception:",
     "  routes:",

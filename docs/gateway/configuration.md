@@ -25,11 +25,49 @@ The full schema is in the [configuration reference](../reference/config.md) and 
 the [environment reference](../reference/environment.md). The smallest file:
 
 ```yaml
-version: 1
+version: 2
 gateway:
   listen: "127.0.0.1:8080"
   upstream: "http://localhost:3000"
+authority:
+  kind: demo # policy, decionis, edge or demo
 ```
+
+## Version 2
+
+Version 2 says what version 1 left to be inferred. Everything else in the file is the same.
+
+- **`authority.kind` names who decides.** Without it, in the file, `AGENTSAFE_AUTHORITY` or
+  `--authority`, the gateway refuses to start (`CONFIG_MISSING: authority.kind`), whatever key or
+  login is at hand.
+
+  | Kind       | Who decides                                                                                                              |
+  | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+  | `policy`   | your own signed policy, in this process, from `policyBundle` and `trustJwks`; a Decionis key, if one is set, is not used |
+  | `decionis` | Decionis, with your key                                                                                                  |
+  | `edge`     | a Decionis policy bundle, in this process ([the gateway at the edge](./edge-authority.md))                               |
+  | `demo`     | a synthetic policy, for trying it; refused in production                                                                 |
+
+- **An enforcing gateway states `identity.required`.** This release cannot require every agent to
+  present a verified identity, so `false` is the only value it accepts, and `true` is refused rather
+  than ignored. [Subject-bound sessions](./subject-sessions.md) still verify a token an agent does
+  present.
+- **Two spellings are gone:** the `decionis:` section (write `authority:`) and `endpoint: local`
+  (write `kind: demo`).
+
+### Moving from version 1
+
+Version 1 is deprecated from 1.10.0. Every `1.x` release still reads it; 2.0.0 will not. A gateway
+started from one, or with no authority named, prints a `DEPRECATED` line at start and is otherwise
+unchanged. To move:
+
+1. Run `agentsafe config`, with the flags and environment you use now, and read `authority.kind`
+   and `authority.endpoint`. `local` is `demo`. `edge` with the endpoint `local` is `policy`.
+2. Set `version: 2` and that `authority.kind`.
+3. If the gateway enforces, add `identity:` with `required: false`.
+4. Run `agentsafe config` again. `deprecations` is empty, and the rest should read as before.
+
+Releases before 1.10.0 refuse a version 2 file, so upgrade the runtime first.
 
 `agentsafe init` writes one, with routes from an OpenAPI document when it finds one and the port
 from `package.json` when a script names one.
@@ -56,7 +94,7 @@ The section may also be spelled `decionis:`; both name the same settings, and gi
 refused. The Decionis key itself never goes in the file: `DECIONIS_API_KEY`, `DECIONIS_API_KEY_FILE`
 (the only form accepted in production), or `agentsafe login`.
 
-`authority.kind` is otherwise inferred: `local` from `authority.endpoint: local`, `decionis` from a
+In version 1, or with no file, `authority.kind` is otherwise inferred, which is deprecated: `local` from `authority.endpoint: local`, `decionis` from a
 key. `edge` is only ever chosen by name, and needs the key and the organization. It decides with
 the Decionis policy kernel in this process (or, named and deprecated, the module file at
 `AGENTSAFE_EDGE_WASM_PATH`: see [the decision engine](./edge-authority.md#the-decision-engine)) and asks
@@ -493,10 +531,12 @@ reached over MCP's streamable-HTTP transport: the same governing as
 ([ADR 0013](../architecture/decisions/0013-mcp-server.md), step 3).
 
 ```yaml
-version: 1
+version: 2
 gateway:
   upstream: "https://billing.internal.example"
   tenantKeyDigests: ["sha256:..."]
+authority:
+  kind: decionis
 mcp:
   upstream: "https://billing-mcp.internal.example/mcp"
   profile: "/etc/agentsafe/billing.mcp.json"

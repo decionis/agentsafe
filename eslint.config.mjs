@@ -72,4 +72,34 @@ export default [
       ],
     },
   },
+  {
+    // The gateway decides without Decionis, so what only a Decionis workspace
+    // or licence uses lives in src/decionis and the rest does not import it.
+    // The modules ignored here assemble the process and choose what to connect.
+    files: ["packages/agentsafe/src/**/*.ts"],
+    ignores: [
+      "packages/agentsafe/src/decionis/**/*.ts",
+      "packages/agentsafe/src/Cli.ts",
+      "packages/agentsafe/src/Index.ts",
+      "packages/agentsafe/src/cli/Commands.ts",
+      "packages/agentsafe/src/cli/Init.ts",
+      "packages/agentsafe/src/cli/TestCommand.ts",
+      "packages/agentsafe/src/gateway/Gateway.ts",
+      "packages/agentsafe/src/service/EdgeRuntime.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/decionis/**"],
+              message:
+                "Core code takes an interface; only the modules that assemble it import src/decionis.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

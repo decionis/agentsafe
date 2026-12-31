@@ -31,7 +31,11 @@ Register the gateway in your Zone as a Resource, with the Zone Provider as its c
 the Resource's identifier is the tokens' audience. Then point the gateway at the Zone:
 
 ```yaml
-version: 1
+version: 2
+authority:
+  kind: policy
+  policyBundle: /etc/agentsafe/policy.jws
+  trustJwks: /etc/agentsafe/policy.jwks.json
 subject:
   issuer: https://<zone-id>.keycard.cloud
   audience: https://agentsafe-gateway.example # the Resource identifier

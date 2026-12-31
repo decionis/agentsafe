@@ -16,9 +16,10 @@ import {
   type ParsedArguments,
 } from "./Arguments.js";
 import type { CliProcess } from "./CliProcess.js";
+import { readCredentials } from "./Credentials.js";
 import { DEFAULT_CONFIG_FILE } from "./ConfigFile.js";
 import { invocationCommand } from "./Invocation.js";
-import { readWorkspaceMode, type WorkspaceMode } from "./WorkspaceMode.js";
+import { readWorkspaceMode, type WorkspaceMode } from "../decionis/cli/WorkspaceMode.js";
 
 export const INIT_ARGUMENTS = {
   valued: ["upstream", "port", "mode", "config"],
@@ -240,7 +241,14 @@ function writeInit(
     openapi = name;
     break;
   }
+  // The file names its authority, so what is at hand now decides what it says.
+  const keyed =
+    io.env["DECIONIS_API_KEY"] !== undefined ||
+    io.env["DECIONIS_API_KEY_FILE"] !== undefined ||
+    readCredentials(io) !== null;
+  const authority = workspace !== undefined || keyed ? "decionis" : "demo";
   const text = renderConfigFile({
+    authority,
     upstream,
     listen: `127.0.0.1:${port}`,
     mode,
@@ -266,6 +274,7 @@ function writeInit(
       "",
       `Upstream     ${upstream}${source === "package.json" ? " (from package.json)" : source === "default" ? " (default; edit gateway.upstream)" : ""}`,
       `Routes       ${routes.length === 0 ? "none named; every POST, PUT, PATCH and DELETE is governed" : `${routes.length} from ${openapi ?? "the document"}`}`,
+      `Authority    ${authority === "decionis" ? "decionis" : "demo: a synthetic policy; set authority.kind to policy or decionis for a real one"}`,
       `Mode         ${mode === "SHADOW" ? "SHADOW: every request reaches the upstream; what would have been decided is recorded" : mode}`,
       "",
       "Next:",

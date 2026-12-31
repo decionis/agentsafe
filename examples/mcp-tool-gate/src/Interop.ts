@@ -195,7 +195,9 @@ async function gateway(
   writeFileSync(
     config,
     JSON.stringify({
-      version: 1,
+      version: 2,
+      authority: { kind: "demo" },
+      identity: { required: false },
       gateway: { listen: `127.0.0.1:${String(port)}`, upstream: new URL(billingUrl).origin },
       mcp: {
         upstream: billingUrl,

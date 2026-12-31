@@ -84,7 +84,7 @@ import { HashChain, type ChainFields } from "../audit/HashChain.js";
 import { EVIDENCE_STREAM, HashChainedAuditSink } from "../audit/HashChainedAuditSink.js";
 import type { LineWriter } from "../audit/LineAuditSink.js";
 import { EgressPolicy } from "../egress/EgressPolicy.js";
-import { DecionisExposureLedger } from "../exposure/DecionisExposureLedger.js";
+import { DecionisExposureLedger } from "../decionis/exposure/DecionisExposureLedger.js";
 import type { ExposureDeclaration } from "../exposure/ExposureDeclaration.js";
 import {
   readExposureFacts,
@@ -130,6 +130,7 @@ import {
 import {
   ACCEPTANCE_KEY_SECRET,
   ACCEPTANCE_TOKEN_SECRET,
+  DEPRECATIONS_REMOVED_IN,
   GATEWAY_TOKEN_SECRET,
   GATEWAY_TOKEN_HEADER,
   GatewayConfigError,
@@ -1693,6 +1694,14 @@ export class Gateway {
       protocol_version: this.boundary.protocolVersion,
       conformance_version: this.boundary.conformanceVersion,
     });
+    for (const deprecation of this.config.deprecations ?? []) {
+      this.report({
+        event: "DEPRECATED",
+        at: new Date(this.clock()).toISOString(),
+        ...deprecation,
+        removed_in: DEPRECATIONS_REMOVED_IN,
+      });
+    }
     if (this.workload !== null) {
       this.report({
         event: "WORKLOAD_RESOLVED",

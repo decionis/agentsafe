@@ -23,7 +23,7 @@ that runs it. `--dry-run` prints every command and file instead, with the keys l
 host's support team. The configuration:
 
 ```yaml
-version: 1
+version: 2
 gateway:
   listen: "127.0.0.1:8787"
   upstream: "https://api.fincra.com" # https://sandboxapi.fincra.com for a test-mode gateway
@@ -31,11 +31,14 @@ gateway:
     header: api-key
     file: "/run/credentials/agentsafe.service/fincra-api-key"
 authority:
+  kind: decionis
   endpoint: "https://api.decionis.com"
   tenantId: "00000000-0000-4000-8000-000000000000" # the store's Decionis organization
   mode: shadow # enforcement once the store turns it on
   failurePolicy: failClosed
   timeoutMs: 4000
+identity:
+  required: false
 interception:
   http: true
   unmatched: passthrough

@@ -101,8 +101,9 @@ agentsafe mcp --mode enforcement --profile billing.profile.json \
 
 An MCP client starts the process in a directory of its own choosing, so give absolute paths there.
 
-In a configuration file, the same two settings are `authority.policyBundle` and
-`authority.trustJwks` (absolute paths). The edge variables say the same thing:
+In a [version 2 configuration file](../gateway/configuration.md#version-2), say `authority.kind: policy`
+and give the two files as `authority.policyBundle` and `authority.trustJwks` (absolute paths). Named
+there, it stays your own policy even if `DECIONIS_API_KEY` is set. The edge variables say the same thing:
 `AGENTSAFE_AUTHORITY=edge`, `AGENTSAFE_EDGE_BUNDLE_SOURCE=file`, `AGENTSAFE_EDGE_BUNDLE_FILE` and
 `AGENTSAFE_EDGE_BUNDLE_JWKS_PATH`, with no `DECIONIS_API_KEY`.
 

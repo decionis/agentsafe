@@ -205,7 +205,7 @@ repository is about avoiding security-fix drift, not about restricting forks.
 
 ## What the executor package commits to
 
-Five commitments hold across every phase of this boundary's development, and they are checkable
+Six commitments hold across every phase of this boundary's development, and they are checkable
 rather than promised:
 
 1. **`SafeExecutor` is untouched.** The executor package composes over it and never edits it. Its
@@ -219,7 +219,11 @@ rather than promised:
 4. **No invented wire field.** Where the authority's contract does not expose something, the
    executor says it is not exposed rather than adding a field of its own. `docs/beap-conformance.md`
    lists two such cases by name.
-5. **No Decionis-only path.** An adopter who implements the two interfaces gets every executor
+5. **Decionis code has one place.** What only a Decionis workspace or licence uses is in
+   `packages/agentsafe/src/decionis`, which a lint rule keeps the rest from importing. CI runs the
+   built gateway on a policy of its own with no route to any other host
+   (`test/automation/WithoutDecionis.test.mjs`).
+6. **No Decionis-only path.** An adopter who implements the two interfaces gets every executor
    feature: the posture checks, the principals, the journal, the halt, the adapters and the
    evidence bundle all work against any conforming authority.
 

@@ -12,7 +12,7 @@ import { CompactSign } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EVIDENCE_STREAM } from "../../src/audit/HashChainedAuditSink.js";
 import { ExecutorConfigLoader } from "../../src/config/ExecutorConfig.js";
-import { ENTITLEMENT_TYPE } from "../../src/edge/EntitlementEvaluation.js";
+import { ENTITLEMENT_TYPE } from "../../src/decionis/edge/EntitlementEvaluation.js";
 import { forwardRequestHandlers } from "../../src/handlers/ForwardRequestHandler.js";
 import { TrustedExecutorService } from "../../src/service/TrustedExecutorService.js";
 import {

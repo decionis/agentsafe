@@ -70,6 +70,7 @@ collector knows where to look rather than where to guess.
 | ------------------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `gateway_started`              | report (`agent-safe.gateway-events/1`) | `GATEWAY_STARTED`                                                                                   |
 | `boundary_identified`          | report                                 | `BOUNDARY_IDENTIFIED`                                                                               |
+| `deprecated`                   | report                                 | `DEPRECATED`, once for each deprecated setting the gateway started with                             |
 | `workload_resolved`            | report                                 | `WORKLOAD_RESOLVED`, when a provider had something to say                                           |
 | `deployment_fingerprinted`     | gateway chain + metrics                | `DEPLOYMENT_FINGERPRINT` at start, then on a change; `agentsafe_deployment_fingerprint`             |
 | `action_space_drifted`         | gateway chain + metrics                | `ACTION_SPACE_DRIFT`, once per release; `agentsafe_action_space_drift`                              |

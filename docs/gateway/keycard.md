@@ -46,7 +46,11 @@ read is refused (`JWT_ACTOR_INVALID`).
 2. Point the gateway's `subject` section at the Zone:
 
    ```yaml
-   version: 1
+   version: 2
+   authority:
+     kind: policy # your own signed policy; its files are below, or in the flags
+     policyBundle: /etc/agentsafe/policy.jws
+     trustJwks: /etc/agentsafe/policy.jwks.json
    subject:
      issuer: https://<zone-id>.keycard.cloud
      audience: https://agentsafe-gateway.example # the Resource identifier

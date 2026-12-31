@@ -221,7 +221,7 @@ describe("the gateway configuration", () => {
 
   it("refuses a file with an unknown key, the wrong version, or a bad route, by name", () => {
     expect(
-      refusal({ flags: { upstream: "http://localhost:1" }, file: { version: 2 } }).setting,
+      refusal({ flags: { upstream: "http://localhost:1" }, file: { version: 3 } }).setting,
     ).toBe("version");
     expect(
       refusal({

@@ -499,6 +499,8 @@ export interface GatewayConfig {
   readonly secrets: { readonly required: readonly SecretName[] };
   /** Where the value of each setting came from, for `agentsafe config`. */
   readonly sources: Readonly<Record<string, ConfigSource>>;
+  /** What this configuration relies on that the next major release removes; said once at start. */
+  readonly deprecations?: readonly ConfigDeprecation[];
 }
 
 export type ConfigSource = "flag" | "environment" | "file" | "credentials" | "default";
@@ -577,7 +579,7 @@ const PresenceSchema = z.strictObject({
     .optional(),
 });
 
-/** The file, `agentsafe.yaml`: `version: 1` and any of these sections; an unknown key is refused by name. */
+/** The file, `agentsafe.yaml`, as `version: 1` (deprecated) writes it: any of these sections; an unknown key is refused by name. */
 export const GatewayFileSchema = z.strictObject({
   version: z.literal(1),
   gateway: z
@@ -757,6 +759,50 @@ export const GatewayFileSchema = z.strictObject({
 });
 
 export type GatewayFile = z.infer<typeof GatewayFileSchema>;
+
+/** Who decides, as `version: 2` names it. `policy` is your own signed policy; `demo` the synthetic one. */
+const AUTHORITY_KINDS_V2 = ["policy", "decionis", "edge", "demo"] as const;
+
+/**
+ * The file as `version: 2` writes it: the same sections, with two things said
+ * rather than inferred. `authority.kind` names who decides, and an enforcing
+ * gateway states in `identity.required` whether an agent must present a
+ * verified identity. The `decionis:` spelling of the section, and
+ * `endpoint: local`, are gone: each named the authority by implication.
+ */
+export const GatewayFileV2Schema = GatewayFileSchema.omit({
+  version: true,
+  authority: true,
+  decionis: true,
+}).extend({
+  version: z.literal(2),
+  authority: AuthoritySchema.omit({ kind: true, endpoint: true })
+    .extend({
+      kind: lowerEnum(AUTHORITY_KINDS_V2).optional(),
+      endpoint: url.refine((value) => value !== "local", "name it: kind demo").optional(),
+    })
+    .optional(),
+  identity: z.strictObject({ required: z.boolean() }).optional(),
+});
+
+/** A deprecated setting this configuration relies on, for the line the gateway prints at start. */
+export interface ConfigDeprecation {
+  readonly setting: "version" | "authority.kind";
+  readonly detail: string;
+  readonly replacement: string;
+}
+
+/** The major release that stops accepting what is deprecated here. */
+export const DEPRECATIONS_REMOVED_IN = "2.0.0";
+
+/** A file of either version, in the one shape the loader reads. */
+interface ParsedGatewayFile {
+  readonly document: GatewayFile | null;
+  readonly version: 1 | 2 | null;
+  /** `version: 2` named your own policy, so no key in the environment can make it anything else. */
+  readonly namesPolicy: boolean;
+  readonly identityRequired: boolean | null;
+}
 
 /** What the command line may override; every field is optional and wins over everything else. */
 /** The settings your own policy's bundle and JWKS were named by, for a refusal to name. */
@@ -1013,7 +1059,8 @@ export class GatewayConfigLoader {
     const flags = input.flags ?? {};
     const env = input.env;
     const production = env["NODE_ENV"] === "production";
-    const file = GatewayConfigLoader.file(input.file);
+    const parsedFile = GatewayConfigLoader.file(input.file);
+    const file = parsedFile.document;
     const credentials = production ? null : (input.credentials ?? null);
     const sources: Record<string, ConfigSource> = {};
     const authoritySection = file?.authority ?? file?.decionis;
@@ -1211,6 +1258,22 @@ export class GatewayConfigLoader {
       ],
       "LOCAL",
     );
+    const kindNamed =
+      flags.authority !== undefined ||
+      policyFromFlags ||
+      env[ENVIRONMENT.authority] !== undefined ||
+      authoritySection?.kind !== undefined ||
+      policyFromFile ||
+      authoritySection?.endpoint === "local";
+    if (parsedFile.version === 2 && !kindNamed) {
+      throw new GatewayConfigError(
+        "CONFIG_MISSING",
+        "authority.kind",
+        `version 2 names who decides: ${AUTHORITY_KINDS_V2.join(", ")}`,
+      );
+    }
+    // The file's own word counts only while nothing above the file replaced it.
+    const namedPolicy = parsedFile.namesPolicy && sources["authority.kind"] === "file";
     if (policyLayer !== null && kind !== "EDGE") {
       throw new GatewayConfigError(
         "CONFIG_INVALID",
@@ -1220,11 +1283,18 @@ export class GatewayConfigLoader {
     }
     // Your own policy with no key of the environment's: a stored login does
     // not turn it into a Decionis deployment, and nothing goes to Decionis.
-    const ownPolicy =
-      kind === "EDGE" &&
-      !keyInEnvironment &&
+    // Named in a version 2 file, it is your own policy whatever keys are set.
+    const bundleIsYours =
       edgeEnv["AGENTSAFE_EDGE_BUNDLE_SOURCE"] === "file" &&
       edgeEnv["AGENTSAFE_EDGE_BUNDLE_JWKS_PATH"] !== undefined;
+    if (namedPolicy && !bundleIsYours) {
+      throw new GatewayConfigError(
+        "CONFIG_MISSING",
+        "authority.policyBundle",
+        "authority.kind policy needs your signed bundle and authority.trustJwks",
+      );
+    }
+    const ownPolicy = kind === "EDGE" && bundleIsYours && (namedPolicy || !keyInEnvironment);
     const login = ownPolicy ? null : credentials;
     // What named each file: a flag, the file's key when the environment left
     // the variable unset, or the variable itself.
@@ -1244,7 +1314,7 @@ export class GatewayConfigLoader {
       throw new GatewayConfigError(
         "CONFIG_INVALID",
         "authority",
-        "the local demo authority is refused in production; set DECIONIS_API_KEY",
+        "the local demo authority is refused in production; set DECIONIS_API_KEY, or name policy or decionis in authority.kind",
       );
     }
     // Shadow is the default beside a real authority, because it changes
@@ -1263,6 +1333,23 @@ export class GatewayConfigLoader {
       ],
       kind === "LOCAL" ? "ENFORCEMENT" : "SHADOW",
     );
+    // Asked of an enforcing gateway only: shadow refuses nothing.
+    if (parsedFile.version === 2 && mode === "ENFORCEMENT") {
+      if (parsedFile.identityRequired === null) {
+        throw new GatewayConfigError(
+          "CONFIG_MISSING",
+          "identity.required",
+          "an enforcing version 2 gateway says whether every agent must present an identity",
+        );
+      }
+    }
+    if (parsedFile.identityRequired === true) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        "identity.required",
+        "this release cannot require an agent identity; say false",
+      );
+    }
     // A workspace an example provisioned without an account holds a key the
     // authority accepts in shadow only; starting it in enforcement would fail
     // every action closed, so the refusal is at start, by name.
@@ -1991,6 +2078,7 @@ export class GatewayConfigLoader {
       production,
       secrets: { required },
       sources,
+      deprecations: GatewayConfigLoader.deprecations(parsedFile.version, kindNamed),
     };
   }
 
@@ -2214,12 +2302,66 @@ export class GatewayConfigLoader {
     }
   }
 
-  /** The file's shape, refused by the name of the first key that is wrong. */
-  private static file(raw: unknown): GatewayFile | null {
-    if (raw === null || raw === undefined) return null;
+  /** What this configuration relies on that the next major release removes. */
+  private static deprecations(
+    version: 1 | 2 | null,
+    kindNamed: boolean,
+  ): readonly ConfigDeprecation[] {
+    return [
+      ...(version === 1
+        ? [
+            {
+              setting: "version" as const,
+              detail: "version: 1",
+              replacement: "version: 2",
+            },
+          ]
+        : []),
+      ...(kindNamed
+        ? []
+        : [
+            {
+              setting: "authority.kind" as const,
+              detail: "inferred",
+              replacement: "authority.kind, AGENTSAFE_AUTHORITY or --authority",
+            },
+          ]),
+    ];
+  }
+
+  /** The file's shape, in either version, refused by the name of the first key that is wrong. */
+  private static file(raw: unknown): ParsedGatewayFile {
+    if (raw === null || raw === undefined) {
+      return { document: null, version: null, namesPolicy: false, identityRequired: null };
+    }
+    if (typeof raw === "object" && (raw as { version?: unknown }).version === 2) {
+      const parsed = GatewayFileV2Schema.safeParse(raw);
+      if (!parsed.success) return GatewayConfigLoader.refuseFile(parsed.error);
+      const { identity, authority, ...sections } = parsed.data;
+      const kind =
+        authority?.kind === "policy"
+          ? "edge"
+          : authority?.kind === "demo"
+            ? "local"
+            : authority?.kind;
+      return {
+        document: {
+          ...sections,
+          version: 1,
+          ...(authority === undefined ? {} : { authority: { ...authority, kind } }),
+        },
+        version: 2,
+        namesPolicy: authority?.kind === "policy",
+        identityRequired: identity?.required ?? null,
+      };
+    }
     const parsed = GatewayFileSchema.safeParse(raw);
-    if (parsed.success) return parsed.data;
-    const issue = parsed.error.issues[0];
+    if (!parsed.success) return GatewayConfigLoader.refuseFile(parsed.error);
+    return { document: parsed.data, version: 1, namesPolicy: false, identityRequired: null };
+  }
+
+  private static refuseFile(error: z.ZodError): never {
+    const issue = error.issues[0];
     const path = issue === undefined || issue.path.length === 0 ? "version" : issue.path.join(".");
     throw new GatewayConfigError("CONFIG_INVALID", path, issue?.message ?? null);
   }
@@ -2868,6 +3010,8 @@ export function renderConfigFile(options: {
   readonly listen: string;
   readonly mode: GatewayMode;
   readonly workspace?: { readonly endpoint: string; readonly tenantId: string };
+  /** Who decides, when no workspace is named: `decionis` where a key is at hand, else `demo`. */
+  readonly authority?: "decionis" | "demo";
   readonly routes: readonly RouteConfig[];
 }): string {
   const routes =
@@ -2897,7 +3041,7 @@ export function renderConfigFile(options: {
   return [
     "# AgentSafe gateway configuration. Precedence: command-line flags, then",
     "# environment variables, then this file, then the defaults.",
-    "version: 1",
+    "version: 2",
     "",
     "gateway:",
     `  listen: "${options.listen}"`,
@@ -2911,12 +3055,18 @@ export function renderConfigFile(options: {
           `  tenantId: ${JSON.stringify(options.workspace.tenantId)}`,
         ]
       : [
-          "  # Without DECIONIS_API_KEY the local demo authority answers, with a",
-          "  # synthetic policy on loopback; it is refused in production.",
-          "  # endpoint: https://api.decionis.com",
+          "  # Who decides. demo is a synthetic policy on loopback, refused in",
+          "  # production. policy is your own signed policy (policyBundle and",
+          "  # trustJwks, both absolute paths). decionis needs DECIONIS_API_KEY.",
+          `  kind: ${options.authority ?? "demo"}`,
         ]),
     `  mode: ${options.mode.toLowerCase()}`,
     "  failurePolicy: failClosed",
+    "",
+    "identity:",
+    "  # Whether every agent must present a verified identity. This release",
+    "  # cannot require one, so an enforcing gateway says so here.",
+    "  required: false",
     "",
     "interception:",
     "  http: true",

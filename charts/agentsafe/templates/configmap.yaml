@@ -9,7 +9,7 @@ metadata:
     {{- include "agentsafe.labels" . | nindent 4 }}
 data:
   agentsafe.yaml: |
-    version: 1
+    version: 2
     gateway:
       listen: "0.0.0.0:{{ .Values.gateway.listenPort }}"
       upstream: {{ include "agentsafe.upstreamUrl" . | quote }}
@@ -17,11 +17,14 @@ data:
       upstreamTimeoutMs: {{ int .Values.upstream.timeoutMs }}
       environment: {{ .Values.gateway.environment | quote }}
     authority:
+      kind: decionis
       endpoint: {{ .Values.decionis.endpoint | quote }}
       mode: {{ .Values.gateway.mode }}
       failurePolicy: {{ include "agentsafe.failurePolicy" . }}
       tenantId: {{ required "decionis.tenantId is required: the key's organization id" .Values.decionis.tenantId | quote }}
       timeoutMs: {{ int .Values.decionis.timeoutMs }}
+    identity:
+      required: false
     interception:
       http: true
       unmatched: {{ .Values.gateway.unmatched }}

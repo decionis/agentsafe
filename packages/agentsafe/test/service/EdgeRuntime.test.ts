@@ -9,16 +9,16 @@ import { HashChain } from "../../src/audit/HashChain.js";
 import { EVIDENCE_STREAM } from "../../src/audit/HashChainedAuditSink.js";
 import { ExecutorConfigLoader } from "../../src/config/ExecutorConfig.js";
 import type { LoadPg, PgPool } from "../../src/edge/EdgeReplay.js";
-import { ENTITLEMENT_TYPE } from "../../src/edge/EntitlementEvaluation.js";
+import { ENTITLEMENT_TYPE } from "../../src/decionis/edge/EntitlementEvaluation.js";
 import {
   nativeRecordCanonical,
   nativeRecordDigest,
   nativeRecordKey,
-} from "../../src/edge/NativeRecord.js";
-import { OUTBOX_FILE } from "../../src/edge/NativeRecordOutbox.js";
-import { verifyUsage } from "../../src/edge/UsageCount.js";
-import { usagePeriod, type UsagePeriod } from "../../src/edge/UsagePeriod.js";
-import { claimedUsage, readUsageReport } from "../../src/edge/UsageReport.js";
+} from "../../src/decionis/edge/NativeRecord.js";
+import { OUTBOX_FILE } from "../../src/decionis/edge/NativeRecordOutbox.js";
+import { verifyUsage } from "../../src/decionis/edge/UsageCount.js";
+import { usagePeriod, type UsagePeriod } from "../../src/decionis/edge/UsagePeriod.js";
+import { claimedUsage, readUsageReport } from "../../src/decionis/edge/UsageReport.js";
 import { EdgeRuntime, type EdgeRuntimeOptions } from "../../src/service/EdgeRuntime.js";
 import { collectedEvents, offlineEnvironment, openSecrets } from "../support/Environment.js";
 import { edgeBundle, edgeModuleDouble } from "../support/EdgeModuleDouble.js";

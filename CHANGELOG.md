@@ -3,6 +3,27 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: `agentsafe.yaml` has a `version: 2`, which names who decides instead of leaving it to be
+  inferred: `authority.kind` is `policy` (your own signed policy), `decionis`, `edge` or `demo`, and a
+  gateway that names none refuses to start. With `kind: policy`, a Decionis key that happens to be set
+  is not used. An enforcing gateway also states `identity.required`; this release accepts only `false`.
+  [Version 2](./docs/gateway/configuration.md#version-2).
+- Runtime: **deprecated, and removed in 2.0.0:** `version: 1`, and a gateway that names no authority.
+  Both work as before through 1.x, and each prints one `DEPRECATED` line at start. **What to do:**
+  [move to version 2](./docs/gateway/configuration.md#moving-from-version-1) when it suits you;
+  `agentsafe config` lists what is left under `deprecations`.
+  [Everything 2.0 removes](./COMPATIBILITY.md#deprecated-and-removed-in-20).
+- Runtime: `agentsafe init` writes `version: 2` and names its authority: `decionis` when a key or a
+  stored login is at hand, else `demo`. **What to do:** if you run `init` first and connect Decionis
+  later, set `authority.kind: decionis`; a key alone no longer switches that file.
+- Helm chart and the Linux package's example: `version: 2`, with `kind: decionis`. **What to do:** if
+  you set `image.tag` to a runtime before 1.10.0, remove it; that runtime refuses the file.
+- Repository: what only a Decionis workspace or licence uses is in `packages/agentsafe/src/decionis`,
+  a lint rule keeps the rest from importing it, and CI runs the built command line on a policy of its
+  own with no route to any other host. Nothing to do.
+
 ## Library 1.9.0, runtime 1.9.0 — 2026-12-31
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),

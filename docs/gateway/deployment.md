@@ -163,17 +163,20 @@ environment-value keys and stored developer login credentials.
 Save this as `agentsafe.yaml`. Replace the reserved example organization id and bank API hostname:
 
 ```yaml
-version: 1
+version: 2
 gateway:
   listen: "0.0.0.0:8080"
   upstream: "https://payments.bank.example"
   environment: production
 authority:
+  kind: decionis
   endpoint: "https://api.decionis.com"
   tenantId: "00000000-0000-4000-8000-000000000000"
   mode: shadow
   failurePolicy: failClosed
   timeoutMs: 4000
+identity:
+  required: false
 interception:
   http: true
   unmatched: govern

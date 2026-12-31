@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import type { EdgeDecision } from "../../src/edge/NativeRecord.js";
+import type { EdgeDecision } from "../../src/decionis/edge/NativeRecord.js";
 
 /** A synthetic installation record key, PKCS#8 PEM, made once per test run. */
 export const RECORD_KEY_PEM = generateKeyPairSync("ed25519")
