@@ -75,6 +75,9 @@ too, so say what marks an agent's own token:
 
 Check the claim against your provider's documentation: it must be one a person's token never carries.
 
+**Microsoft Entra:** this has not been tried with Entra's tokens yet, and what Entra needs may change these
+settings. Until this page says it works, try it in shadow first.
+
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
 and `aud` are the ones configured, it has not expired, and it is at most an hour old. You can name up to
 ten issuers. One cannot vouch for another's agents.
