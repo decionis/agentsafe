@@ -20,7 +20,7 @@ export interface McpSessionState {
 /** A sealed session's state, and when it was opened. */
 export interface McpSealedSession extends McpSessionState {
   readonly issuedAt: number;
-  /** The verified agent that opened the session; absent when none was presented. */
+  /** The verified agent that opened the session, and for whom; absent when none was presented. */
   readonly agent?: string;
 }
 

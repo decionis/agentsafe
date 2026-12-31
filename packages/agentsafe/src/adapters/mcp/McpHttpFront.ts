@@ -85,7 +85,7 @@ export interface McpHttpFrontOptions {
 
 interface Held {
   readonly session: McpFrontSession;
-  /** The verified agent that opened it, or null; no other caller may use it. */
+  /** The verified agent that opened it, and for whom, or null; no other caller may use it. */
   readonly agent: string | null;
   lastUsed: number;
   inFlight: number;
@@ -184,7 +184,7 @@ export class McpHttpFront {
 
   private async answer(request: McpHttpRequest, subject: McpSession): Promise<McpHttpAnswer> {
     const method = request.method.toUpperCase();
-    const agent = subject.agent?.id ?? null;
+    const agent = McpHttpFront.callerOf(subject);
     if (method === "DELETE") return this.end(request, agent);
     if (method !== "POST") {
       return McpHttpFront.refuse(405, "METHOD_NOT_ALLOWED", { allow: "POST, DELETE" });
@@ -368,6 +368,12 @@ export class McpHttpFront {
           .catch(() => undefined);
       }
     }
+  }
+
+  /** Whose session it is: the verified agent and the person it acts for, since either changes what it may see. */
+  private static callerOf(subject: McpSession): string | null {
+    const { agent } = subject;
+    return agent === undefined ? null : JSON.stringify([agent.id, agent.onBehalfOf]);
   }
 
   /** Whether an Accept header admits a JSON answer; no header admits anything. */

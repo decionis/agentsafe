@@ -130,7 +130,8 @@ The verified agent is the intent's actor, and a policy reads the rest at `contex
 
 It is inside the intent hash, so the record of a decision names the agent, and an approval is for that
 agent. Report lines carry `agent` too. A hold and an MCP session belong to the agent that made them:
-another agent asking after either is told it is not there. Asking after a hold needs the agent's token
+another agent asking after either is told it is not there. An MCP session is also for the one person
+the agent acts for. Asking after a hold needs the agent's token
 as well as the resume token.
 
 A [payment limit](./exposure.md) on `agent` counts the verified agent, and the gateway's own actor for a

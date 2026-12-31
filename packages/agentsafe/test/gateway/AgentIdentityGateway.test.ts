@@ -1079,6 +1079,22 @@ describe("agent identity at the gateway", () => {
       }
     });
 
+    it("keeps one person's session from another the same agent acts for", async () => {
+      const { url } = await start(withMcp());
+      const session = await open(url, await release());
+      const other = await token(
+        platform.key,
+        { sub: "sam@company.example", act: { sub: "release-assistant" } },
+        { iss: PLATFORM },
+      );
+      expect(await rpc(url, other, session, "tools/call", refund(500))).toMatchObject({
+        status: 404,
+      });
+      expect(calls).toEqual([]);
+      await rpc(url, await release(), session, "tools/call", refund(500));
+      expect(calls).toEqual(["refund_payment"]);
+    });
+
     it("does not let one agent run a call approved for another", async () => {
       const { url } = await start(withMcp());
       const mine = await open(url, await billing());
