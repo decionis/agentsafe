@@ -54,8 +54,10 @@ is sent, so for the HTTP upstream the gateway refuses to start with it:
 - in enforcement on your own policy, where an operator approves a hold with no agent present;
 - with an API profile, whose targets the gateway reads as itself.
 
-Use `client_credentials` there. Neither grant works with `agentsafe intercept` in this release. Microsoft Entra's on-behalf-of flow is not RFC 8693, so exchange does not
-work with it.
+Use `client_credentials` there. Neither grant works with `agentsafe intercept` in this release.
+
+**Microsoft Entra:** exchange does not work with it, because its on-behalf-of flow is not RFC 8693.
+`client_credentials` has not been tried with it yet.
 
 ## When there is no token
 
