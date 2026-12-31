@@ -5,11 +5,21 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Library 1.10.0, runtime 1.10.0 — 2027-01-01
 
-A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise).
-The configuration file can now say who decides, and this release announces what 2.0.0 removes, at
-least six months ahead. Nothing you run today stops working: an existing file starts as before and
-prints a `DEPRECATED` line. The library is unchanged apart from its version, and Govern stays at 2.3.2.
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),
+with a security fix. **Upgrade if you run `agentsafe intercept` with `gateway.upstreamCredential` or
+`gateway.gatewayToken` set.** The configuration file can now say who decides, and this release announces
+what 2.0.0 removes, at least six months ahead. Everything else you run today starts as before; an older
+file prints a `DEPRECATED` line. The library is unchanged apart from its version, and Govern stays at
+2.3.2.
 
+- Runtime, security fix: `agentsafe intercept` presented `gateway.upstreamCredential` and
+  `gateway.gatewayToken` to every host it governed, and over plain HTTP where a workload spoke it, instead
+  of to the one upstream they are for. Affected: runtime 0.7.0 to 1.9.0 (the token from 0.8.0), only with `--govern` and one of
+  those settings. `agentsafe proxy` is not affected. With either set, `intercept` now starts only for one
+  governed host with its TLS, and refuses a plaintext connection to it. **What to do:** upgrade. If you
+  governed more than one host, or plain HTTP, replace the credential and the token, since other hosts, the
+  network or the workload may have seen them.
+  [A secret of the gateway's own](./docs/gateway/transparent-interception.md#govern).
 - Runtime: `agentsafe.yaml` has a `version: 2`, which names who decides instead of leaving it to be
   inferred: `authority.kind` is `policy` (your own signed policy), `decionis`, `edge` or `demo`, and a
   gateway that names none refuses to start. With `kind: policy`, a Decionis key that happens to be set

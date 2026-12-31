@@ -192,6 +192,12 @@ for a person, or refused. Shadow first, then enforcement, with the same switches
 A plaintext request to a governed host is forwarded as plaintext: the workload chose that hop,
 and the boundary does not make it safer by refusing to speak it.
 
+**A secret of the gateway's own is for one host.** `gateway.upstreamCredential` and `gateway.gatewayToken` are
+what the gateway presents to one upstream. With either set, `intercept` starts only when it governs exactly
+one host, with the certificate authority its TLS needs, and a plaintext connection to that host is refused
+rather than sent the secret. To govern several hosts, leave both out: each workload's own credentials are
+forwarded as they are.
+
 **The price, stated plainly.** Governing HTTPS transparently means every workload runtime trusts
 a certificate authority you hold. The interceptor presents a certificate it minted, so a client
 that pins its provider's certificate stops working until it is told about the boundary, and the

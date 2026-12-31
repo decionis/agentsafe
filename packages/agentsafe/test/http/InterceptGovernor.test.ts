@@ -1,8 +1,11 @@
 import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runIntercept } from "../../src/cli/Intercept.js";
 import type { GatewayHttpServer } from "../../src/http/GatewayHttpServer.js";
 import { GovernError, InterceptGovernor, replayed } from "../../src/http/InterceptGovernor.js";
@@ -182,6 +185,72 @@ describe("agentsafe intercept, governing", () => {
       gateway: { mode: "SHADOW", requests: { governed: 3, interceptions: 3, shadow: 3 } },
     });
     expect(events().some((event) => event["event"] === "GATEWAY_STOPPED")).toBe(true);
+  });
+
+  describe("with a secret the gateway presents to its upstream", () => {
+    const directory = mkdtempSync(join(tmpdir(), "intercept-secret-"));
+    const file = join(directory, "secret");
+    writeFileSync(file, "synthetic-upstream-secret");
+    const credential = {
+      AGENTSAFE_UPSTREAM_CREDENTIAL_HEADER: "x-api-key",
+      AGENTSAFE_UPSTREAM_CREDENTIAL_FILE: file,
+    };
+    const token = { AGENTSAFE_GATEWAY_TOKEN_FILE: file };
+    const authority = ["--ca-cert", "/run/ca.crt", "--ca-key", "/run/ca.key"];
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+    it("refuses to start for more than one host, or without the host's TLS", async () => {
+      for (const [env, setting] of [
+        [credential, "gateway.upstreamCredential"],
+        [token, "gateway.gatewayToken"],
+      ] as const) {
+        for (const argv of [
+          ["--govern", "provider.example,other.example", ...authority],
+          ["--govern", "provider.example"],
+        ]) {
+          const attempt = fakeProcess({
+            env,
+            files: { "/run/ca.crt": operator.certificate, "/run/ca.key": operator.privateKeyPem },
+          });
+          await runIntercept(attempt, ["--json", ...argv]);
+          expect(attempt.exits, argv.join(" ")).toEqual([2]);
+          expect(attempt.err.join("")).toContain(`CONFIG_INVALID: ${setting}`);
+        }
+      }
+    });
+
+    it("presents it to the one governed host over TLS, and never over plain HTTP", async () => {
+      await start(["--govern", "provider.example", ...authority], { ...credential, ...token });
+      const secured = tlsConnect({
+        host: "127.0.0.1",
+        port: httpsPort,
+        servername: "provider.example",
+        ca: [operator.certificate],
+      });
+      await once(secured, "secureConnect");
+      const answer = await exchange(secured, "GET", "provider.example", "/orders", "");
+      expect(answer.status).toBe(200);
+      expect(upstream.seen).toHaveLength(1);
+      expect(upstream.seen[0]?.headers).toMatchObject({
+        "x-api-key": "synthetic-upstream-secret",
+        "agentsafe-gateway-token": "synthetic-upstream-secret",
+      });
+
+      const plain = connect({ host: "127.0.0.1", port: httpPort });
+      await once(plain, "connect");
+      plain.on("error", () => undefined);
+      plain.write("GET /orders HTTP/1.1\r\nHost: provider.example\r\nConnection: close\r\n\r\n");
+      await once(plain, "close");
+      expect(upstream.seen).toHaveLength(1);
+      const refused = events().find((event) => event["event"] === "INTERCEPT_REFUSED");
+      expect(JSON.stringify(refused)).toContain("GOVERN_GATEWAY_UNAVAILABLE");
+      expect([...io.out, ...io.err].join("")).not.toContain("synthetic-upstream-secret");
+    });
+
+    it("does not stand in the way of observing, or of governing without one", async () => {
+      await start(["--govern", "provider.example,other.example", ...authority]);
+      expect(events()[1]).toMatchObject({ event: "INTERCEPT_GOVERNING" });
+    });
   });
 
   it("governs a plaintext connection to a listed host without any authority, and splices the rest", async () => {

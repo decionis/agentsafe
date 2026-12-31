@@ -322,12 +322,48 @@ function resolveGovernedGateway(
   return { config, env };
 }
 
+/** The setting that has the gateway present a secret of its own to its upstream, or null when none does. */
+function upstreamSecret(config: GatewayConfig): string | null {
+  if (config.upstream.credential !== null) return "gateway.upstreamCredential";
+  return config.upstream.gatewayToken === null ? null : "gateway.gatewayToken";
+}
+
+/**
+ * A secret the gateway presents is for one upstream. `intercept` runs a
+ * gateway for each governed host from one configuration, so with a secret
+ * it governs that upstream alone, and over TLS alone: another host, or
+ * anyone on a plaintext hop, the workload beside it included, would
+ * otherwise be handed it.
+ */
+export function refuseSharedSecret(config: GatewayConfig, govern: GovernSettings): void {
+  const setting = upstreamSecret(config);
+  if (setting === null) return;
+  if (govern.hosts.size !== 1) {
+    throw new GatewayConfigError(
+      "CONFIG_INVALID",
+      setting,
+      "it is for one upstream: govern that host alone, or leave it out",
+    );
+  }
+  if (govern.authority === null) {
+    throw new GatewayConfigError(
+      "CONFIG_INVALID",
+      setting,
+      `it is sent over TLS only: govern the host's TLS (${INTERCEPT_ENVIRONMENT.caCertificateFile}), or leave it out`,
+    );
+  }
+}
+
 /** The configuration for one governed destination: the shared settings, with that host as the upstream. */
 export function governedConfig(
   base: GatewayConfig,
   host: string,
   protocol: InterceptProtocol,
 ): GatewayConfig {
+  const secret = upstreamSecret(base);
+  if (secret !== null && protocol !== "TLS") {
+    throw new GatewayConfigError("CONFIG_INVALID", secret, "never sent over plain HTTP");
+  }
   return {
     ...base,
     upstream: {
@@ -413,6 +449,7 @@ export async function runIntercept(
       // The gateway's configuration is resolved now, so a missing key or a
       // refused setting is a refusal to start rather than a first request that fails.
       const shared = govern.hosts.size === 0 ? null : resolveGovernedGateway(io, parsed);
+      if (shared !== null) refuseSharedSecret(shared.config, govern);
       governor = new InterceptGovernor(
         {
           hosts: govern.hosts,
