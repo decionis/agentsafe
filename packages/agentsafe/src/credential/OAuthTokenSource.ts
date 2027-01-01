@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { importPKCS8, SignJWT } from "jose";
+import { decodeJwt, importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import type { FetchLike } from "../handlers/HandlerRegistration.js";
 import type { SecretHandle } from "../secrets/SecretHandle.js";
@@ -99,6 +99,11 @@ export class OAuthTokenSource {
   public async token(agentToken: string | null): Promise<string> {
     if (this.exchanges && agentToken === null) {
       throw new CredentialError("UPSTREAM_TOKEN_NEEDS_AGENT");
+    }
+    // Entra exchanges a person's token alone: another is not shown to it. The
+    // gateway verified this token when it admitted the request.
+    if (this.config.grant === "on_behalf_of" && decodeJwt(agentToken ?? "")["idtyp"] !== "user") {
+      throw new CredentialError("UPSTREAM_TOKEN_NEEDS_PERSON");
     }
     const subject = this.exchanges ? agentToken : null;
     const slot = subject === null ? "" : createHash("sha256").update(subject).digest("base64url");

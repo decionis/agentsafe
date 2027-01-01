@@ -14,17 +14,21 @@ Agents ask Entra for a token _for the gateway_, so the gateway needs an app regi
 1. Register an application. Under **Expose an API**, set its Application ID URI (`api://<client id>`), and
    add a scope, such as `mcp.tools`, if people will sign in.
 2. In its manifest, set `requestedAccessTokenVersion` to `2`. The gateway refuses version 1 tokens.
-3. In the manifest, turn on `idtyp` for both kinds of token:
+3. In the manifest, turn on `idtyp` for both kinds of token, and the two claims that say when an Entra agent
+   is involved:
 
    ```json
    "optionalClaims": {
      "accessToken": [
-       { "name": "idtyp", "additionalProperties": ["include_user_token"] }
+       { "name": "idtyp", "additionalProperties": ["include_user_token"] },
+       { "name": "xms_act_fct" },
+       { "name": "xms_sub_fct" }
      ]
    }
    ```
 
-   Without it, an application's own token cannot be told from a person's, and the gateway refuses both.
+   Without `idtyp`, an application's own token cannot be told from a person's, and the gateway refuses both.
+   Without the other two, a user account that belongs to an agent can look like a person.
 
 ## Configure the gateway
 
@@ -40,8 +44,8 @@ identity:
 ```
 
 The tenant's keys are found from the issuer. `jwksFile` works too, where the gateway cannot reach Entra. One
-entry is one tenant: `common` and `organizations` are refused. Leave out `agentClaim`, `agentToken` and
-`clientClaim`, which `provider` decides.
+entry is one tenant: `common`, `organizations` and the tenant of personal accounts are refused. Leave out
+`agentClaim`, `agentToken`, `clientClaim` and `jwksUrl`, which `provider` decides.
 
 In the agents file, name the application by its client id:
 
@@ -75,9 +79,11 @@ not want. For an Entra agent identity, use the agent identity's client id, not i
 
 - `context.agent.on_behalf_of` is the person's object id. It is the same in every application, unlike `sub`.
 - A token for a user account that belongs to an agent (`xms_sub_fct` 13) is refused, because policy would read
-  that account as a person.
-- A token is taken until it expires, and never when it is over two hours old. Entra's own last 60 to 90
-  minutes by default. If your tenant's policy makes them longer, agents need a fresh one every two hours.
+  that account as a person. So is an Entra agent's token for a user (`xms_act_fct` 11) that does not say
+  which kind of user. This relies on your tenant sending the claims in step 3.
+- A guest in your tenant is a person like any other, and policy is not told which people are guests.
+- A token is taken until it expires, and never when it is over 25 hours old. Entra's own last 60 to 90
+  minutes by default, and a managed identity's about a day. Suspend an agent to stop it sooner.
 
 Entra lets any application in the tenant ask for the gateway's token unless you turn on **Assignment
 required**. Those that are not in the agents file are refused as `AGENT_UNKNOWN`.
@@ -102,8 +108,10 @@ gateway:
 
 - `client_credentials`: your API sees the gateway.
 - `on_behalf_of`: your API sees the person, and the gateway as the application. It does not see the agent, whose
-  name is in the gateway's record. It works only for an agent acting for a person: Entra does not exchange an
-  application's own token. The gateway needs delegated permission to your API, with consent.
+  name is in the gateway's record. The gateway needs delegated permission to your API, with consent. It works
+  only for an agent acting for a person: with an agent's own token, nothing is sent
+  (`UPSTREAM_TOKEN_NEEDS_PERSON`). It needs this tenant to be your only issuer, and `clientId` to be its
+  `audience`.
 
 `token_exchange` does not work with Entra.
 
@@ -111,7 +119,8 @@ gateway:
 
 [MCP sign-in](./mcp-sign-in.md) needs more from the client than usual. Entra does not register clients by
 themselves, and its metadata does not list PKCE methods, which the MCP specification tells clients to require. A
-strict client will refuse to sign in. Register the client yourself, and give the scope its full name:
+strict client will refuse to sign in. Register the client yourself, and give the scope its full name.
+Whether Entra takes the `resource` parameter MCP clients send is not yet tested.
 
 ```yaml
 mcp:

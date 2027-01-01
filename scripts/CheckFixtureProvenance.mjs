@@ -123,9 +123,10 @@ const identifierUris = new Set([
   "http://schemas.xmlsoap.org/soap/envelope/",
   "http://www.w3.org/2003/05/soap-envelope",
   // Microsoft Entra's issuers for a tenant id that does not exist, and where that
-  // tenant's keys would be: compared as text, with the fetch replaced by a double.
+  // tenant's keys would be: compared as text, with the fetches replaced by doubles.
   "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/v2.0",
   "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/discovery/v2.0/keys",
+  "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/oauth2/v2.0/token",
   "https://sts.windows.net/11111111-2222-4333-8444-555555555555/",
 ]);
 const failures = [];

@@ -64,14 +64,15 @@ acting for a person, under the same limits ([Microsoft Entra](./entra.md#tokens-
 
 Nothing is sent. The answer is `502` with `agentsafe-execution: NOT_FORWARDED` and one of:
 
-| Code                         | Means                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| `UPSTREAM_TOKEN_REFUSED`     | the token server did not answer `200`                                  |
-| `UPSTREAM_TOKEN_UNREACHABLE` | it could not be reached, or did not answer in time                     |
-| `UPSTREAM_TOKEN_INVALID`     | its answer was not a bearer token, or came after the token had expired |
-| `UPSTREAM_TOKEN_NEEDS_AGENT` | an exchange with no agent's token to exchange                          |
-| `UPSTREAM_TOKEN_KEY_INVALID` | the key file changed to one that cannot sign                           |
-| `GRANT_EXPIRED`              | the permission ran out while the token server answered                 |
+| Code                          | Means                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `UPSTREAM_TOKEN_REFUSED`      | the token server did not answer `200`                                  |
+| `UPSTREAM_TOKEN_UNREACHABLE`  | it could not be reached, or did not answer in time                     |
+| `UPSTREAM_TOKEN_INVALID`      | its answer was not a bearer token, or came after the token had expired |
+| `UPSTREAM_TOKEN_NEEDS_AGENT`  | an exchange with no agent's token to exchange                          |
+| `UPSTREAM_TOKEN_NEEDS_PERSON` | `on_behalf_of` with a token that is not a person's                     |
+| `UPSTREAM_TOKEN_KEY_INVALID`  | the key file changed to one that cannot sign                           |
+| `GRANT_EXPIRED`               | the permission ran out while the token server answered                 |
 
 The token server must be `https`, and the gateway follows no redirect from it.
 

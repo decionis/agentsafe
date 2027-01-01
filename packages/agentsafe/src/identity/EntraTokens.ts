@@ -10,19 +10,25 @@ import type { JWTPayload } from "jose";
 const ISSUER =
   /^https:\/\/(login\.microsoftonline\.(?:com|us)|login\.partner\.microsoftonline\.cn)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/v2\.0$/;
 
-/** The facet of a user account that belongs to an agent, in `xms_sub_fct`. */
+/** The tenant of every personal Microsoft account: no organization's, whatever its issuer looks like. */
+const PERSONAL_ACCOUNTS = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+/** An agent identity acting, in `xms_act_fct`. */
+const AGENT_FACET = "11";
+/** A user account that belongs to an agent, in `xms_sub_fct`. */
 const AGENT_USER_FACET = "13";
 
 /**
  * The oldest token taken from Entra. Its tokens last a random 60 to 90
- * minutes by default, so the hour other issuers get would refuse good ones.
+ * minutes by default, and a managed identity's about a day, which the agent
+ * cannot renew sooner. The hour other issuers get would refuse good ones.
  */
-export const ENTRA_MAX_TOKEN_AGE_SECONDS = 2 * 60 * 60;
+export const ENTRA_MAX_TOKEN_AGE_SECONDS = 25 * 60 * 60;
 
 /** Where one tenant's keys are; null when this is not the v2.0 issuer of one tenant. */
 export function entraKeysUrl(issuer: string): string | null {
   const match = ISSUER.exec(issuer);
-  return match === null
+  return match === null || match[2] === PERSONAL_ACCOUNTS
     ? null
     : `https://${String(match[1])}/${String(match[2])}/discovery/v2.0/keys`;
 }
@@ -40,7 +46,8 @@ export interface EntraCaller {
  * Who a verified token speaks for; null when it does not say. Without
  * `idtyp` an application's own token cannot be told from a person's, so it is
  * refused. So is the token of a user account that belongs to an agent, which
- * would put that account where policy reads a person.
+ * would put that account where policy reads a person, and an agent
+ * identity's token for a user when it does not say which kind of user.
  */
 export function entraCaller(claims: JWTPayload): EntraCaller | null {
   const application = claims["azp"];
@@ -50,17 +57,32 @@ export function entraCaller(claims: JWTPayload): EntraCaller | null {
   }
   const person = claims["oid"];
   if (claims["idtyp"] !== "user" || !isText(person)) return null;
-  if (words(claims["xms_sub_fct"]).includes(AGENT_USER_FACET)) return null;
+  const subject = words(claims["xms_sub_fct"]);
+  if (subject.includes(AGENT_USER_FACET)) return null;
+  if (subject.length === 0 && words(claims["xms_act_fct"]).includes(AGENT_FACET)) return null;
   return { application, person, grants: words(claims["scp"]) };
 }
 
 /**
  * Whether a token grants a scope. A client asks Entra for it by its full name,
  * `api://<gateway>/mcp.tools`, and the token carries only `mcp.tools`: the
- * audience, already checked, says whose scope it is.
+ * audience, already checked, says whose scope it is. The gateway starts only
+ * with scopes `isEntraScope` takes, so what follows the last slash is the whole name.
  */
 export function entraGrants(grants: readonly string[], scope: string): boolean {
   return grants.includes(scope.slice(scope.lastIndexOf("/") + 1));
+}
+
+/** Whether a scope is one a gateway registered under this client id can have: its short name, or its full one. */
+export function isEntraScope(scope: string, clientId: string): boolean {
+  const prefix = `api://${clientId}/`;
+  const name = scope.startsWith(prefix) ? scope.slice(prefix.length) : scope;
+  return /^[\w-][\w.-]*$/.test(name);
+}
+
+/** Whether a token endpoint is the one of the tenant that issues these tokens. */
+export function isEntraTokenUrl(tokenUrl: string, issuer: string): boolean {
+  return tokenUrl === issuer.replace(/\/v2\.0$/, "/oauth2/v2.0/token");
 }
 
 function isText(value: unknown): value is string {

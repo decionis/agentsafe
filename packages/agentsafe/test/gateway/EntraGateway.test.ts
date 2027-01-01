@@ -1,5 +1,4 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT, type CryptoKey } from "jose";
@@ -25,6 +24,8 @@ import {
 const ISSUER = "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/v2.0";
 const KEYS =
   "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/discovery/v2.0/keys";
+const TOKENS =
+  "https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/oauth2/v2.0/token";
 const VERSION_1_ISSUER = "https://sts.windows.net/11111111-2222-4333-8444-555555555555/";
 const GATEWAY_APP = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGENT_APP = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -141,6 +142,7 @@ describe("who an Entra token speaks for", () => {
     ["a user account that belongs to an agent", { ...person, xms_sub_fct: "3 9 13" }],
     ["the same, as a list", { ...person, xms_sub_fct: [3, 13] }],
     ["the same, as a number", { ...person, xms_sub_fct: 13 }],
+    ["an agent's user of no stated kind", { ...person, xms_act_fct: "3 9 11" }],
   ])("refuses a token with %s", async (_, claims) => {
     expect(await admit(claims)).toMatchObject({ refused: "AGENT_TOKEN_INVALID" });
   });
@@ -150,9 +152,10 @@ describe("who an Entra token speaks for", () => {
     expect(await admit(claims)).toMatchObject({ id: "assistant", onBehalfOf: PERSON });
   });
 
-  it("takes a token for its whole default life, and none older than two hours", async () => {
+  it("takes a token for its whole life, a managed identity's day included, and none older", async () => {
     expect(await admit(own, 89, 90)).toMatchObject({ id: "billing" });
-    expect(await admit(own, 125, 24 * 60)).toMatchObject({ refused: "AGENT_TOKEN_INVALID" });
+    expect(await admit(own, 23 * 60, 24 * 60)).toMatchObject({ id: "billing" });
+    expect(await admit(own, 26 * 60, 48 * 60)).toMatchObject({ refused: "AGENT_TOKEN_INVALID" });
   });
 
   it("matches a scope asked for by its full name to the short one a token carries", () => {
@@ -170,6 +173,7 @@ describe("a tenant's keys", () => {
     for (const issuer of [
       ISSUER.replace(/\/[0-9a-f-]{36}\//, "/common/"),
       VERSION_1_ISSUER,
+      ISSUER.replace(/\/[0-9a-f-]{36}\//, "/9188040d-6c67-4c5b-b112-36a304b66dad/"),
       `${ISSUER}/`,
       `x${ISSUER}`,
       ISSUER.replace(".com", "Xcom"),
@@ -183,24 +187,7 @@ describe("a gateway with Entra's agents", () => {
   const closers: (() => Promise<void>)[] = [];
   const asked: URLSearchParams[] = [];
   const fetched: string[] = [];
-  let server: Server;
-  let tokenUrl = "";
 
-  beforeAll(async () => {
-    server = createServer((request, response) => {
-      let text = "";
-      request.on("data", (chunk: Buffer) => (text += chunk.toString()));
-      request.on("end", () => {
-        asked.push(new URLSearchParams(text));
-        response
-          .writeHead(200, { "content-type": "application/json" })
-          .end(JSON.stringify({ access_token: "for-erp", token_type: "Bearer", expires_in: 3599 }));
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    tokenUrl = `${LOOPBACK_ORIGIN}:${String(typeof address === "object" ? address?.port : 0)}/token`;
-  });
   beforeEach(() => {
     asked.length = 0;
     fetched.length = 0;
@@ -208,13 +195,8 @@ describe("a gateway with Entra's agents", () => {
   afterEach(async () => {
     for (const close of closers.splice(0)) await close();
   });
-  afterAll(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  });
-
   const onBehalfOf = (extra: Record<string, unknown> = {}) => ({
-    tokenUrl,
+    tokenUrl: TOKENS,
     grant: "on_behalf_of",
     clientId: GATEWAY_APP,
     clientAuth: "private_key_jwt",
@@ -226,7 +208,12 @@ describe("a gateway with Entra's agents", () => {
   });
 
   async function create(
-    options: { issuer?: Record<string, unknown>; upstreamToken?: Record<string, unknown> } = {},
+    options: {
+      issuer?: Record<string, unknown>;
+      others?: readonly Record<string, unknown>[];
+      upstreamToken?: Record<string, unknown>;
+      scopes?: readonly string[];
+    } = {},
   ) {
     const io = collectedIo();
     const env = { DECIONIS_ALLOW_INSECURE_LOOPBACK: "true" };
@@ -241,9 +228,19 @@ describe("a gateway with Entra's agents", () => {
             agents: agentsFile,
             issuers: [
               { issuer: ISSUER, audience: GATEWAY_APP, provider: "entra", ...options.issuer },
+              ...(options.others ?? []),
             ],
           },
           gateway: { upstreamToken: options.upstreamToken ?? onBehalfOf() },
+          ...(options.scopes === undefined
+            ? {}
+            : {
+                mcp: {
+                  upstream: "https://tools.example/mcp",
+                  profile: join(directory, "none.json"),
+                  oauth: { resource: "https://gateway.example/mcp", scopes: options.scopes },
+                },
+              }),
           interception: {
             routes: [{ path: "/payments", action: "payment.create", methods: ["POST"] }],
           },
@@ -253,6 +250,15 @@ describe("a gateway with Entra's agents", () => {
         env,
         io,
         version: "0.0.0-test",
+        tokenFetch: async (url, init) => {
+          expect(String(url)).toBe(TOKENS);
+          asked.push(new URLSearchParams(String(init?.body)));
+          return await Promise.resolve(
+            new Response(
+              JSON.stringify({ access_token: "for-erp", token_type: "Bearer", expires_in: 3599 }),
+            ),
+          );
+        },
         agentJwksFetch: async (url) => {
           fetched.push(String(url));
           return await Promise.resolve(new Response(JSON.stringify(keys)));
@@ -263,19 +269,23 @@ describe("a gateway with Entra's agents", () => {
     return gateway;
   }
 
-  it("exchanges the person's token the way Entra asks for, once it may be sent", async () => {
-    const gateway = await create();
-    expect(fetched).toEqual([KEYS]);
+  const send = async (gateway: Gateway, presented: string) => {
     const http = new GatewayHttpServer(gateway);
     const { port } = await http.listen(0, "127.0.0.1");
     closers.unshift(async () => await http.close(50));
-    const presented = await token(person);
-    const before = upstream.seen.length;
-    const response = await fetch(`${LOOPBACK_ORIGIN}:${String(port)}/payments`, {
+    return await fetch(`${LOOPBACK_ORIGIN}:${String(port)}/payments`, {
       method: "POST",
       headers: { "content-type": "application/json", "agentsafe-agent-token": presented },
       body: JSON.stringify({ amount_minor: 500, currency: "USD" }),
     });
+  };
+
+  it("exchanges the person's token the way Entra asks for, once it may be sent", async () => {
+    const gateway = await create();
+    expect(fetched).toEqual([KEYS]);
+    const presented = await token(person);
+    const before = upstream.seen.length;
+    const response = await send(gateway, presented);
     expect(response.status).toBe(201);
     expect(asked).toHaveLength(1);
     const form = Object.fromEntries(asked[0] ?? []);
@@ -292,6 +302,17 @@ describe("a gateway with Entra's agents", () => {
     expect(JSON.stringify(sent)).not.toContain(presented);
   });
 
+  it("sends nothing for an agent's own token, and does not show it to Entra", async () => {
+    const before = upstream.seen.length;
+    const response = await send(await create(), await token(own));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({
+      reason_codes: ["HANDLER_FAILED_BEFORE_DISPATCH", "UPSTREAM_TOKEN_NEEDS_PERSON"],
+    });
+    expect(asked).toHaveLength(0);
+    expect(upstream.seen).toHaveLength(before);
+  });
+
   it("refuses settings that Entra's rules decide, or that its exchange does not take", async () => {
     const refusal = async (options: Parameters<typeof create>[0]) => {
       try {
@@ -305,6 +326,7 @@ describe("a gateway with Entra's agents", () => {
       agentClaim: "azp",
       agentToken: { claim: "idtyp", value: "app" },
       clientClaim: "azp",
+      jwksUrl: "https://keys.example/keys",
     })) {
       expect(await refusal({ issuer: { [name]: value } })).toBe(
         `CONFIG_INVALID identity.issuers[0].${name}`,
@@ -315,7 +337,12 @@ describe("a gateway with Entra's agents", () => {
         issuer: { issuer: VERSION_1_ISSUER },
       }),
     ).toBe("CONFIG_INVALID identity.issuers[0].issuer");
-    for (const [name, value] of Object.entries({ audience: "erp", resource: "erp" })) {
+    for (const [name, value] of Object.entries({
+      audience: "erp",
+      resource: "erp",
+      clientId: AGENT_APP,
+      tokenUrl: "https://login.example/token",
+    })) {
       expect(await refusal({ upstreamToken: onBehalfOf({ [name]: value }) })).toBe(
         `CONFIG_INVALID gateway.upstreamToken.${name}`,
       );
@@ -323,5 +350,24 @@ describe("a gateway with Entra's agents", () => {
     expect(await refusal({ upstreamToken: onBehalfOf({ scope: undefined }) })).toBe(
       "CONFIG_INVALID gateway.upstreamToken.scope",
     );
+    // Another provider's agents: their tokens are not Entra's to see.
+    const other = {
+      issuer: "https://login.example",
+      audience: "x",
+      jwksUrl: "https://login.example/k",
+    };
+    expect(await refusal({ others: [other] })).toBe("CONFIG_INVALID gateway.upstreamToken.grant");
+    for (const scope of [
+      "api://aaaaaaaa-0000-4000-8000-000000000001/admin/tools",
+      "api://another/mcp.tools",
+      "api://aaaaaaaa-0000-4000-8000-000000000001/.default",
+      "api://aaaaaaaa-0000-4000-8000-000000000001/",
+    ]) {
+      expect(await refusal({ scopes: [scope] }), scope).toBe("CONFIG_INVALID mcp.oauth.scopes");
+    }
+    for (const scope of ["mcp.tools", "api://aaaaaaaa-0000-4000-8000-000000000001/mcp.tools"]) {
+      // Past the settings: what stops it is the profile that is not there.
+      expect(await refusal({ scopes: [scope] }), scope).not.toBe("CONFIG_INVALID mcp.oauth.scopes");
+    }
   });
 });

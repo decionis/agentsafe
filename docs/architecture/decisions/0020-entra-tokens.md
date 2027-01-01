@@ -22,11 +22,14 @@ four settings are exactly right, and some differences cannot be set at all:
 
 1. **`provider: entra` on an issuer,** not more settings. A combination of claims that is nearly right admits the
    wrong party, so the provider's rules are code with tests, and the claim settings are refused beside it.
-2. **What cannot be told apart is refused:** no `idtyp`, an `act`, or an agent's user account.
+2. **What cannot be told apart is refused:** no `idtyp`, an `act`, an agent's user account, or an agent's token
+   for a user that does not say which kind of user.
 3. **One tenant and version 2.0 only.** Shared endpoints and version 1 tokens are refused at start.
 4. **The person is `oid`.**
-5. **Tokens up to two hours old are taken from Entra.** Other issuers keep one hour. Expiry still applies.
-6. **`on_behalf_of` is a grant of its own,** under the limits `token_exchange` has.
+5. **Tokens up to 25 hours old are taken from Entra.** A managed identity's lasts about a day and cannot be renewed
+   sooner. Other issuers keep one hour. Expiry still applies, and suspension does not wait for it.
+6. **`on_behalf_of` is a grant of its own,** under the limits `token_exchange` has. It sends agents' tokens to Entra,
+   so the one issuer must be that tenant, and only a person's token is sent.
 
 ## Limits
 

@@ -9,7 +9,7 @@ import {
   IDENTITY_PROVIDERS,
   type IdentityProvider,
 } from "../identity/AgentIdentity.js";
-import { entraKeysUrl } from "../identity/EntraTokens.js";
+import { entraKeysUrl, isEntraScope, isEntraTokenUrl } from "../identity/EntraTokens.js";
 import { ApiProfiles } from "@decionis/agent-safe-pipeline";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -2038,6 +2038,7 @@ export class GatewayConfigLoader {
       acceptance: file?.acceptance !== undefined,
       allowInsecureLoopback,
     });
+    GatewayConfigLoader.checkEntra(identity, { upstreamToken, mcp });
     return {
       listen,
       hosted,
@@ -2489,6 +2490,56 @@ export class GatewayConfigLoader {
     };
   }
 
+  /**
+   * What Entra's rules ask of the settings that use its tokens. On-behalf-of
+   * sends the agent's token to the token endpoint, so every token the gateway
+   * admits must be that tenant's, and for the client that asks.
+   */
+  private static checkEntra(
+    identity: AgentIdentityConfig | null,
+    uses: {
+      readonly upstreamToken: OAuthTokenConfig | null;
+      readonly mcp: {
+        readonly token?: OAuthTokenConfig | null;
+        readonly oauth?: McpOAuthConfig | null;
+      } | null;
+    },
+  ): void {
+    const issuers = identity?.issuers ?? [];
+    const only = issuers.length === 1 ? issuers[0] : undefined;
+    for (const [setting, token] of [
+      ["gateway.upstreamToken", uses.upstreamToken],
+      ["mcp.upstreamToken", uses.mcp?.token ?? null],
+    ] as const) {
+      if (token?.grant !== "on_behalf_of") continue;
+      const refuse = (name: string, detail: string): never => {
+        throw new GatewayConfigError("CONFIG_INVALID", `${setting}.${name}`, detail);
+      };
+      if (only?.provider !== "entra") {
+        return refuse(
+          "grant",
+          "on_behalf_of sends agents' tokens to Entra: identity.issuers must be one issuer, with provider entra",
+        );
+      }
+      if (token.clientId !== only.audience) {
+        refuse("clientId", "the client agents' tokens are for: the same as the issuer's audience");
+      }
+      if (!isEntraTokenUrl(token.tokenUrl, only.issuer)) {
+        refuse("tokenUrl", "the same tenant's: https://<host>/<tenant id>/oauth2/v2.0/token");
+      }
+    }
+    const entra = issuers.filter(({ provider }) => provider === "entra");
+    for (const scope of entra.length === 0 ? [] : (uses.mcp?.oauth?.scopes ?? [])) {
+      if (!entra.some(({ audience }) => isEntraScope(scope, audience))) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          "mcp.oauth.scopes",
+          "a scope of the gateway's own registration: its name, or api://<the gateway's client id>/<name>",
+        );
+      }
+    }
+  }
+
   /** Where an Entra tenant's keys are, once its entry says nothing the provider's own rules decide. */
   private static entraKeys(
     issuer: {
@@ -2496,15 +2547,18 @@ export class GatewayConfigLoader {
       readonly agentClaim?: string | undefined;
       readonly agentToken?: unknown;
       readonly clientClaim?: string | undefined;
+      readonly jwksUrl?: string | undefined;
     },
     setting: string,
   ): string {
-    for (const name of ["agentClaim", "agentToken", "clientClaim"] as const) {
+    for (const name of ["agentClaim", "agentToken", "clientClaim", "jwksUrl"] as const) {
       if (issuer[name] !== undefined) {
         throw new GatewayConfigError(
           "CONFIG_INVALID",
           `${setting}.${name}`,
-          "provider entra says which claims name the agent and the person: leave it out",
+          name === "jwksUrl"
+            ? "provider entra finds the tenant's own keys: leave it out, or name a jwksFile"
+            : "provider entra says which claims name the agent and the person: leave it out",
         );
       }
     }

@@ -24,9 +24,8 @@ const fail = (text) => {
 const [settingsPath] = process.argv.slice(2);
 if (settingsPath === undefined) fail("Usage: node scripts/EntraLiveCheck.mjs <settings.json>");
 if (!isAbsolute(settingsPath)) fail("The settings path must be absolute.");
-if (!relative(realpathSync(ROOT), realpathSync(settingsPath)).startsWith("..")) {
-  fail("Keep the settings and the secrets they name outside the repository.");
-}
+const outside = (path) => relative(realpathSync(ROOT), realpathSync(path)).startsWith("..");
+if (!outside(settingsPath)) fail("Keep the settings outside the repository.");
 const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 for (const [section, names] of Object.entries({
   gateway: ["clientId", "keyFile", "certificateFile"],
@@ -36,12 +35,25 @@ for (const [section, names] of Object.entries({
     if (typeof settings[section]?.[name] !== "string") fail(`Missing: ${section}.${name}`);
   }
 }
+for (const section of ["gateway", "agent", "agentIdentity"]) {
+  for (const name of ["keyFile", "certificateFile", "secretFile"]) {
+    const path = settings[section]?.[name];
+    if (path !== undefined && !(isAbsolute(path) && outside(path))) {
+      fail(`${section}.${name}: an absolute path outside the repository`);
+    }
+  }
+}
 if (!/^[0-9a-f-]{36}$/.test(settings.tenantId ?? "")) fail("Missing: tenantId, in lower case");
 
 const authority = `https://login.microsoftonline.com/${settings.tenantId}`;
 const secret = (file) => readFileSync(file, "utf8").trim();
 const claimsOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
 
+/** Entra's code for a refusal. Its description can name applications and tenants, so it is not printed. */
+function reasonOf(body) {
+  const code = /^AADSTS\d+/.exec(String(body.error_description ?? ""))?.[0] ?? "";
+  return `${String(body.error ?? "no token")} ${code}`.trim();
+}
 async function ask(path, form) {
   const response = await fetch(`${authority}/oauth2/v2.0/${path}`, {
     method: "POST",
@@ -52,8 +64,7 @@ async function ask(path, form) {
 async function tokenFor(form) {
   const body = await ask("token", form);
   if (typeof body.access_token === "string") return body.access_token;
-  // The first line is Entra's own code and reason; what follows is trace ids.
-  throw new Error(String(body.error_description ?? body.error ?? "no token").split("\r\n")[0]);
+  throw new Error(reasonOf(body));
 }
 
 const gatewayScope = `${settings.gateway.appIdUri ?? `api://${settings.gateway.clientId}`}/.default`;
@@ -87,7 +98,7 @@ async function personToken() {
   const { clientId } = settings.signIn;
   const started = await ask("devicecode", { client_id: clientId, scope: gatewayScope });
   if (started.device_code === undefined) {
-    throw new Error(String(started.error_description ?? "no device code").split("\r\n")[0]);
+    throw new Error(reasonOf(started));
   }
   console.log(`\nSign in as the test user: ${started.message}\n`);
   const until = Date.now() + started.expires_in * 1_000;
@@ -100,7 +111,7 @@ async function personToken() {
     });
     if (typeof body.access_token === "string") return body.access_token;
     if (!["authorization_pending", "slow_down"].includes(body.error)) {
-      throw new Error(String(body.error_description ?? body.error).split("\r\n")[0]);
+      throw new Error(reasonOf(body));
     }
   }
   throw new Error("nobody signed in");

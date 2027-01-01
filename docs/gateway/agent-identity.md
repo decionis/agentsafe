@@ -84,7 +84,7 @@ read as a person's. That is how [MCP clients sign in](./mcp-sign-in.md).
 run against a live tenant yet, so try it in shadow first.
 
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
-and `aud` are the ones configured, it has not expired, and it is at most an hour old (two hours from Entra). You can name up to
+and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours from Entra). You can name up to
 ten issuers. One cannot vouch for another's agents.
 
 ## What is refused
