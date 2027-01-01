@@ -66,6 +66,22 @@ Decionis checks the signal's digest and your admission settings, then exposes it
 A detection that Bedrock reports in detect mode, without intervening, is still a finding. What it
 means is up to your policy.
 
+## What the guardrail is shown
+
+- **A JSON body, and a tool call's arguments:** every string value, however deep. NDJSON is read line by line.
+- **A field's name,** only when it does not look like one: it is over 64 characters, or has a space or other character that field
+  names seldom have.
+- **A form:** every name and value, decoded.
+- **Any other body, or one with no type:** its text. If it could also be read as JSON or as a form, that reading too, since an API need not
+  believe the type. Each reading counts toward `maxChars`, so
+  such a body can reach it at a third of the length.
+- **A body it cannot read whole:** nothing. The verdict is `UNAVAILABLE` with the reason `OVERSIZE`, never a pass. That is a body
+  that is compressed, not text, such as an image, or in a charset other than UTF-8. Plain ASCII may say it is ASCII,
+  ISO-8859-1 or Windows-1252. So is one that says it is JSON and is not, and a multipart body with a part in Base64, quoted-printable or another charset.
+
+It is not shown the path, the query, the headers or ordinary field names. Encodings inside a value, such as Base64 and the character references of
+XML, are shown as they are. Use policy rules for those.
+
 ## Rules to start from
 
 In the policy bundle's `payload`:

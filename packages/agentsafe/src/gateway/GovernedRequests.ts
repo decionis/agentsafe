@@ -14,6 +14,7 @@ import type { GatewayMetrics } from "./GatewayMetrics.js";
 import type { GatewayRecorder } from "./GatewayRecorder.js";
 import type { IntentBinder } from "./IntentBinder.js";
 import type { InterceptedRequest } from "./InterceptedRequest.js";
+import { repeatsName } from "./JsonText.js";
 import type { MoneyReleases } from "./MoneyReleases.js";
 import type { RetryRecords } from "./RetryRecords.js";
 import type { ShadowObserver } from "./ShadowObserver.js";
@@ -68,6 +69,23 @@ export class GovernedRequests {
     if (forbidden !== null) {
       return this.agentGate.agentRefused(request, action, forbidden, agent?.id ?? null);
     }
+    // The bytes are forwarded as they came. Of a name given twice, policy would
+    // judge one value and the upstream could act on the other.
+    if (this.shadow === null && repeatsName(request.body)) {
+      this.metrics.requests.inc({ kind: "body_field_repeated" });
+      this.recorder.count("body_field_repeated");
+      this.recorder.link({
+        event: "BODY_FIELD_REPEATED",
+        action,
+        reason_codes: ["BODY_FIELD_REPEATED"],
+      });
+      return GatewayAnswer.own(400, {
+        state: "ERROR",
+        verdict: null,
+        reason_codes: ["BODY_FIELD_REPEATED"],
+        execution: "NOT_FORWARDED",
+      });
+    }
     const session = await this.subjects.sessionOf(request);
     if (typeof session === "string")
       return this.subjects.subjectRefused(request, action, null, session, null);
@@ -120,7 +138,7 @@ export class GovernedRequests {
         ? undefined
         : await this.guardrail.check({
             source: "INPUT",
-            text: GuardrailText.ofBody(request.body, this.guardrail.maxChars),
+            text: GuardrailText.ofRequest(request, this.guardrail.maxChars),
           });
     let captured: CapturedIntent;
     try {

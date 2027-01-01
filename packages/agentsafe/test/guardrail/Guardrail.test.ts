@@ -69,6 +69,14 @@ describe("a guardrail check", () => {
     expect(signal.value).toMatchObject({ outcome: "NOT_APPLICABLE", reason: "NO_CONTENT" });
   });
 
+  it("reports content it could not read whole, and does not ask about it", async () => {
+    const asked = provider(async () => ({ outcome: "PASSED" }));
+    const signal = await check(asked).check({ source: "INPUT", text: null });
+    expect(asked.seen).toEqual([]);
+    expect(signal.value).toMatchObject({ outcome: "UNAVAILABLE", reason: "OVERSIZE" });
+    expect(signal.confidence_basis_points).toBe(0);
+  });
+
   it("refuses to judge a prefix of content over the limit", async () => {
     const asked = provider(async () => ({ outcome: "PASSED" }));
     const signal = await check(asked, { maxChars: 10 }).check({

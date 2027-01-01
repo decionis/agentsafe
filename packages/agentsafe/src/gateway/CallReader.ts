@@ -4,8 +4,8 @@ import {
   type ApiProfileMatch,
   type ApiRequest,
   type JsonObject,
-  type JsonValue,
 } from "@decionis/agent-safe-pipeline";
+import { jsonBody } from "./BodyText.js";
 import type { GatewayConfig } from "./GatewayConfig.js";
 import type { InterceptedRequest } from "./InterceptedRequest.js";
 import type { PlanQuery, RoutePlan, RouteTable } from "./RouteTable.js";
@@ -65,14 +65,7 @@ export class CallReader {
   /** A call as the gateway's API profile reads it; null when the gateway has no profile. */
   public profileRequest(request: InterceptedRequest): ApiRequest | null {
     if (this.profile() === null) return null;
-    let body: JsonValue | undefined;
-    if (request.body.length > 0 && /json/i.test(request.headers["content-type"] ?? "")) {
-      try {
-        body = JSON.parse(request.body.toString("utf8")) as JsonValue;
-      } catch {
-        body = undefined;
-      }
-    }
+    const body = jsonBody(request);
     return {
       method: request.method,
       path: request.path,

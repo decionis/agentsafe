@@ -84,6 +84,7 @@ collector knows where to look rather than where to guess.
 | `dispatch_failed`              | audit                                  | `EXECUTION_FAILED_BEFORE_DISPATCH`, `EXECUTION_REFUSED_AFTER_DISPATCH`, `EXECUTION_OUTCOME_UNKNOWN` |
 | `finalized`                    | audit + report                         | the finalization on the execution event; `INTERCEPTED.finalization`                                 |
 | `verification_failed`          | security (`agent-safe.security/1`)     | `EFFECT_MISMATCH`, `EFFECT_RECEIPT_MISMATCH`, `PROVIDER_REFUSED`                                    |
+| `body_field_repeated`          | gateway chain + metrics                | `BODY_FIELD_REPEATED`; `agentsafe_requests_total{kind="body_field_repeated"}`                       |
 | `target_unreadable`            | gateway chain + metrics                | `TARGET_STATE_UNREADABLE`; `agentsafe_requests_total{kind="target_state_unreadable"}`               |
 | `effect_observed`              | gateway chain + report + metrics       | `EFFECT_OBSERVED`; `INTERCEPTED.effect`; `agentsafe_effects_total{effect}`                          |
 | `refusal_observed`             | gateway chain + metrics                | `REFUSAL_OBSERVATION`; `agentsafe_refusal_observations_total{outcome}`                              |

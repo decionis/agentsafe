@@ -51,12 +51,24 @@ captures an intent in the `agent-safe.intent/1` contract:
 | `parameters.policy_id`, `parameters.policy_version` | the matched route's optional published policy selectors, supplied by the operator and bound before hashing    |
 | `context.request_sha256`                            | SHA-256 binding of the method, path, raw query, headers, transport metadata and body bytes                    |
 | `context.body_sha256`, `body_bytes`                 | SHA-256 and length of the raw bytes, embedded or not                                                          |
-| `context.content_type`                              | the request's                                                                                                 |
+| `context.content_type`                              | the request's; null when the client names that header in `Connection`, since it is not forwarded              |
 | `context.body_embedded`                             | whether policy can see the fields                                                                             |
 | `context.claimed_principal`                         | the value of `interception.principalHeader`, when configured; a claim the gateway carries and does not verify |
 | `correlationId`                                     | `X-Correlation-Id`, else `X-Request-Id`                                                                       |
 | `idempotencyKey`                                    | the client's `Idempotency-Key`, else a fresh one                                                              |
 | `actor`, `tenantId`, `downstreamTarget`             | from the configuration: the gateway's actor, the tenant, the upstream as system, the action as operation      |
+
+A body that is JSON and names a field twice in one object is refused with `400 BODY_FIELD_REPEATED`, before policy is asked and whatever
+its `Content-Type`. Parsers differ on which value they keep, so policy could judge one and your API act on the other.
+
+Policy is not shown a body it could read otherwise than your API: one in a charset other than UTF-8, with bytes that are not
+valid UTF-8, with a `Content-Type` that is not a JSON type, or whose `Content-Type` the client has named in `Connection`, since your API is then not sent it. `context.body_embedded` is `false`, the
+[profile](../../spec/profiles/api/v1/README.md) states no fact from the body, and a payment route that reads its amount from it is refused.
+Two differences between parsers remain:
+
+- **Letter case.** `amount` and `Amount` are two fields to policy, and one to some parsers, Go's and .NET's among them. Policy is shown both.
+- **Numbers of more than about 15 digits,** decimals included. Policy is shown the nearest number it can hold. Send long identifiers as
+  strings.
 
 The route's `policyId` and `policyVersion` [select a published policy](./routes.md#selecting-a-policy);
 they are separate from its action name, which rules match. The gateway never lifts policy selectors
