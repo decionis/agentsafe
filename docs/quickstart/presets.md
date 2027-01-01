@@ -29,15 +29,16 @@ Start in shadow (`agentsafe mcp` asks for `--mode shadow`; `agentsafe proxy` sta
 call runs and the decision is recorded. Read the decisions, change the rules, sign again, and
 switch to `--mode enforcement` when they look right.
 
-| Preset           | For                                                                               |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `coding`         | Claude Code, Cursor and other coding agents with database, GitHub and shell tools |
-| `infrastructure` | an agent running kubectl, terraform, helm and cloud CLIs                          |
-| `support`        | a support or operations agent with Slack, email and ticket tools                  |
-| `database`       | an agent using a hosted database MCP server such as Supabase or Neon              |
-| `tracker`        | an agent working tickets through Linear or Jira MCP servers                       |
-| `payments`       | refunds by amount; what `policy init` writes with no `--preset`                   |
-| `strict`         | reads only; deletes and shell refused; every other write waits for a person       |
+| Preset           | For                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `coding`         | Claude Code, Cursor and other coding agents with database, GitHub and shell tools           |
+| `infrastructure` | an agent running kubectl, terraform, helm and cloud CLIs                                    |
+| `support`        | a support or operations agent with Slack, email and ticket tools                            |
+| `database`       | an agent using a hosted database MCP server such as Supabase or Neon                        |
+| `tracker`        | an agent working tickets through Linear or Jira MCP servers                                 |
+| `payments`       | refunds by amount; what `policy init` writes with no `--preset`                             |
+| `strict`         | reads only; deletes and shell refused; every other write waits for a person                 |
+| `platform`       | an agent managing containers and edge configuration through Docker and Cloudflare MCP tools |
 
 Every row below is a test: [`PolicyPresets.test.ts`](../../packages/agentsafe/test/edge/PolicyPresets.test.ts)
 signs each preset and asks the published kernel about each call.
@@ -209,3 +210,30 @@ through it.
 Default deny for writes: `get_`, `list_`, `read_`, `search_` and `describe_` tools and HTTP `GET`
 and `HEAD` are allowed; tools that delete, drop, run or execute, and HTTP `DELETE`, are refused;
 every other write waits for a person.
+
+## `platform`
+
+For an agent that manages containers and edge configuration through Docker and Cloudflare MCP tools.
+
+Docker rules match exact MCP tool names. Cloudflare rules also inspect the JavaScript submitted through the `execute` Code Mode tool. They catch mistakes in submitted call text; they do not parse JavaScript or guarantee what the resulting API request will do.
+
+| The agent calls                                                                                                                                                                                                | Verdict  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `list_containers`, `inspect_container`, `container_logs`, `container_stats`, `container_processes`                                                                                                             | ALLOW    |
+| `list_images`, `inspect_image`, `compose_ps`, `compose_logs`                                                                                                                                                   | ALLOW    |
+| `dns_records`, `workers_diagram`                                                                                                                                                                               | ALLOW    |
+| `search`                                                                                                                                                                                                       | ALLOW    |
+| Cloudflare Code Mode `execute`: GET `/zones`, GET `/zones/{zone_id}/dns_records`, GET `/accounts/{account_id}/workers/workers`                                                                                 | ALLOW    |
+| Cloudflare Code Mode `execute`: GET `/zones/{zone_id}`, GET `/zones/{zone_id}/dns_records/{record_id}`, GET `/accounts/{account_id}/workers/workers/{worker_id}`, GET `/accounts/{account_id}/workers/scripts` | ALLOW    |
+| `start_container`, `stop_container`, `restart_container`, `pull_image`                                                                                                                                         | ESCALATE |
+| Cloudflare Code Mode `execute`: POST, PUT, PATCH or DELETE requests, except zone deletion                                                                                                                      | ESCALATE |
+| `remove_volume`, `prune`                                                                                                                                                                                       | BLOCK    |
+| Cloudflare Code Mode `execute`: DELETE `/zones/{zone_id}`                                                                                                                                                      | BLOCK    |
+| Any tool or API request not matched by these rules                                                                                                                                                             | ESCALATE |
+
+Other Docker operations, including `run_container`, `compose_up` and `compose_down`, are not explicitly named by this preset. They therefore receive the policy kernel's default ESCALATE decision.
+
+Cloudflare Code Mode passes JavaScript as text. The preset recognises specific request patterns in that text. It cannot verify the actual request sent to Cloudflare. Use appropriately restricted Docker permissions and Cloudflare API tokens alongside these rules.
+
+The Docker tool names in this preset are based on discovery using
+[`@falkenslab/docker-mcp`](https://github.com/falkenslab/docker-mcp).
