@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { IntentActor, JsonObject } from "@decionis/agent-safe-pipeline";
 import { decodeJwt } from "jose";
 import { parseAgentsFile, permitsAction, tokenIdentity, type AgentEntry } from "./AgentsFile.js";
+import { entraCaller, entraGrants } from "./EntraTokens.js";
 import type { VerifiedJwt, WorkloadJwtVerifier } from "./WorkloadJwtVerifier.js";
 
 /** The header an agent presents its identity provider's token in. It ends at the gateway. */
@@ -53,6 +54,22 @@ export interface AdmittedAgent {
   readonly delegatedUntil: number | null;
   /** What the token's `scope` or `scp` grants. */
   readonly scopes: readonly string[];
+  /** The provider whose own rules its token was read by. */
+  readonly provider?: IdentityProvider | null;
+}
+
+/** Providers whose tokens need their own reading. */
+export const IDENTITY_PROVIDERS = ["entra"] as const;
+export type IdentityProvider = (typeof IDENTITY_PROVIDERS)[number];
+
+/** Whether an agent's token grants every one of these scopes. */
+export function grantsAll(
+  agent: Pick<AdmittedAgent, "scopes" | "provider">,
+  scopes: readonly string[],
+): boolean {
+  return scopes.every((scope) =>
+    agent.provider === "entra" ? entraGrants(agent.scopes, scope) : agent.scopes.includes(scope),
+  );
 }
 
 /** The type an admitted agent has as an intent's actor. */
@@ -101,6 +118,8 @@ export interface AgentIssuer {
    * then that client's, acting for the person in `sub`. Null reads none.
    */
   readonly clientClaim: string | null;
+  /** When set, the provider's own rules name the agent, and the three claims above are not read. */
+  readonly provider?: IdentityProvider | null;
 }
 
 export interface AgentIdentityOptions {
@@ -187,7 +206,8 @@ export class AgentIdentity {
       credential,
       onBehalfOf: named.onBehalfOf,
       delegatedUntil: named.onBehalfOf === null ? null : verified.expiresAt,
-      scopes: AgentIdentity.scopesOf(verified.jwt),
+      scopes: named.grants ?? AgentIdentity.scopesOf(verified.jwt),
+      provider: verified.issuer.provider ?? null,
     };
   }
 
@@ -246,7 +266,18 @@ export class AgentIdentity {
     readonly kind: "subject" | "actor";
     readonly name: string;
     readonly onBehalfOf: string | null;
+    readonly grants?: readonly string[];
   } | null {
+    if (issuer.provider === "entra") {
+      const caller = entraCaller(jwt.claims);
+      if (caller === null) return null;
+      return {
+        kind: caller.person === null ? "subject" : "actor",
+        name: caller.application,
+        onBehalfOf: caller.person,
+        grants: caller.grants,
+      };
+    }
     const act = jwt.claims["act"];
     if (act === undefined) {
       const mark = issuer.agentToken;

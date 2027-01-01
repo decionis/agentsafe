@@ -57,7 +57,7 @@ MCP's own authorization specification has the client discover where to sign in a
 ## Limits of the preview
 
 - Microsoft Entra's on-behalf-of flow is not RFC 8693, so `token_exchange` does not work with it.
-  `client_credentials` does.
+  [ADR 0020](./0020-entra-tokens.md) adds a grant for it.
 - One token configuration for each upstream, not for each route or agent. It does not work with
   `agentsafe intercept`.
 - `mcp.oauth.scopes` is asked of `/mcp` only, not of the HTTP API.

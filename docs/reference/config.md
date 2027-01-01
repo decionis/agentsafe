@@ -20,7 +20,7 @@ gateway:
     file: /run/secrets/upstream-credential # absolute; its contents are the header's whole value
   upstreamToken: # optional, not with upstreamCredential: a token minted for each send (docs/gateway/upstream-tokens.md)
     tokenUrl: https://login.example.com/oauth2/token
-    grant: client_credentials # or token_exchange
+    grant: client_credentials # or token_exchange, or on_behalf_of for Microsoft Entra
     clientId: agentsafe-gateway
     clientAuth: private_key_jwt # or client_secret_basic, client_secret_post
     keyFile: /run/secrets/gateway-key # absolute; the PKCS #8 key, or the secret
@@ -58,6 +58,7 @@ identity:
       agentClaim: sub # the claim naming the agent in its own token
       # agentToken: { claim: idtyp, value: app } # required with another agentClaim
       # clientClaim: client_id # the client a person signed in through; needs agentToken
+      # provider: entra # instead of the three above, for Microsoft Entra (docs/gateway/entra.md)
   agents: /etc/agentsafe/agents.yaml # agent-safe.agents/1; read on every request
 
 interception:

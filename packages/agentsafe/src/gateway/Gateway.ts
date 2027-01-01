@@ -9,6 +9,7 @@ import {
   agentActor,
   agentContext,
   callerKey,
+  grantsAll,
   type AdmittedAgent,
   type AgentRefusal,
   type RefusedAgent,
@@ -204,6 +205,7 @@ import {
   type SessionRefusal,
   type SubjectSession,
 } from "./SubjectSessions.js";
+import { ENTRA_MAX_TOKEN_AGE_SECONDS } from "../identity/EntraTokens.js";
 import { WorkloadJwtVerifier } from "../identity/WorkloadJwtVerifier.js";
 import { enforcementSwitch, ShadowLedger, type ShadowSummary } from "./ShadowLedger.js";
 import {
@@ -1108,7 +1110,7 @@ export class Gateway {
       return this.agentRefusal(agent.refused, agent.agent);
     }
     const scopes = this.config.mcp?.oauth?.scopes ?? [];
-    if (agent !== null && !scopes.every((scope) => agent.scopes.includes(scope))) {
+    if (agent !== null && !grantsAll(agent, scopes)) {
       return this.agentRefusal("AGENT_SCOPE_INSUFFICIENT", agent.id);
     }
     const agents = this.agents;
@@ -1874,11 +1876,13 @@ export class Gateway {
         agentClaim: issuer.agentClaim,
         agentToken: issuer.agentToken,
         clientClaim: issuer.clientClaim,
+        provider: issuer.provider,
         verifier: await Gateway.issuerKeys(
           issuer,
           `identity.issuers[${String(index)}]`,
           dependencies.agentJwksFetch,
           security,
+          issuer.provider === "entra" ? ENTRA_MAX_TOKEN_AGE_SECONDS : MAX_SUBJECT_TOKEN_AGE_SECONDS,
         ),
       })),
     );
@@ -2143,6 +2147,7 @@ export class Gateway {
     setting: string,
     transport: FetchLike | undefined,
     security: SecurityEvents,
+    maxTokenAgeSeconds: number = MAX_SUBJECT_TOKEN_AGE_SECONDS,
   ): Promise<WorkloadJwtVerifier> {
     const egress =
       subject.jwksUrl === null
@@ -2183,7 +2188,7 @@ export class Gateway {
       audiences: [subject.audience],
       keys: WorkloadJwtVerifier.parseJwks(text ?? ""),
       clockToleranceSeconds: 60,
-      maxTokenAgeSeconds: MAX_SUBJECT_TOKEN_AGE_SECONDS,
+      maxTokenAgeSeconds,
       ...(refresh === undefined ? {} : { refresh }),
     });
   }
@@ -2266,7 +2271,10 @@ export class Gateway {
     const oauth = this.config.mcp?.oauth;
     if (
       oauth != null &&
-      !(this.config.identity?.issuers ?? []).some(({ audience }) => audience === oauth.resource)
+      !(this.config.identity?.issuers ?? []).some(
+        // Entra's aud is the gateway's client id, whatever address a client asks for.
+        ({ audience, provider }) => audience === oauth.resource || provider === "entra",
+      )
     ) {
       this.report({
         event: "NOTE",

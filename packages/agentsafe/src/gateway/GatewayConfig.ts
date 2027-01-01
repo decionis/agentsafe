@@ -4,7 +4,12 @@ import {
   TOKEN_GRANTS,
   type OAuthTokenConfig,
 } from "../credential/OAuthTokenSource.js";
-import { AGENT_TOKEN_HEADER } from "../identity/AgentIdentity.js";
+import {
+  AGENT_TOKEN_HEADER,
+  IDENTITY_PROVIDERS,
+  type IdentityProvider,
+} from "../identity/AgentIdentity.js";
+import { entraKeysUrl } from "../identity/EntraTokens.js";
 import { ApiProfiles } from "@decionis/agent-safe-pipeline";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -543,6 +548,7 @@ export interface AgentIssuerConfig {
   readonly agentClaim: string;
   readonly agentToken: { readonly claim: string; readonly value: string } | null;
   readonly clientClaim: string | null;
+  readonly provider: IdentityProvider | null;
 }
 
 export interface AgentIdentityConfig {
@@ -891,6 +897,7 @@ export const GatewayFileV2Schema = GatewayFileSchema.omit({
               })
               .optional(),
             clientClaim: z.string().trim().min(1).max(200).optional(),
+            provider: z.enum(IDENTITY_PROVIDERS).optional(),
           }),
         )
         .min(1)
@@ -2280,13 +2287,23 @@ export class GatewayConfigLoader {
     };
     if (facts.credential) refuse("", "a minted token or a credential from a file, not both");
     if (facts.hosted) refuse("", "a hosted gateway mints no tokens in this release");
-    if (section.grant === "token_exchange") {
+    if (section.grant !== "client_credentials") {
       if (!facts.identityRequired) {
-        refuse(".grant", "token_exchange needs identity.required: true, for a token to exchange");
+        refuse(".grant", `${section.grant} needs identity.required: true, for a token to exchange`);
       }
       if (facts.noExchange !== null) refuse(".grant", facts.noExchange);
-    } else if (section.audience !== undefined) {
-      refuse(".audience", "an exchange's parameter; client_credentials takes resource or scope");
+    }
+    if (section.grant !== "token_exchange" && section.audience !== undefined) {
+      refuse(".audience", `token_exchange's parameter; ${section.grant} takes scope`);
+    }
+    if (section.grant === "on_behalf_of") {
+      if (section.resource !== undefined) refuse(".resource", "on_behalf_of takes scope");
+      if (section.scope === undefined) {
+        refuse(
+          ".scope",
+          "on_behalf_of needs the upstream's scope, such as api://<upstream>/.default",
+        );
+      }
     }
     return {
       tokenUrl: GatewayConfigLoader.authorityUrl(
@@ -2402,7 +2419,12 @@ export class GatewayConfigLoader {
           throw new GatewayConfigError("CONFIG_INVALID", `${setting}.issuer`, "given twice");
         }
         seen.add(issuer.issuer);
-        if (issuer.jwksFile === undefined && issuer.jwksUrl === undefined) {
+        const providerKeys =
+          issuer.provider === undefined ? null : GatewayConfigLoader.entraKeys(issuer, setting);
+        const jwksUrl =
+          issuer.jwksUrl ??
+          (issuer.jwksFile === undefined ? (providerKeys ?? undefined) : undefined);
+        if (issuer.jwksFile === undefined && jwksUrl === undefined) {
           throw new GatewayConfigError(
             "CONFIG_MISSING",
             `${setting}.jwksFile`,
@@ -2451,19 +2473,50 @@ export class GatewayConfigLoader {
           audience: issuer.audience,
           jwksFile: issuer.jwksFile ?? null,
           jwksUrl:
-            issuer.jwksUrl === undefined
+            jwksUrl === undefined
               ? null
               : GatewayConfigLoader.authorityUrl(
-                  issuer.jwksUrl,
+                  jwksUrl,
                   `${setting}.jwksUrl`,
                   facts.allowInsecureLoopback,
                 ),
           agentClaim,
           agentToken: issuer.agentToken ?? null,
           clientClaim: issuer.clientClaim ?? null,
+          provider: issuer.provider ?? null,
         };
       }),
     };
+  }
+
+  /** Where an Entra tenant's keys are, once its entry says nothing the provider's own rules decide. */
+  private static entraKeys(
+    issuer: {
+      readonly issuer: string;
+      readonly agentClaim?: string | undefined;
+      readonly agentToken?: unknown;
+      readonly clientClaim?: string | undefined;
+    },
+    setting: string,
+  ): string {
+    for (const name of ["agentClaim", "agentToken", "clientClaim"] as const) {
+      if (issuer[name] !== undefined) {
+        throw new GatewayConfigError(
+          "CONFIG_INVALID",
+          `${setting}.${name}`,
+          "provider entra says which claims name the agent and the person: leave it out",
+        );
+      }
+    }
+    const keys = entraKeysUrl(issuer.issuer);
+    if (keys === null) {
+      throw new GatewayConfigError(
+        "CONFIG_INVALID",
+        `${setting}.issuer`,
+        "one tenant's v2.0 issuer, https://login.microsoftonline.com/<tenant id>/v2.0: set requestedAccessTokenVersion to 2 on the gateway's app registration",
+      );
+    }
+    return keys;
   }
 
   private static subject(

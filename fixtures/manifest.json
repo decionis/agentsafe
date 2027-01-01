@@ -3363,6 +3363,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/gateway/EntraGateway.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/AgentIdentityGateway.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",

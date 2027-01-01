@@ -56,8 +56,9 @@ is sent, so for the HTTP upstream the gateway refuses to start with it:
 
 Use `client_credentials` there. Neither grant works with `agentsafe intercept` in this release.
 
-**Microsoft Entra:** exchange does not work with it, because its on-behalf-of flow is not RFC 8693.
-`client_credentials` has not been tried with it yet.
+**Microsoft Entra:** `token_exchange` does not work with it. Use `grant: on_behalf_of`, its own flow for an agent
+acting for a person, under the same limits ([Microsoft Entra](./entra.md#tokens-for-your-api)). Neither it nor
+`client_credentials` has been run against a live tenant yet.
 
 ## When there is no token
 
