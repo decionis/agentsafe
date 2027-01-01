@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createPrivateKey, randomUUID } from "node:crypto";
 import { decodeJwt, importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import type { FetchLike } from "../handlers/HandlerRegistration.js";
@@ -89,6 +89,24 @@ export class OAuthTokenSource {
   /** Proves the key can be used, so a gateway does not start with one that cannot. */
   public async check(): Promise<void> {
     await this.authenticate(new URLSearchParams());
+  }
+
+  /** Whether a replacement for the key is one this can sign with, so a broken file does not displace a working key. */
+  public static accepts(
+    config: Pick<OAuthTokenConfig, "clientAuth" | "algorithm">,
+    value: Buffer,
+  ): boolean {
+    if (config.clientAuth !== "private_key_jwt") return true;
+    const pem = value.toString("utf8");
+    if (!pem.startsWith("-----BEGIN PRIVATE KEY-----")) return false;
+    try {
+      const { asymmetricKeyType, asymmetricKeyDetails } = createPrivateKey(pem);
+      return config.algorithm === "ES256"
+        ? asymmetricKeyDetails?.namedCurve === "prime256v1"
+        : asymmetricKeyType === "rsa" && (asymmetricKeyDetails?.modulusLength ?? 0) >= 2_048;
+    } catch {
+      return false;
+    }
   }
 
   public get exchanges(): boolean {

@@ -64,13 +64,13 @@ export function entraCaller(claims: JWTPayload): EntraCaller | null {
 }
 
 /**
- * Whether a token grants a scope. A client asks Entra for it by its full name,
- * `api://<gateway>/mcp.tools`, and the token carries only `mcp.tools`: the
- * audience, already checked, says whose scope it is. The gateway starts only
- * with scopes `isEntraScope` takes, so what follows the last slash is the whole name.
+ * What a token grants, under every name a gateway may ask for it by. A client
+ * asks Entra for `api://<gateway>/mcp.tools`, and the token carries only
+ * `mcp.tools`: the full name is that of the audience the token was checked
+ * against, so a scope of one registration is never taken for another's.
  */
-export function entraGrants(grants: readonly string[], scope: string): boolean {
-  return grants.includes(scope.slice(scope.lastIndexOf("/") + 1));
+export function entraScopes(grants: readonly string[], audience: string): readonly string[] {
+  return grants.flatMap((grant) => [grant, `api://${audience}/${grant}`]);
 }
 
 /** Whether a scope is one a gateway registered under this client id can have: its short name, or its full one. */

@@ -131,7 +131,9 @@ mcp:
     scopes: ["api://<the gateway's client id>/mcp.tools"]
 ```
 
-The token carries only `mcp.tools`, and the gateway matches the two.
+The token carries only `mcp.tools`, and the gateway matches the two. The full name is asked of that
+registration's tokens alone. With more than one Entra tenant, use the short name, `mcp.tools`, which each tenant's own
+tokens can carry.
 
 ## Check it on your tenant
 

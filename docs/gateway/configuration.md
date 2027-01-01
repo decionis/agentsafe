@@ -197,7 +197,7 @@ filesystem that does not report changes.
 2. Wait for a `SECRET_ROTATED` line that names the secret.
 3. Only then revoke the old value.
 
-A file that is missing, is readable by others where that is checked, or holds a value that cannot be sent is
+A file that is missing, is readable by others where that is checked, or holds a value that cannot be sent, or a key that cannot sign, is
 refused with `SECRET_RELOAD_REFUSED`, and the gateway keeps using the old value. Look for that line when you
 replace a leaked credential. A request already being sent keeps the value it started with, and an
 access token already minted is used until it is due to be replaced.

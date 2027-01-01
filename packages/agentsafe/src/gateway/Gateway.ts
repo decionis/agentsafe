@@ -9,7 +9,6 @@ import {
   agentActor,
   agentContext,
   callerKey,
-  grantsAll,
   type AdmittedAgent,
   type AgentRefusal,
   type RefusedAgent,
@@ -1110,7 +1109,7 @@ export class Gateway {
       return this.agentRefusal(agent.refused, agent.agent);
     }
     const scopes = this.config.mcp?.oauth?.scopes ?? [];
-    if (agent !== null && !grantsAll(agent, scopes)) {
+    if (agent !== null && !scopes.every((scope) => agent.scopes.includes(scope))) {
       return this.agentRefusal("AGENT_SCOPE_INSUFFICIENT", agent.id);
     }
     const agents = this.agents;
@@ -1476,6 +1475,10 @@ export class Gateway {
       color: process.stdout.isTTY === true && env["NO_COLOR"] === undefined,
     };
     const sendable = (value: Buffer): boolean => Upstream.isHeaderValue(value.toString("utf8"));
+    const signsFor =
+      (token: OAuthTokenConfig | null | undefined) =>
+      (value: Buffer): boolean =>
+        token == null || OAuthTokenSource.accepts(token, value);
     let store: SecretStore | null = dependencies.secrets ?? null;
     const emitter = new LineEmitter(
       { stdout: io.stdout, stderr: io.stderr },
@@ -1558,13 +1561,16 @@ export class Gateway {
         enforcePermissions: config.production,
         // A secret is rotated under a running gateway, in a mounted file: it
         // watches the file, so a replaced credential stops being sent without
-        // a restart. One that could not travel as a header is refused, and
-        // the gateway goes on with the one it has.
+        // a restart. One that could not travel as a header, or sign, is
+        // refused, and the gateway goes on with the one it has.
         watch: true,
         accepts: {
+          DECIONIS_API_KEY: sendable,
           DOWNSTREAM_CREDENTIAL: sendable,
           [GATEWAY_TOKEN_SECRET]: sendable,
           [MCP_UPSTREAM_CREDENTIAL_SECRET]: sendable,
+          [UPSTREAM_CLIENT_KEY_SECRET]: signsFor(config.upstream.token),
+          [MCP_UPSTREAM_CLIENT_KEY_SECRET]: signsFor(config.mcp?.token),
         },
         readOnce: [MCP_SESSION_KEY_SECRET, ACCEPTANCE_KEY_SECRET],
       });
@@ -1885,6 +1891,7 @@ export class Gateway {
         agentToken: issuer.agentToken,
         clientClaim: issuer.clientClaim,
         provider: issuer.provider,
+        audience: issuer.audience,
         verifier: await Gateway.issuerKeys(
           issuer,
           `identity.issuers[${String(index)}]`,

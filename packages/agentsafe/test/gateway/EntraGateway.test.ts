@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT, type CryptoKey } from "jose";
@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Gateway } from "../../src/gateway/Gateway.js";
 import { GatewayConfigError } from "../../src/gateway/GatewayConfig.js";
 import { GatewayHttpServer } from "../../src/http/GatewayHttpServer.js";
-import { AgentIdentity, grantsAll } from "../../src/identity/AgentIdentity.js";
+import { AgentIdentity, type AdmittedAgent } from "../../src/identity/AgentIdentity.js";
 import { ENTRA_MAX_TOKEN_AGE_SECONDS, entraKeysUrl } from "../../src/identity/EntraTokens.js";
 import { WorkloadJwtVerifier } from "../../src/identity/WorkloadJwtVerifier.js";
 import {
@@ -43,12 +43,20 @@ let keys: { keys: Record<string, unknown>[] };
 const own = { azp: AGENT_APP, sub: "agent-object", oid: "agent-object", idtyp: "app" };
 const person = { azp: CLIENT_APP, sub: "pairwise", oid: PERSON, idtyp: "user", scp: "mcp.tools" };
 
-async function token(claims: Record<string, unknown>, ageMinutes = 5, lifeMinutes = 90) {
+async function token(
+  claims: Record<string, unknown>,
+  ageMinutes = 5,
+  lifeMinutes = 90,
+  from: { readonly issuer: string; readonly audience: string } = {
+    issuer: ISSUER,
+    audience: GATEWAY_APP,
+  },
+) {
   const now = Math.floor(Date.now() / 1_000);
   return await new SignJWT({ ver: "2.0", ...claims })
     .setProtectedHeader({ typ: "JWT", alg: "RS256", kid: "entra-1" })
-    .setIssuer(ISSUER)
-    .setAudience(GATEWAY_APP)
+    .setIssuer(from.issuer)
+    .setAudience(from.audience)
     .setIssuedAt(now - ageMinutes * MINUTE)
     .setNotBefore(now - ageMinutes * MINUTE)
     .setExpirationTime(now + (lifeMinutes - ageMinutes) * MINUTE)
@@ -93,6 +101,7 @@ describe("who an Entra token speaks for", () => {
       issuers: [
         {
           issuer: ISSUER,
+          audience: GATEWAY_APP,
           agentClaim: "sub",
           agentToken: null,
           clientClaim: null,
@@ -112,7 +121,7 @@ describe("who an Entra token speaks for", () => {
       id: "billing",
       onBehalfOf: null,
       delegatedUntil: null,
-      scopes: ["payments.write"],
+      scopes: ["payments.write", `api://${GATEWAY_APP}/payments.write`],
     });
   });
 
@@ -120,7 +129,7 @@ describe("who an Entra token speaks for", () => {
     expect(await admit({ ...person, roles: ["admin"] })).toMatchObject({
       id: "assistant",
       onBehalfOf: PERSON,
-      scopes: ["mcp.tools"],
+      scopes: ["mcp.tools", `api://${GATEWAY_APP}/mcp.tools`],
     });
   });
 
@@ -158,12 +167,17 @@ describe("who an Entra token speaks for", () => {
     expect(await admit(own, 26 * 60, 48 * 60)).toMatchObject({ refused: "AGENT_TOKEN_INVALID" });
   });
 
-  it("matches a scope asked for by its full name to the short one a token carries", () => {
-    const agent = (provider: "entra" | null) => ({ scopes: ["mcp.tools"], provider });
-    expect(grantsAll(agent("entra"), ["api://gateway/mcp.tools"])).toBe(true);
-    expect(grantsAll(agent("entra"), ["mcp.tools"])).toBe(true);
-    expect(grantsAll(agent("entra"), ["api://gateway/mcp.tools", "api://gateway/x"])).toBe(false);
-    expect(grantsAll(agent(null), ["api://gateway/mcp.tools"])).toBe(false);
+  it("grants a scope by its short name, and by the full name of its own registration alone", async () => {
+    const other = "aaaaaaaa-0000-4000-8000-000000000009";
+    for (const [claims, name] of [
+      [person, "mcp.tools"],
+      [{ ...own, roles: ["mcp.tools"] }, "mcp.tools"],
+    ] as const) {
+      const agent = (await admit(claims)) as AdmittedAgent;
+      expect(agent.scopes).toEqual([name, `api://${GATEWAY_APP}/${name}`]);
+      // The same name in another tenant's registration is another scope.
+      expect(agent.scopes).not.toContain(`api://${other}/${name}`);
+    }
   });
 });
 
@@ -211,8 +225,9 @@ describe("a gateway with Entra's agents", () => {
     options: {
       issuer?: Record<string, unknown>;
       others?: readonly Record<string, unknown>[];
-      upstreamToken?: Record<string, unknown>;
+      upstreamToken?: Record<string, unknown> | null;
       scopes?: readonly string[];
+      profile?: string;
     } = {},
   ) {
     const io = collectedIo();
@@ -231,13 +246,15 @@ describe("a gateway with Entra's agents", () => {
               ...(options.others ?? []),
             ],
           },
-          gateway: { upstreamToken: options.upstreamToken ?? onBehalfOf() },
+          ...(options.upstreamToken === null
+            ? {}
+            : { gateway: { upstreamToken: options.upstreamToken ?? onBehalfOf() } }),
           ...(options.scopes === undefined
             ? {}
             : {
                 mcp: {
                   upstream: "https://tools.example/mcp",
-                  profile: join(directory, "none.json"),
+                  profile: options.profile ?? join(directory, "none.json"),
                   oauth: { resource: "https://gateway.example/mcp", scopes: options.scopes },
                 },
               }),
@@ -300,6 +317,60 @@ describe("a gateway with Entra's agents", () => {
     const sent = upstream.seen.slice(before);
     expect(sent.map(({ headers }) => headers["authorization"])).toEqual(["Bearer for-erp"]);
     expect(JSON.stringify(sent)).not.toContain(presented);
+  });
+
+  it("takes a scope of one tenant's registration from that tenant's tokens alone", async () => {
+    const profile = join(directory, "tools.json");
+    writeFileSync(
+      profile,
+      JSON.stringify({
+        profile: "agent-safe.profile.mcp/1",
+        id: "tools/mcp/v1",
+        title: "Synthetic tools",
+        system: "tools.example",
+        tools: [
+          {
+            tool: "pay",
+            action: "payment.create",
+            operation: "payments.create",
+            summary: "Pay.",
+            target: "tools:payment:{id}",
+            consequential: ["id"],
+            arguments: { id: { type: "string", required: true, maxLength: 64 } },
+          },
+        ],
+      }),
+    );
+    const second = {
+      issuer: ISSUER.replace("11111111-", "99999999-"),
+      audience: "aaaaaaaa-0000-4000-8000-000000000009",
+    };
+    const before = readFileSync(agentsFile, "utf8");
+    const file = JSON.parse(before) as { agents: { id: string; tokens: unknown[] }[] };
+    file.agents
+      .find(({ id }) => id === "assistant")
+      ?.tokens.push({ issuer: second.issuer, actor: CLIENT_APP });
+    writeFileSync(agentsFile, JSON.stringify(file));
+    const sessionFor = async (gateway: Gateway, presented: string) =>
+      await gateway.mcpSubject({ authorization: `Bearer ${presented}` });
+    const ours = await token(person);
+    const theirs = await token(person, 5, 90, second);
+    const create2 = async (scope: string) =>
+      await create({
+        upstreamToken: null,
+        others: [{ ...second, provider: "entra" }],
+        scopes: [scope],
+        profile,
+      });
+    const qualified = await create2("api://aaaaaaaa-0000-4000-8000-000000000001/mcp.tools");
+    expect(await sessionFor(qualified, ours)).toMatchObject({ agent: { id: "assistant" } });
+    expect(await sessionFor(qualified, theirs)).toBe("AGENT_SCOPE_INSUFFICIENT");
+    // By its short name, it is asked of whichever tenant the token is from.
+    const short = await create2("mcp.tools");
+    for (const presented of [ours, theirs]) {
+      expect(await sessionFor(short, presented)).toMatchObject({ agent: { id: "assistant" } });
+    }
+    writeFileSync(agentsFile, before);
   });
 
   it("sends nothing for an agent's own token, and does not show it to Entra", async () => {
