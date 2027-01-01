@@ -52,6 +52,10 @@ export async function afterSignIn(started, ask) {
   throw new Error("nobody signed in");
 }
 
+/** Whether the person's token is made for the gateway. One for a planner's own API is not sent to it. */
+export const isPersonForGateway = ({ audience, signIn }) =>
+  signIn !== undefined && (signIn.audience ?? audience) === audience;
+
 export const admitted = ({ status, sent }) => status === 201 && sent.length === 1;
 export const why = ({ status, codes }) => `${status} ${codes}`.trim();
 

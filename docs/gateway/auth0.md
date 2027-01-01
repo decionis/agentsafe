@@ -88,7 +88,8 @@ outside the repository:
 ```
 
 `signIn` and `planner` are optional, and what they cover is then not checked. Where an application asks for a
-token for another API on the way, give it an `audience` of its own. It prints which claims each token has, and never
+token for another API on the way, give it an `audience` of its own. A `signIn` with one that is not the gateway's leaves
+that person's token unchecked at the gateway, so run once without it and once with. It prints which claims each token has, and never
 a token, an id or a secret.
 
 The reasoning is in [ADR 0022](../architecture/decisions/0022-identity-providers.md).
