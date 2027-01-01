@@ -148,8 +148,8 @@ upstream accepts. The gateway sets that one header on every request it forwards,
 of the file as its value (`Bearer …` for `authorization`, the bare key for `x-api-key`), and drops
 any value of it the caller sent, so an agent behind it never needs, and never sees, the
 credential. Both settings or neither; the file is an absolute path, opened as the secret
-`DOWNSTREAM_CREDENTIAL` with the same permission checks as every other secret file, watched, so a
-rotated file takes effect on the next request, and refused at start when its value cannot travel as
+`DOWNSTREAM_CREDENTIAL` with the same permission checks as every other secret file, watched
+([replacing a secret](#replacing-a-secret)), and refused at start when its value cannot travel as
 one header (empty, over 8 KiB, or holding a control character). The header must be one the gateway
 neither sets nor sends to the authority: not a hop-by-hop or framing header, not `Content-Type` or
 `Idempotency-Key` (both bound into the intent), not the principal header, and nothing under
@@ -174,8 +174,7 @@ the token alone. Self-hosted or hosted, in shadow or enforcement.
 The gateway drops any `AgentSafe-Gateway-Token` a caller sends, with or without a token of its own,
 so the header an upstream reads is only ever the gateway's. The file is an absolute path, opened as
 the secret `AGENTSAFE_GATEWAY_TOKEN` with the same rules as the credential's file: permission
-checks in production, watched on a hosted gateway, so a rotated file takes effect on the next
-request, and refused at start when it is missing, empty, over 8 KiB or holds a control character.
+checks in production, watched ([replacing a secret](#replacing-a-secret)), and refused at start when it is missing, empty, over 8 KiB or holds a control character.
 The token never reaches the intent, a report line, the evidence or the authority;
 `/_agentsafe/status` says only whether one is sent (`gateway_token`). The upstream's proof is
 fetched without it.
@@ -185,6 +184,26 @@ request within the gateway's bounds is forwarded, whatever the verdict would hav
 enforcement, a consequential request the authority allowed also carries
 `x-agent-safe-intent-hash`, `x-agent-safe-decision-id` and `x-agent-safe-dossier-id`. Compare the
 token in constant time, keep it with your other secrets, and accept two values while it rotates.
+
+### Replacing a secret
+
+The gateway watches its secret files: the upstream's credential, its own token, the Decionis API key, the
+MCP server's credential and the keys it signs in to a token server with. Replace a file, and the new value
+is used from the next request, with no restart. It usually takes under a second, and up to 30 seconds on a
+filesystem that does not report changes.
+
+1. Write the new value to another file in the same directory, then rename it over the old one.
+   A mounted Kubernetes Secret does this by itself.
+2. Wait for a `SECRET_ROTATED` line that names the secret.
+3. Only then revoke the old value.
+
+A file that is missing, is readable by others where that is checked, or holds a value that cannot be sent is
+refused with `SECRET_RELOAD_REFUSED`, and the gateway keeps using the old value. Look for that line when you
+replace a leaked credential. A request already being sent keeps the value it started with, and an
+access token already minted is used until it is due to be replaced.
+
+Restart the gateway to replace `mcp.sessionKeyFile`, an acceptance run's signing key, the holds key, or a secret given
+in an environment variable.
 
 ## Hosted
 

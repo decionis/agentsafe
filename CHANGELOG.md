@@ -3,6 +3,15 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime, fix: a self-hosted gateway takes up a replaced secret file without a restart, as its guide said it
+  did. Before, only a hosted gateway did, and the others went on sending the old credential. A replacement
+  that cannot be sent is refused, and the old value stays. **What to do:** if you replaced a credential
+  file and did not restart the gateway, restart it now or upgrade. If you delete secret files after start,
+  expect a `SECRET_RELOAD_REFUSED` line every 30 seconds.
+  [Replacing a secret](./docs/gateway/configuration.md#replacing-a-secret).
+
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 
 A security release. **Upgrade if gateways for different upstreams share `holds.dir`**, as the hosts of one

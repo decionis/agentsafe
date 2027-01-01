@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { CompositeSecretStore } from "../../src/secrets/CompositeSecretStore.js";
 import { EnvSecretStore } from "../../src/secrets/EnvSecretStore.js";
-import { FileSecretStore, MAX_SECRET_BYTES } from "../../src/secrets/FileSecretStore.js";
+import {
+  FileSecretStore,
+  MAX_SECRET_BYTES,
+  type FileSecretStoreOptions,
+} from "../../src/secrets/FileSecretStore.js";
 import type { SecretHandle } from "../../src/secrets/SecretHandle.js";
 import { collectedEvents } from "../support/Environment.js";
 
@@ -51,12 +55,7 @@ describe("EnvSecretStore", () => {
 describe("FileSecretStore", () => {
   const open = (
     files: Partial<Record<"DECIONIS_API_KEY" | "EXECUTOR_CALLER_TOKEN", string>>,
-    options: {
-      enforcePermissions?: boolean;
-      graceMs?: number;
-      pollMs?: number;
-      watch?: boolean;
-    } = {},
+    options: Omit<FileSecretStoreOptions, "files" | "events"> = {},
     lines: string[] = [],
   ): FileSecretStore =>
     FileSecretStore.open({
@@ -155,6 +154,35 @@ describe("FileSecretStore", () => {
       "synthetic-token-good",
     );
     expect(lines.some((line) => line.includes('"SECRET_RELOAD_REFUSED"'))).toBe(true);
+    store.close();
+  });
+
+  it("refuses a rotated value it was told not to accept, and leaves a name read once alone", async () => {
+    const lines: string[] = [];
+    const path = secretFile("synthetic-value-good");
+    const once = secretFile("synthetic-value-once");
+    const store = open(
+      { EXECUTOR_CALLER_TOKEN: path, DECIONIS_API_KEY: once },
+      {
+        accepts: { EXECUTOR_CALLER_TOKEN: (value) => value.toString().endsWith("good") },
+        readOnce: ["DECIONIS_API_KEY"],
+      },
+      lines,
+    );
+    writeFileSync(path, "synthetic-value-bad");
+    writeFileSync(once, "synthetic-value-changed");
+    expect(await store.reload("OPERATOR")).toEqual({
+      reason: "OPERATOR",
+      rotated: [],
+      refused: [{ name: "EXECUTOR_CALLER_TOKEN", code: "CONFIG_SECRET_INVALID" }],
+    });
+    const held = (name: "EXECUTOR_CALLER_TOKEN" | "DECIONIS_API_KEY") =>
+      store.get(name).use((value) => value.toString());
+    expect(held("EXECUTOR_CALLER_TOKEN")).toBe("synthetic-value-good");
+    expect(held("DECIONIS_API_KEY")).toBe("synthetic-value-once");
+    expect(lines.join("\n")).not.toContain("DECIONIS_API_KEY");
+    writeFileSync(path, "synthetic-value-also-good");
+    expect((await store.reload("OPERATOR")).rotated).toEqual(["EXECUTOR_CALLER_TOKEN"]);
     store.close();
   });
 
