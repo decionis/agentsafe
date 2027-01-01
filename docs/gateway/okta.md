@@ -4,13 +4,15 @@
 > against a live Okta organization yet.** Try it in shadow first.
 
 With `provider: okta`, the gateway reads Okta's access tokens by Okta's own rules: which application is asking, for
-which person, and which applications the work came through.
+which person, and which applications exchanged the token on the way.
 
 ## Set up Okta
 
-1. Use a **custom authorization server** (Security → API), such as `default`. The gateway refuses tokens from your
+1. Create a **custom authorization server** for the gateway alone (Security → API), with an audience of its own. Every token
+   from a server carries that server's one audience. On a server you share, such as `default`, a token an agent got
+   for another API is good at the gateway too, and whoever sees it there can use it. The gateway refuses tokens from your
    organization's own server, `https://<your Okta domain>` alone: Okta says those are for Okta to check.
-2. Note its audience. Every token from that server carries it.
+2. In its access policy, allow only the applications that should reach the gateway.
 3. For an agent that works on its own, create an **API Services** application with the Client Credentials grant, and a
    custom scope for it to ask for.
 4. For an agent that acts for a person, allow that application the **Token Exchange** grant.
@@ -22,8 +24,8 @@ version: 2
 identity:
   required: false # start here: docs/gateway/agent-identity.md#turn-it-on
   issuers:
-    - issuer: https://<your Okta domain>/oauth2/default
-      audience: api://default # the authorization server's audience
+    - issuer: https://<your Okta domain>/oauth2/<server id>
+      audience: api://agentsafe # the authorization server's audience
       provider: okta
   agents: /etc/agentsafe/agents.yaml
 ```
@@ -37,8 +39,8 @@ agents:
   - id: payment-agent
     owner: finance-platform
     tokens:
-      - { issuer: "https://<your Okta domain>/oauth2/default", subject: "<client ID>" } # on its own
-      - { issuer: "https://<your Okta domain>/oauth2/default", actor: "<client ID>" } # for a person, or handed work
+      - { issuer: "https://<your Okta domain>/oauth2/<server id>", subject: "<client ID>" } # on its own
+      - { issuer: "https://<your Okta domain>/oauth2/<server id>", actor: "<client ID>" } # for a person, or handed work
     allowed_actions: ["payment.*"]
     status: active
 ```
@@ -52,7 +54,11 @@ agents:
 | Handed from agent to agent         | nested `act`, the outermost being the `cid` | `cid`     | `uid`      |
 
 - `context.agent.on_behalf_of` is the Okta user ID. `sub` is often an email address, which can change.
-- Anything else is refused, a token with neither sign included.
+- Anything else is refused, a token with neither sign included. So is one bound to a key (DPoP): the gateway does not
+  check the proof.
+- **The application the person first signed in to is not in the token once another has exchanged it.** Okta names only the
+  ones that exchanged it, so suspending that first application does not stop what it handed on. Control which
+  applications may get a token to be exchanged in the access policy.
 - Okta writes each application that exchanged the token into `act`. List every one in the agents file
   ([work handed on](./agent-identity.md#when-one-agent-hands-work-to-another)). Okta allows five in a chain; the
   gateway takes four and refuses a longer one.
@@ -71,8 +77,8 @@ outside the repository:
 ```json
 {
   "provider": "okta",
-  "issuer": "https://<your Okta domain>/oauth2/default",
-  "audience": "api://default",
+  "issuer": "https://<your Okta domain>/oauth2/<server id>",
+  "audience": "api://agentsafe",
   "agent": {
     "clientId": "<agent app>",
     "secretFile": "/secure/agent.secret",

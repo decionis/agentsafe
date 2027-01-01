@@ -15,6 +15,7 @@ import {
   secret,
   why,
 } from "./livecheck/LiveGateway.mjs";
+import { providerRules } from "../packages/agentsafe/dist/identity/providers/IdentityProviders.js";
 
 const settings = readSettings(
   process.argv[2],
@@ -30,6 +31,9 @@ for (const name of ["issuer", "audience"]) {
   if (typeof settings[name] !== "string") fail(`Missing: ${name}`);
 }
 if (typeof settings.agent?.clientId !== "string") fail("Missing: agent.clientId");
+// Before a secret is sent there: the issuer is one the gateway would take.
+const rules = providerRules(settings.provider);
+if (rules.keysUrl(settings.issuer) === null) fail(`issuer: ${rules.issuerForm}`);
 
 const ask = async (path, form, app) => {
   const headers = {};
@@ -40,7 +44,12 @@ const ask = async (path, form, app) => {
     Object.assign(form, { client_id: app.clientId, client_secret: secret(app.secretFile) });
   }
   const url = `${settings.issuer}${provider[path]}`;
-  const response = await fetch(url, { method: "POST", headers, body: new URLSearchParams(form) });
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: new URLSearchParams(form),
+    redirect: "error",
+  });
   return await response.json();
 };
 const tokenFor = async (form, app) => {

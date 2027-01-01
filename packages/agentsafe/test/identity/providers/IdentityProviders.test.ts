@@ -36,6 +36,9 @@ describe("Okta's access tokens", () => {
       "http://acme.example/oauth2/default",
       "https://acme.example@evil.example/oauth2/default",
       "x https://acme.example/oauth2/default",
+      "https://ACME.example/oauth2/default",
+      "https://acme.example/oauth2/default".replace(".example", ".example."),
+      "https://acme..example/oauth2/default",
     ]) {
       expect(okta.keysUrl(issuer), issuer).toBeNull();
     }
@@ -106,6 +109,8 @@ describe("Auth0's access tokens", () => {
       "https://acme.example/x/",
       "http://acme.example/",
       "https://acme.example@evil.example/",
+      "https://ACME.example/",
+      "https://-acme.example/",
     ]) {
       expect(auth0.keysUrl(issuer), issuer).toBeNull();
     }
@@ -129,6 +134,27 @@ describe("Auth0's access tokens", () => {
     };
     expect(read(agent)).toEqual(expected);
     expect(read({ ...agent, gty: undefined })).toEqual(expected);
+  });
+
+  it("reads the tokens of an API that asks for agent claims", () => {
+    const service = { azp: "client1", sub: "client1", sub_profile: "service" };
+    expect(read(service)).toMatchObject({ application: "client1", person: null });
+    const agent = { sub: "agt_1", client_id: "client1", sub_profile: "ai_agent" };
+    const signedIn = { azp: "client1", sub: "auth0|jordan", sub_profile: "user" };
+    expect(read({ ...signedIn, act: agent })).toMatchObject({
+      application: "client1",
+      person: "auth0|jordan",
+      before: [],
+    });
+    const through = { ...agent, act: { sub: "agt_2", client_id: "planner", act: { sub: "spa" } } };
+    expect(read({ ...signedIn, act: through })).toMatchObject({ before: ["planner", "spa"] });
+    for (const act of [
+      { ...agent, client_id: "client2" },
+      { ...agent, client_id: 7 },
+      { ...agent, act: { sub: "agt_2", client_id: "" } },
+    ]) {
+      expect(read({ ...signedIn, act })).toBeNull();
+    }
   });
 
   it("reads a person's token in either profile, and the chain behind one", () => {
@@ -168,6 +194,15 @@ describe("Auth0's access tokens", () => {
       "an agent's own that someone acts for",
       { ...own, sub: "agt_1", sub_profile: "ai_agent", ...act("client1") },
     ],
+    [
+      "a person's id marked as an agent",
+      { ...person, sub_profile: "ai_agent", client_profile: "ai_agent" },
+    ],
+    [
+      "an agent's id with that one sign alone",
+      { azp: "app1", sub: "agt_1", sub_profile: "ai_agent" },
+    ],
+    ["its client's id as the subject, unmarked", { azp: "app1", sub: "app1" }],
     ["a person's id marked as a service", { ...person, sub_profile: "service" }],
     ["another application acting than the one it is for", { ...person, ...act("app2") }],
     [

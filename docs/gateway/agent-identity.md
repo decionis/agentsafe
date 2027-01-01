@@ -85,7 +85,8 @@ claims, and follow its page: [Entra](./entra.md), [Okta](./okta.md), [Auth0](./a
 
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
 and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours with a `provider`). You can name up to
-ten issuers. One cannot vouch for another's agents.
+ten issuers. One cannot vouch for another's agents. One bound to a key, with a `cnf` claim, is refused: the
+gateway does not check the proof.
 
 ## When one agent hands work to another
 
@@ -118,7 +119,7 @@ This is stricter than RFC 8693, which treats earlier agents as information only.
 If your provider lists a party that is not an agent, such as a proxy, add it to the file.
 
 **What it cannot see:** an agent that simply gives another its own token, and an agent in `sub` whose `sub` is not in
-your file. Microsoft Entra writes no chain.
+your file. Microsoft Entra writes no chain. Okta leaves out the application the person first signed in to.
 
 ## What is refused
 

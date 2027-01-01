@@ -49,14 +49,15 @@ agents:
 
 The application is `azp`, or `client_id` in the RFC 9068 profile.
 
-| The token is                        | How the gateway knows                             | The person |
-| ----------------------------------- | ------------------------------------------------- | ---------- |
-| An application's own                | `sub` is `<client ID>@clients`                    | nobody     |
-| An agent's own (Auth0 early access) | `sub_profile` is `ai_agent`                       | nobody     |
-| A person's, through an application  | `sub` is a user ID, such as `auth0\|123`          | `sub`      |
-| Handed from agent to agent          | nested `act`, the outermost being the application | `sub`      |
+| The token is                        | How the gateway knows                                                | The person |
+| ----------------------------------- | -------------------------------------------------------------------- | ---------- |
+| An application's own                | `sub` is `<client ID>@clients`                                       | nobody     |
+| An agent's own (Auth0 early access) | `sub_profile` is `ai_agent`, with `gty` or `client_profile` to agree | nobody     |
+| A person's, through an application  | `sub` is a user ID, such as `auth0\|123`                             | `sub`      |
+| Handed from agent to agent          | nested `act`, the outermost being the application                    | `sub`      |
 
-- Anything else is refused, and so is a token whose `gty` or `sub_profile` says something different.
+- Anything else is refused. So is a token whose `gty` or `sub_profile` says something different, and one bound to a key
+  (DPoP or mTLS): the gateway does not check the proof.
 - **Auth0 puts the app the person signed in to at the start of the chain,** a web page included. List it in the agents
   file as an `actor`, with the actions people may start from it.
   ([Work handed on](./agent-identity.md#when-one-agent-hands-work-to-another).) Auth0 allows ten in a chain; the gateway
@@ -65,8 +66,10 @@ The application is `azp`, or `client_id` in the RFC 9068 profile.
 
 ## Tokens for your API
 
-Use [`token_exchange`](./upstream-tokens.md#as-the-agent) with the API's identifier as `audience`. Auth0 does not sign
-in a client with `ES256`, so set `algorithm` to `RS256` or `PS256`, and `assertionAudience` to your issuer.
+Use [`token_exchange`](./upstream-tokens.md#as-the-agent), with your downstream API's identifier as `audience`. `clientId` is a
+Custom API client linked to the **gateway's** API: Auth0 lets no other exchange a token made for it. It works for an
+agent acting for a person, and not with an agent's own token. Auth0 does not sign in a client with `ES256`, so set
+`algorithm` to `RS256` or `PS256`, and `assertionAudience` to your issuer.
 
 ## Check it on your account
 

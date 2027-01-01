@@ -57,6 +57,12 @@ export function actorsBefore(claims: JWTPayload, application: string): readonly 
   if (chain === null || chain.some(({ iss }) => iss !== undefined && iss !== claims.iss)) {
     return null;
   }
-  const [acting, ...before] = chain;
-  return acting.sub === application ? before.map(({ sub }) => sub) : null;
+  // An agent can be named by an id of its own with its client beside it: the client is the application.
+  const [acting, ...before] = chain.map(({ sub, clientId }) =>
+    clientId === undefined ? sub : isText(clientId) ? clientId : null,
+  );
+  return acting === application && before.every(isText) ? before : null;
 }
+
+/** A host name as an issuer writes it: lower case, with a label on each side of every dot. */
+export const ISSUER_HOST = String.raw`[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+`;

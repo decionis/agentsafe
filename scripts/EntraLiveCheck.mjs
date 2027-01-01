@@ -44,6 +44,7 @@ async function ask(path, form) {
   const response = await fetch(`${authority}/oauth2/v2.0/${path}`, {
     method: "POST",
     body: new URLSearchParams(form),
+    redirect: "error",
   });
   return await response.json();
 }

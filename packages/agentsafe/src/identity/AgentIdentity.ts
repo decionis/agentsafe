@@ -346,6 +346,8 @@ export class AgentIdentity {
       const jwt = await issuer.verifier.verify(token);
       const expiresAt = Number(jwt.claims.exp) * 1_000;
       if (jwt.issuer !== issuer.issuer || !(expiresAt > this.options.clock())) return null;
+      // Bound to a key its holder must prove: no proof is asked for here, so it is not taken without one.
+      if (jwt.claims["cnf"] !== undefined) return null;
       return { issuer, jwt, expiresAt };
     } catch {
       return null;

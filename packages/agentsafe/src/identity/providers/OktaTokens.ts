@@ -1,13 +1,16 @@
-import { actorsBefore, isText, words, type ProviderRules } from "./ProviderRules.js";
+import { actorsBefore, ISSUER_HOST, isText, words, type ProviderRules } from "./ProviderRules.js";
 
 /** A custom authorization server, on Okta's domain or the organization's own. */
-const ISSUER = /^https:\/\/[a-z0-9.-]+\/oauth2\/[\w-]+$/i;
+const ISSUER = new RegExp(String.raw`^https://${ISSUER_HOST}/oauth2/[\w-]+$`);
 
 /**
  * Okta's access tokens, from a custom authorization server. `cid` names the
  * application in every one. `uid` is there only when a person is bound to the
  * token, and an application's own has its client id in `sub` as well: both
  * are asked for, so a token that lost one is not read as the other kind.
+ *
+ * `act` names each application that exchanged the token, and not the one the
+ * person first signed in to: that link is not in the token at all.
  *
  * The organization's own authorization server is not read: Okta says its
  * access tokens are for Okta alone to check.

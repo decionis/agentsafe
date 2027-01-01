@@ -179,6 +179,20 @@ describe("a gateway with agents from Okta and Auth0", () => {
     }
   });
 
+  it("refuses a token bound to a key, since it asks for no proof of it", async () => {
+    writeAgents();
+    const send = await listen(await create(both));
+    for (const [issuer, { own }] of [
+      [OKTA, okta],
+      [AUTH0, auth0],
+    ] as const) {
+      expect(await send(await sign(issuer, { ...own, cnf: { jkt: "a-key" } }))).toMatchObject({
+        codes: ["AGENT_TOKEN_INVALID"],
+        sent: 0,
+      });
+    }
+  });
+
   it("takes a token for the day it lasts, and no longer", async () => {
     writeAgents();
     const send = await listen(await create(both));
