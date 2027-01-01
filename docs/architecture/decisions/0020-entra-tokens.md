@@ -1,7 +1,8 @@
 # ADR 0020: Microsoft Entra's tokens are read by rules of their own
 
 Status: accepted as a preview, 2027-01-01. Builds on [ADR 0017](./0017-agent-identity.md) and
-[ADR 0018](./0018-short-lived-credentials.md). Not yet run against a live tenant.
+[ADR 0018](./0018-short-lived-credentials.md). Run against a live tenant the same day, for
+applications and a person; not for Entra agent identities.
 
 ## Problem
 

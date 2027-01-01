@@ -1,7 +1,9 @@
 # Microsoft Entra
 
-> Preview. Built from Microsoft's documentation and tested with tokens shaped as it describes. **It has not
-> been run against a live Entra tenant yet.** Try it in shadow first.
+> Preview. These settings can change in a minor release until this page says otherwise. Run against a live
+> Entra tenant on 1 January 2027: an application's own token, a person signing in through an application,
+> suspension, and both ways of getting your API a token. **Not tried yet:** Entra agent identities, managed
+> identities, guests, and MCP clients signing in by themselves.
 
 With `provider: entra`, the gateway reads Entra's access tokens by Entra's own rules: which application is
 asking, and for which person. It works for applications with a service principal, for Entra agent

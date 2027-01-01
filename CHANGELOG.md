@@ -7,8 +7,8 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 - Runtime, preview: [Microsoft Entra](./docs/gateway/entra.md). `provider: entra` on an identity issuer reads
   Entra's tokens by Entra's rules: the application, the person by object id, and a life of over an hour.
-  `grant: on_behalf_of` gets your API a token for the person an agent acts for. Needs `version: 2`. Not yet
-  run against a live tenant. Nothing to do.
+  `grant: on_behalf_of` gets your API a token for the person an agent acts for. Needs `version: 2`. Run
+  against a live tenant for applications and people, and not yet for Entra agent identities. Nothing to do.
 
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 
