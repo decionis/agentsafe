@@ -5,7 +5,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14098/badge)](https://www.bestpractices.dev/projects/14098)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 
-A policy firewall for AI agents' tool calls and API writes, with human approval.
+Open-source action authorization for AI agents' tool calls and API writes, with human approval.
 
 **Your agents act only within the authority you delegate.** Send their writes through AgentSafe:
 routine calls clear on your policy, exceptions wait for a person, and every decision leaves a
