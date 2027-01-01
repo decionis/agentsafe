@@ -479,8 +479,8 @@ Writes a starter policy, `policy.yaml` unless `--out` names another file, with c
 to change it. `--preset` chooses it: `coding` (database, GitHub and shell tools), `infrastructure`
 (kubectl, terraform, helm and cloud CLIs), `support` (Slack, email and tickets), `database`
 (hosted database MCP servers such as Supabase and Neon), `tracker` (issue-tracker MCP servers
-such as Linear and Jira), `payments` or `strict`
-([Policy presets](../quickstart/presets.md)). With no `--preset` it writes `payments`, the
+such as Linear and Jira), `payments`, `strict` or `platform` (Docker and Cloudflare MCP tools;
+see [Policy presets](../quickstart/presets.md)). With no `--preset` it writes `payments`, the
 demo's thresholds as rules (over 100000 minor units refused, over 10000 or a `DELETE` escalated, the
 rest allowed), and names the others. Another name is refused, listing the presets
 (`POLICY_PRESET_UNKNOWN`, exit `2`). An existing file is kept unless `--force` (`POLICY_FILE_EXISTS`,

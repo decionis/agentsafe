@@ -34,6 +34,7 @@ export const POLICY_PRESETS = [
   "tracker",
   "payments",
   "strict",
+  "platform",
 ] as const;
 export type PolicyPreset = (typeof POLICY_PRESETS)[number];
 
@@ -49,6 +50,8 @@ export const POLICY_PRESET_SUMMARIES: Readonly<Record<PolicyPreset, string>> = {
   tracker: "an agent working tickets through Linear or Jira MCP servers",
   payments: "the demo's refund thresholds",
   strict: "reads only; deletes and shell refused; every other write waits for a person",
+  platform:
+    "an agent managing containers and edge configuration through Docker and Cloudflare MCP tools",
 };
 
 export function isPolicyPreset(name: string): name is PolicyPreset {
@@ -72,6 +75,8 @@ export function presetPolicy(preset: PolicyPreset): string {
       return starterPolicy();
     case "strict":
       return strictPolicy();
+    case "platform":
+      return platformPolicy();
   }
 }
 
@@ -169,6 +174,124 @@ function sqlBoth(first: string, second: string): string[] {
 }
 
 const SQL_WRITE = "^\\s*(delete|update)\\b";
+
+function platformPolicy(): string {
+  const documentedCloudflareRead =
+    "^\\s*async\\s*\\(\\s*\\)\\s*=>\\s*\\{\\s*" +
+    "const\\s+response\\s*=\\s*await\\s+cloudflare\\.request\\(\\s*\\{\\s*" +
+    'method\\s*:\\s*"GET",\\s*path\\s*:\\s*`' +
+    "(?:/zones|/zones/\\$\\{[\\w.]+\\}|/zones/\\$\\{[\\w.]+\\}/dns_records(?:/\\$\\{[\\w.]+\\})?|/accounts/\\$\\{[\\w.]+\\}/workers/workers(?:/\\$\\{[\\w.]+\\})?|/accounts/\\$\\{[\\w.]+\\}/workers/scripts)" +
+    "`\\s*\\}\\s*\\)\\s*;\\s*return\\s+response\\.result\\s*;\\s*\\}\\s*$";
+
+  const cloudflareZoneDeleteMethod = "\\bmethod\\s*:\\s*[\"'`]DELETE[\"'`]";
+
+  const cloudflareZoneDeletePath = "\\bpath\\s*:\\s*[\"'`]\\/zones\\/[^/\"'`]+[\"'`]";
+  return (
+    header("platform", [
+      "For an agent that manages containers and edge configuration through Docker and Cloudflare MCP tools.",
+      "Tool rules inspect MCP tool names and arguments. They catch an agent's mistakes, not a crafted bypass.",
+      "Use appropriately restricted Docker permissions and Cloudflare API tokens to limit what the agent can actually do.",
+    ]) +
+    [
+      // ALLOW rules for approved read operations.
+      rule({
+        comment: "Cloudflare tools that inspect DNS records and Worker architecture.",
+        id: "platform-allow-cloudflare-reads",
+        name: "Allow inspection of DNS records and Worker architecture",
+        action: "AUTO_APPROVE",
+        priority: 600,
+        when: within(TOOL, ["dns_records", "workers_diagram", "search"]),
+      }),
+      rule({
+        comment: "Docker tools that list or inspect containers, images, and logs.",
+        id: "platform-allow-docker-reads",
+        name: "Allow listing and inspecting Docker containers, images and logs",
+        action: "AUTO_APPROVE",
+        priority: 600,
+        when: within(TOOL, [
+          "list_containers",
+          "inspect_container",
+          "container_logs",
+          "container_stats",
+          "container_processes",
+          "list_images",
+          "inspect_image",
+          "compose_ps",
+          "compose_logs",
+        ]),
+      }),
+      // ESCALATE rules for operational changes.
+      rule({
+        comment:
+          "Starting, stopping and restarting containers or pulling images changes Docker state.",
+        id: "platform-escalate-docker-changes",
+        name: "A person approves starting, stopping and restarting containers or pulling images",
+        action: "ESCALATE",
+        priority: 800,
+        when: within(TOOL, [
+          "start_container",
+          "stop_container",
+          "restart_container",
+          "pull_image",
+        ]),
+      }),
+      rule({
+        comment: "Cloudflare API writes wait for human approval.",
+        id: "platform-escalate-cloudflare-writes",
+        name: "A person approves Cloudflare API changes",
+        action: "ESCALATE",
+        priority: 800,
+        when: `{ all: [${within(TOOL, ["execute"])}, ${matches(
+          `${PARAMETERS}.code`,
+          '\\bmethod\\s*:\\s*"(?:POST|PUT|PATCH|DELETE)"',
+        )}] }`,
+      }),
+      rule({
+        comment: "Allow specific Cloudflare API reads through Code Mode.",
+        id: "platform-allow-cloudflare-code-reads",
+        name: "Allow listing zones, DNS records and Workers",
+        action: "AUTO_APPROVE",
+        priority: 600,
+        when: `{ all: [${within(TOOL, ["execute"])}, ${matches(
+          `${PARAMETERS}.code`,
+          '^\\s*async\\s*\\(\\)\\s*=>\\s*\\(await\\s+cloudflare\\.request\\(\\{\\s*method:\\s*"GET",\\s*path:\\s*"(?:/zones(?:/[^"/]+)?|/zones/[^"/]+/dns_records(?:/[^"/]+)?|/accounts/[^"/]+/workers/workers(?:/[^"/]+)?)"\\s*\\}\\)\\)\\.result\\s*$',
+        )}] }`,
+      }),
+      rule({
+        comment: "Allow documented Cloudflare Code Mode GET requests on approved paths.",
+        id: "platform-allow-cloudflare-documented-code-reads",
+        name: "Allow documented Cloudflare Code Mode reads",
+        action: "AUTO_APPROVE",
+        priority: 600,
+        when: `{ all: [${within(TOOL, ["execute"])}, ${matches(
+          `${PARAMETERS}.code`,
+          documentedCloudflareRead,
+        )}] }`,
+      }),
+      // BLOCK rules for destructive operations.
+      rule({
+        comment: "Removing volumes and pruning Docker resources can destroy data.",
+        id: "platform-block-docker-destruction",
+        name: "Refuse removing Docker volumes and pruning Docker resources",
+        action: "AUTO_REJECT",
+        priority: 900,
+        when: within(TOOL, ["remove_volume", "prune"]),
+      }),
+      rule({
+        comment: "Deleting an entire Cloudflare zone is refused outright.",
+        id: "platform-block-cloudflare-zone-delete",
+        name: "Refuse deletion of a Cloudflare zone",
+        action: "AUTO_REJECT",
+        priority: 950,
+        when: `{ all: [
+          ${within(TOOL, ["execute"])},
+          ${matches(`${PARAMETERS}.code`, cloudflareZoneDeleteMethod)},
+          ${matches(`${PARAMETERS}.code`, cloudflareZoneDeletePath)}
+        ] }`,
+      }),
+    ].join("")
+  );
+}
 
 function codingPolicy(): string {
   return (
