@@ -9,6 +9,8 @@ export interface Actor {
   readonly sub: string;
   /** Who named it, when the level says; the token's own issuer otherwise. */
   readonly iss: unknown;
+  /** The client the actor used, where the provider names it beside an agent's own id. */
+  readonly clientId: unknown;
 }
 
 /**
@@ -24,9 +26,9 @@ export function actorChain(act: unknown): readonly [Actor, ...Actor[]] | null {
   do {
     if (chain.length === MAX_ACTOR_CHAIN || typeof level !== "object" || level === null)
       return null;
-    const { sub, iss, act: before } = level as Record<string, unknown>;
+    const { sub, iss, client_id: clientId, act: before } = level as Record<string, unknown>;
     if (typeof sub !== "string" || sub.length === 0 || sub.length > 200) return null;
-    chain.push({ sub, iss });
+    chain.push({ sub, iss, clientId });
     level = before;
   } while (level !== undefined);
   return chain as [Actor, ...Actor[]];

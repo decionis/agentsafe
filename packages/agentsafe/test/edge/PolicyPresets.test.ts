@@ -33,7 +33,13 @@ writeFileSync(jwksFile, JSON.stringify(policyJwks(key)));
 
 type Own = Awaited<ReturnType<typeof startOwnPolicy>>;
 const running = new Map<PolicyPreset, Own>();
-
+const cloudflareExecuteCode = (properties: string) =>
+  `async () => {
+    const response = await cloudflare.request({
+      ${properties}
+    });
+    return response.result;
+  }`;
 beforeAll(async () => {
   for (const preset of POLICY_PRESETS) {
     const bundleFile = join(directory, `${preset}.jws`);
@@ -120,6 +126,7 @@ describe("the presets", () => {
       "tracker",
       "payments",
       "strict",
+      "platform",
     ]);
     expect(DEFAULT_POLICY_PRESET).toBe("payments");
     expect(presetPolicy("payments")).toBe(starterPolicy());
@@ -320,6 +327,116 @@ describe("strict", () => {
     [http("DELETE", "/v1/items/1"), "BLOCK"],
   ] as const)("%j → %s", async (call, expected) => {
     expect(await verdict("strict", call)).toBe(expected);
+  });
+});
+
+describe("platform: Cloudflare reads", () => {
+  it.each([
+    ["dns_records", { zone: "example.com" }, "ALLOW"],
+    ["workers_diagram", { script_name: "my-worker" }, "ALLOW"],
+    ["search", { code: 'async () => spec.paths["/zones"].get.summary' }, "ALLOW"],
+  ] as const)("%s %j → %s", async (name, args, expected) => {
+    expect(await verdict("platform", tool(name, args as JsonObject))).toBe(expected);
+  });
+});
+describe("platform: Cloudflare Code Mode", () => {
+  it.each([
+    // Documented Cloudflare GET requests using template paths.
+    [cloudflareExecuteCode('method: "GET", path: `/zones`'), "ALLOW"],
+    [cloudflareExecuteCode('method: "GET", path: `/zones/${zoneId}`'), "ALLOW"],
+    [cloudflareExecuteCode('method: "GET", path: `/zones/${zoneId}/dns_records`'), "ALLOW"],
+    [
+      cloudflareExecuteCode('method: "GET", path: `/zones/${zoneId}/dns_records/${recordId}`'),
+      "ALLOW",
+    ],
+    [
+      cloudflareExecuteCode('method: "GET", path: `/accounts/${accountId}/workers/workers`'),
+      "ALLOW",
+    ],
+    [
+      cloudflareExecuteCode(
+        'method: "GET", path: `/accounts/${accountId}/workers/workers/${workerId}`',
+      ),
+      "ALLOW",
+    ],
+    [
+      cloudflareExecuteCode('method: "GET", path: `/accounts/${accountId}/workers/scripts`'),
+      "ALLOW",
+    ],
+
+    // Zone deletion using the documented block-body format.
+    [cloudflareExecuteCode('method: "DELETE", path: `/zones/${zoneId}`'), "BLOCK"],
+
+    // The method and path appear in the opposite order.
+    [cloudflareExecuteCode('path: `/zones/${zoneId}`, method: "DELETE"'), "BLOCK"],
+    ['async () => (await cloudflare.request({ method: "GET", path: "/zones" })).result', "ALLOW"],
+    [
+      'async () => (await cloudflare.request({ method: "GET", path: "/zones/zone-123/dns_records" })).result',
+      "ALLOW",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "GET", path: "/accounts/account-123/workers/workers" })).result',
+      "ALLOW",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "GET", path: "/zones/zone-123" })).result',
+      "ALLOW",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "GET", path: "/zones/zone-123/dns_records/record-123" })).result',
+      "ALLOW",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "GET", path: "/accounts/account-123/workers/workers/worker-123" })).result',
+      "ALLOW",
+    ],
+    [cloudflareExecuteCode('method: "GET", path: `/zones/${await getZoneId()}`'), "ESCALATE"],
+    [
+      'async () => (await cloudflare.request({ method: "PATCH", path: "/zones/zone-123/dns_records/record-123", body: {} })).result',
+      "ESCALATE",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "POST", path: "/accounts/account-123/workers/scripts/my-worker/deployments", body: {} })).result',
+      "ESCALATE",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "DELETE", path: "/zones/zone-123/dns_records/record-123" })).result',
+      "ESCALATE",
+    ],
+    [
+      'async () => (await cloudflare.request({ method: "DELETE", path: "/zones/zone-123" })).result',
+      "BLOCK",
+    ],
+  ] as const)("%s → %s", async (code, expected) => {
+    expect(await verdict("platform", tool("execute", { code }))).toBe(expected);
+  });
+});
+describe("platform: Docker reads", () => {
+  it.each([
+    ["list_containers", {}, "ALLOW"],
+    ["inspect_container", { container: "api" }, "ALLOW"],
+    ["container_logs", { container: "api", tail: 50 }, "ALLOW"],
+    ["container_stats", { containers: ["api"] }, "ALLOW"],
+    ["container_processes", { container: "api" }, "ALLOW"],
+    ["list_images", {}, "ALLOW"],
+    ["inspect_image", { image: "nginx:latest" }, "ALLOW"],
+    ["compose_ps", { folder: "/srv/app" }, "ALLOW"],
+    ["compose_logs", { folder: "/srv/app" }, "ALLOW"],
+  ] as const)("%s %j → %s", async (name, args, expected) => {
+    expect(await verdict("platform", tool(name, args as JsonObject))).toBe(expected);
+  });
+});
+describe("platform: Docker changes", () => {
+  it.each([
+    ["start_container", { container: "api" }, "ESCALATE"],
+    ["stop_container", { container: "api" }, "ESCALATE"],
+    ["restart_container", { container: "api" }, "ESCALATE"],
+    ["pull_image", { image: "nginx:latest" }, "ESCALATE"],
+    ["remove_volume", { volume: "database-data" }, "BLOCK"],
+    ["prune", { what: "containers" }, "BLOCK"],
+    ["unknown_platform_tool", {}, "ESCALATE"],
+  ] as const)("%s %j → %s", async (name, args, expected) => {
+    expect(await verdict("platform", tool(name, args as JsonObject))).toBe(expected);
   });
 });
 

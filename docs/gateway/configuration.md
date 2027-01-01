@@ -189,8 +189,8 @@ token in constant time, keep it with your other secrets, and accept two values w
 
 The gateway watches its secret files: the upstream's credential, its own token, the Decionis API key, the
 MCP server's credential and the keys it signs in to a token server with. Replace a file, and the new value
-is used from the next request, with no restart. It usually takes under a second, and up to 30 seconds on a
-filesystem that does not report changes.
+is used from the next request, with no restart. It usually takes under a second, and up to 30 seconds
+where the system does not report the change.
 
 1. Write the new value to another file in the same directory, then rename it over the old one.
    A mounted Kubernetes Secret does this by itself.

@@ -1576,12 +1576,20 @@ describe("the forwarded bytes are the bytes the intent bound", () => {
     // execution would: the intent said one body, the bytes are another.
     const holder = (
       gateway as unknown as {
-        holder: {
-          hold: (id: string, r: InterceptedRequest, h: Record<string, string>) => void;
-          get: (id: string) => { request: InterceptedRequest } | undefined;
+        services: {
+          governed: {
+            enforcement: {
+              execution: {
+                holder: {
+                  hold: (id: string, r: InterceptedRequest, h: Record<string, string>) => void;
+                  get: (id: string) => { request: InterceptedRequest } | undefined;
+                };
+              };
+            };
+          };
         };
       }
-    ).holder;
+    ).services.governed.enforcement.execution.holder;
     const original = holder.hold.bind(holder);
     holder.hold = (id, r, h) =>
       original(id, { ...r, body: Buffer.from('{"amount":999999}', "utf8") }, h);
