@@ -9,7 +9,7 @@ import {
   LocalPresence,
 } from "@decionis/agent-safe-pipeline/testing";
 import { EgressError } from "../../src/egress/EgressError.js";
-import { demoPolicy } from "../../src/gateway/DemoAuthority.js";
+import { demoPolicy, startDemoAuthority } from "../../src/gateway/DemoAuthority.js";
 import {
   Gateway,
   GATEWAY_PREFIX,
@@ -954,6 +954,81 @@ describe("the gateway with durable holds", () => {
     await third.close();
   }, 30_000);
 
+  it("never runs at one upstream what was held for another, though they share a boundary and a directory", async () => {
+    await upstream.start();
+    await presence.start();
+    await authority.start();
+    const other = new UpstreamDouble();
+    await other.start();
+    const keyFile = join(root, "shared-key");
+    writeFileSync(keyFile, randomBytes(32).toString("base64url"), { mode: 0o600 });
+    const env = {
+      DECIONIS_API_KEY: LOCAL_AUTHORITY_API_KEY,
+      DECIONIS_API_URL: authority.baseUrl,
+      DECIONIS_ALLOW_INSECURE_LOOPBACK: "true",
+      DECIONIS_TENANT_ID: TENANT_ID,
+      AGENTSAFE_PRESENCE_MANAGED: "true",
+      AGENTSAFE_BOUNDARY_ID: "one-boundary",
+    };
+    const file = { version: 1, holds: { dir: join(root, "shared"), keyFile, ttlSeconds: 3_600 } };
+    const at = async (url: string): Promise<Gateway> =>
+      await Gateway.create(testConfig(url, { env, flags: { mode: "enforcement" }, file }), {
+        env,
+        io: collectedIo(),
+      });
+    const first = await at(upstream.baseUrl);
+    const second = await at(other.baseUrl);
+    const held = json(
+      (await first.govern(request("POST", "/payments", { amount: 500 }), "http.post")).body,
+    );
+    const intentId = String(held["intent_id"]);
+    const token = String(held["resume_token"]);
+    expect((await first.resume(intentId, token)).status).toBe(202);
+    await settle();
+    // Approved by now, and still not there for the other upstream's gateway.
+    expect(second.escalation(intentId, token)).toBe("ESCALATION_NOT_HELD");
+    expect((await second.resume(intentId, token)).status).toBe(404);
+    expect(other.seen).toHaveLength(0);
+    let resumed = await first.resume(intentId, token);
+    for (let attempt = 0; attempt < 6 && resumed.status === 202; attempt += 1) {
+      await settle();
+      resumed = await first.resume(intentId, token);
+    }
+    expect(resumed.status).toBe(201);
+    expect(other.seen).toHaveLength(0);
+    await first.close();
+    await second.close();
+    await other.stop();
+  }, 30_000);
+
+  it("stops the demo authority it started when the gateway is then refused", async () => {
+    const env = {};
+    let stopped = 0;
+    await expect(
+      Gateway.create(
+        {
+          ...testConfig(upstream.baseUrl, { env, flags: { mode: "shadow" } }),
+          holds: { dir: join(root, "no-key"), keyFile: join(root, "absent") },
+        },
+        {
+          env,
+          io: collectedIo(),
+          demoAuthority: async () => {
+            const demo = await startDemoAuthority();
+            return {
+              ...demo,
+              stop: async () => {
+                stopped += 1;
+                await demo.stop();
+              },
+            };
+          },
+        },
+      ),
+    ).rejects.toThrow("HOLD_KEY_UNREADABLE");
+    expect(stopped).toBe(1);
+  });
+
   it("runs an approved hold once when two replicas resume it at the same moment", async () => {
     await upstream.start();
     await presence.start();
@@ -1063,21 +1138,19 @@ describe("a retry after an INDETERMINATE result", () => {
     name: string | null,
     extra: Record<string, string> = {},
     flags: Record<string, unknown> = { mode: "enforcement" },
+    url = "https://shop.tenant.example",
   ): Promise<Gateway> {
     const live = { ...env, DECIONIS_API_URL: authority.baseUrl, ...extra };
     const file =
       name === null
         ? { version: 1 }
         : { version: 1, holds: { dir: join(root, name), keyFile: keyOf(name) } };
-    return await Gateway.create(
-      testConfig("https://shop.tenant.example", { env: live, flags, file }),
-      {
-        env: live,
-        io: collectedIo(),
-        upstreamFetch,
-        clock,
-      },
-    );
+    return await Gateway.create(testConfig(url, { env: live, flags, file }), {
+      env: live,
+      io: collectedIo(),
+      upstreamFetch,
+      clock,
+    });
   }
   function keyOf(name: string): string {
     const path = join(root, `${name}.key`);
@@ -1146,6 +1219,24 @@ describe("a retry after an INDETERMINATE result", () => {
     expect(headerOf(held, "agentsafe-retry-of")).toBeUndefined();
     script.length = 0;
     await gateway.close();
+  });
+
+  it("keeps one upstream's keys from another's, though their gateways share the store", async () => {
+    const shop = await replica("upstreams");
+    const other = await replica("upstreams", {}, undefined, "https://ledger.tenant.example");
+    script.push(503);
+    const unknown = await shop.govern(pay(50, "pay-apart"), "http.post");
+    expect(headerOf(unknown, "agentsafe-execution")).toBe("INDETERMINATE");
+    for (const amount of [51, 50]) {
+      const answer = await other.govern(pay(amount, "pay-apart"), "http.post");
+      expect(answer.status).toBe(201);
+      expect(headerOf(answer, "agentsafe-retry-of")).toBeUndefined();
+    }
+    // Settled there, and still unknown here.
+    const retried = await shop.govern(pay(50, "pay-apart"), "http.post");
+    expect(headerOf(retried, "agentsafe-retry-of")).toBe(headerOf(unknown, "agentsafe-dossier-id"));
+    await shop.close();
+    await other.close();
   });
 
   it("refuses the same key with another request, and the upstream and authority never hear of it", async () => {

@@ -1376,7 +1376,7 @@ export class Gateway {
     if (agent !== null && "refused" in agent) {
       return { refused: this.agentRefusal(agent.refused, agent.agent) };
     }
-    const held = this.holds.get(intentId);
+    const held = this.heldHere(intentId);
     const owner =
       held === undefined
         ? (this.localDecisions.get(intentId)?.caller ?? null)
@@ -1400,9 +1400,14 @@ export class Gateway {
     return await this.agents.stands(resumed.agent, captured.intent.action);
   }
 
-  /** An idempotency key as attempts are kept under it: each verified caller's keys are its own. */
-  private static attemptKey(key: string, caller: string | null): string {
-    return caller === null ? key : `${caller}\n${key}`;
+  /**
+   * An idempotency key as attempts are kept under it: each upstream's keys
+   * are its own, for a directory of attempts can be shared, and so are each
+   * verified caller's.
+   */
+  private attemptKey(key: string, caller: string | null): string {
+    const { url, system } = this.config.upstream;
+    return JSON.stringify([url, system, caller, key]);
   }
 
   /**
@@ -1439,6 +1444,21 @@ export class Gateway {
   public static async create(
     config: GatewayConfig,
     dependencies: GatewayDependencies = {},
+  ): Promise<Gateway> {
+    const started: { demo: DemoAuthorityHandle | null } = { demo: null };
+    try {
+      return await Gateway.assemble(config, dependencies, started);
+    } catch (error) {
+      // The demo authority listens, so one started for a gateway that is then refused is stopped.
+      await started.demo?.stop();
+      throw error;
+    }
+  }
+
+  private static async assemble(
+    config: GatewayConfig,
+    dependencies: GatewayDependencies,
+    started: { demo: DemoAuthorityHandle | null },
   ): Promise<Gateway> {
     const env = dependencies.env ?? process.env;
     const clock = dependencies.clock ?? (() => Date.now());
@@ -1639,6 +1659,7 @@ export class Gateway {
       config.authority.kind === "LOCAL"
         ? await (dependencies.demoAuthority ?? startDemoAuthority)()
         : null;
+    started.demo = demo;
     // Your own policy asks no one: the gate it never calls points at a port
     // nothing listens on, so even a fault would not reach Decionis.
     const ownPolicy = config.authority.ownPolicy;
@@ -2632,7 +2653,7 @@ export class Gateway {
     if (this.resolver === null) return null;
     const presented = idempotencyKeyOf(request);
     if (presented === null) return null;
-    const key = Gateway.attemptKey(presented, caller);
+    const key = this.attemptKey(presented, caller);
     return { key, digest: retryDigest(request), retryOf: this.attempts.find(key) ?? null };
   }
 
@@ -2675,7 +2696,7 @@ export class Gateway {
   ): string | undefined {
     const key = idempotencyKeyOf(request);
     if (key === null) return undefined;
-    const earlier = this.attempts.find(Gateway.attemptKey(key, caller));
+    const earlier = this.attempts.find(this.attemptKey(key, caller));
     if (earlier === undefined || earlier.requestDigest !== retryDigest(request)) return undefined;
     return earlier.reservationKey;
   }
@@ -2696,7 +2717,7 @@ export class Gateway {
   ): void {
     const presented = idempotencyKeyOf(request);
     if (presented === null) return;
-    const key = Gateway.attemptKey(presented, this.callerOf(captured));
+    const key = this.attemptKey(presented, this.callerOf(captured));
     const digest = retryDigest(request);
     if (outcome === "DEFINITE") {
       this.attempts.forget(key, digest);
@@ -4176,7 +4197,7 @@ export class Gateway {
       });
     }
     // One answer takes the hold: a second answer, or a resume, finds it gone.
-    const claimed = this.holds.claim(intentId);
+    const claimed = this.heldHere(intentId) === undefined ? undefined : this.holds.claim(intentId);
     this.metrics.held.set(this.holds.sweep());
     // Not a request this gateway holds: a call `/mcp` holds, when it serves one.
     if (claimed === undefined && this.mcpLocal !== null) {
@@ -4880,12 +4901,24 @@ export class Gateway {
   }
 
   /**
+   * The hold under an id, when it was made for this gateway's upstream. A
+   * directory of holds can be shared, and what was approved for one upstream
+   * is never run at another: it is answered as one that is not there.
+   */
+  private heldHere(intentId: string): HeldEscalation | undefined {
+    const entry = this.holds.get(intentId);
+    const target = entry?.captured.intent.downstreamTarget;
+    const { url, system } = this.config.upstream;
+    return target?.endpoint === url && target.system === system ? entry : undefined;
+  }
+
+  /**
    * The hold under an id, for the caller presenting its token. A refusal is
    * linked to the evidence stream, because a wrong token for a live hold is
    * someone who read an intent id and is not its caller.
    */
   private heldFor(intentId: string, resumeToken: string | null): HeldEscalation | HoldRefusal {
-    const entry = this.holds.get(intentId);
+    const entry = this.heldHere(intentId);
     if (entry === undefined) return "ESCALATION_NOT_HELD";
     if (
       resumeToken === null ||

@@ -3,6 +3,23 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Library 1.10.1, runtime 1.10.1 — 2027-01-01
+
+A security release. **Upgrade if gateways for different upstreams share `holds.dir`**, as the hosts of one
+`agentsafe intercept` do. The library is unchanged apart from its version, and Govern stays at 2.3.2.
+
+- Runtime, security fix: a held request runs only at the upstream it was held for. Gateways that share
+  `holds.dir`, a tenant and a configured `boundary.id` could resume each other's holds, so a write a person
+  approved for one upstream could be sent to another. Without a configured `boundary.id`, the send was
+  refused with `BOUNDARY_MISMATCH`. Affected: runtime 0.8.0 to 1.10.0, with `holds` set. Replicas of one
+  gateway, which have the same upstream, still resume each other's holds. **What to do:** upgrade.
+- Runtime, fix: an idempotency key's retry record links only requests to one upstream. Gateways that share
+  `holds.dir` and a tenant shared these records, with or without `boundary.id`, so one could refuse a
+  write with `409 IDEMPOTENCY_KEY_REUSED`, or label it a retry, because of another's. Affected: runtime
+  0.8.0 to 1.10.0. **What to do:** before you upgrade, settle any write whose outcome is unknown, for it is
+  not linked to its retry afterwards.
+- Runtime: a gateway that is refused at start stops the local demo authority it had started. Nothing to do.
+
 ## Library 1.10.0, runtime 1.10.0 — 2027-01-01
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),

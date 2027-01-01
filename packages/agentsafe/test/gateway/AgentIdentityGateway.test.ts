@@ -529,12 +529,12 @@ describe("agent identity at the gateway", () => {
 
   it("keeps each agent's idempotency keys its own", async () => {
     const { url, gateway } = await start();
-    const attempts = (
-      gateway as unknown as {
-        attempts: { record(key: string, attempt: unknown): boolean };
-      }
-    ).attempts;
-    attempts.record(`${JSON.stringify(["billing", CORP, null])}\norder-1`, {
+    const inside = gateway as unknown as {
+      attemptKey(key: string, caller: string | null): string;
+      attempts: { record(key: string, attempt: unknown): boolean };
+    };
+    const billings = inside.attemptKey("order-1", JSON.stringify(["billing", CORP, null]));
+    inside.attempts.record(billings, {
       requestDigest: "another request",
       intentId: "i",
       decisionId: null,

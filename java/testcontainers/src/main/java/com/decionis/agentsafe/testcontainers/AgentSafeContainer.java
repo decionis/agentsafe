@@ -34,7 +34,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 public class AgentSafeContainer extends GenericContainer<AgentSafeContainer> {
   /** The released image this module was tested with. */
-  public static final String DEFAULT_IMAGE = "ghcr.io/decionis/agentsafe:1.10.0";
+  public static final String DEFAULT_IMAGE = "ghcr.io/decionis/agentsafe:1.10.1";
   /** The environment variable that names another image. */
   public static final String IMAGE_VARIABLE = "AGENTSAFE_IMAGE";
   /** The port the gateway listens on inside the container. */
