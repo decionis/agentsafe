@@ -12,7 +12,6 @@
   "packages/agentsafe/src/config/ExecutorConfig.ts": 1049,
   "packages/agentsafe/src/edge/PolicyPresets.ts": 1166,
   "packages/agentsafe/src/egress/TcpClient.ts": 556,
-  "packages/agentsafe/src/gateway/GatewayConfig.ts": 3053,
   "packages/agentsafe/src/http/GatewayHttpServer.ts": 557,
   "packages/agentsafe/src/service/TrustedExecutorService.ts": 1945,
   "packages/agentsafe/test/acceptance/AcceptanceReport.test.ts": 543,
