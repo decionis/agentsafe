@@ -3,7 +3,14 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.11.0, runtime 1.11.0 — 2027-01-08
+
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise).
+**Before you upgrade,** read the steps below if agents present tokens that act for someone, or if you run
+`agentsafe intercept` with `holds.dir` or `evidence.journalDir` set: both change what an existing setup does.
+**Upgrade to replace a leaked credential without a restart:** until now a self-hosted gateway went on sending
+the old one. Agent identity now covers work one agent hands to another, and reads Microsoft Entra's tokens.
+Everything else starts as before. The library is unchanged apart from its version, and Govern stays at 2.3.2.
 
 - Runtime, preview: with [agent identity](./docs/gateway/agent-identity.md#when-one-agent-hands-work-to-another), work handed from one agent
   to another is held to what every agent in the chain may do. Each must be in the agents file and active, and the
