@@ -141,7 +141,9 @@ describe("a gateway with a content guardrail", () => {
     ["deep in a long body", json({ note: "ok", pad, x: nested(ATTACK, 65) }), {}, "BLOCK"],
     [
       "after something deep",
-      json({ note: "ok", pad, x: nested(0, 9_000), y: ATTACK }),
+      Buffer.from(
+        `{"pad":[${pad.join()}],"x":${"[".repeat(9_000)}${"]".repeat(9_000)},"y":"${ATTACK}"}`,
+      ),
       {},
       "BLOCK",
     ],

@@ -8,9 +8,10 @@ describe("the whole text of a request, for a guardrail", () => {
   it("reads every string however deep, in document order", () => {
     const value = { a: "one", b: nested("two", 5_000), c: [{ d: "three" }, "four"], e: null };
     expect(GuardrailText.ofJson(value, 1_000)).toBe("one\ntwo\nthree\nfour");
-    expect(GuardrailText.ofBody(Buffer.from(JSON.stringify(value)), 1_000)).toBe(
-      "one\ntwo\nthree\nfour",
-    );
+    // Written out: in Node 22, `JSON.stringify` cannot go this deep, and a caller need not use it.
+    const deep = `${"[".repeat(5_000)}"two"${"]".repeat(5_000)}`;
+    const text = `{"a":"one","b":${deep},"c":[{"d":"three"},"four"],"e":null}`;
+    expect(GuardrailText.ofBody(Buffer.from(text), 1_000)).toBe("one\ntwo\nthree\nfour");
   });
 
   it("reads both values of a name given twice", () => {
