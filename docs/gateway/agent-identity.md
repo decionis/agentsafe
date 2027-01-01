@@ -121,7 +121,7 @@ If your provider lists a party that is not an agent, such as a proxy, add it to 
 
 **What it cannot see:** an agent that simply gives another its own token, and an agent in `sub` whose `sub` is not in
 your file. Microsoft Entra writes no chain. Okta leaves out the application the person first signed in to,
-and Keycloak's standard token exchange leaves out everyone before the agent.
+and tokens from Keycloak's standard token exchange, which leave out everyone before the agent, are refused.
 
 ## What is refused
 

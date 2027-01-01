@@ -24,7 +24,7 @@ const settings = readSettings(
 const PROVIDERS = {
   okta: { token: "/v1/token", device: "/v1/device/authorize", basic: true },
   auth0: { token: "oauth/token", device: "oauth/device/code", basic: false },
-  // Its exchange writes no chain, so work handed on cannot be told from work done: see keycloak.md.
+  // Its exchange writes no chain, so what it issues has to be refused: see keycloak.md.
   keycloak: {
     token: "/protocol/openid-connect/token",
     device: "/protocol/openid-connect/auth/device",
@@ -136,6 +136,12 @@ try {
           ),
         )
       : null;
+  const handedPerson =
+    provider.chainless && settings.planner && person !== null
+      ? await live.obtain("The planner's token, exchanged from a person's", async () =>
+          exchange(settings.planner, person),
+        )
+      : null;
   console.log("");
   const issuer = {
     issuer: settings.issuer,
@@ -158,13 +164,13 @@ try {
       const answer = await send(token);
       live.record(name, admitted(answer), why(answer));
     }
-    if (handedOwn !== null) {
-      const answer = await send(handedOwn);
-      live.record(
-        "the planner's account is not taken for a person",
-        answer.codes === "AGENT_TOKEN_INVALID",
-        why(answer),
-      );
+    for (const [name, token] of [
+      ["the planner's account is not taken for a person", handedOwn],
+      ["a person's token that hides who handed it on is refused", handedPerson],
+    ]) {
+      if (token === null) continue;
+      const answer = await send(token);
+      live.record(name, answer.codes === "AGENT_TOKEN_INVALID", why(answer));
     }
     if (own !== null) {
       agents({ agent: { status: "suspended" } });

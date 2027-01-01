@@ -19,7 +19,8 @@ function applicationOf(claims: JWTPayload): string | null {
  * `<client id>@clients`. Where the API asks for agent claims, `sub` is the
  * client id or an agent's id, and `sub_profile` says which; an agent's needs a
  * second sign, since a rule in the tenant could write that one claim on a
- * person's token. A person's id has a `|` in it, and is never an agent's.
+ * person's token. A person's id has a `|` in it, and is never an agent's; nor is
+ * another application's `@clients`.
  */
 function isOwn(claims: JWTPayload, application: string, byApplication: boolean): boolean {
   const { sub } = claims;
@@ -29,6 +30,7 @@ function isOwn(claims: JWTPayload, application: string, byApplication: boolean):
   return (
     profile === AGENT_PROFILE &&
     sub?.includes("|") === false &&
+    !sub.endsWith("@clients") &&
     (byApplication || words(claims["client_profile"]).includes(AGENT_PROFILE))
   );
 }

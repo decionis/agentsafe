@@ -203,11 +203,15 @@ describe("a gateway with agents from Okta and Auth0", () => {
     const claims = { typ: "Bearer", azp: "worker", sub: "an-account" };
     for (const [extra, expected] of [
       [{ client_id: "worker" }, { sent: 1 }],
-      [{ sid: "a-session" }, { sent: 1 }],
-      [{ act: { sub: "the-workers-account", client_id: "worker" } }, { sent: 1 }],
+      [{ sid: "a-session", preferred_username: "mira" }, { sent: 1 }],
+      [{ sid: "a-session" }, { codes: ["AGENT_TOKEN_INVALID"], sent: 0 }],
+      [
+        { preferred_username: "mira", act: { sub: "the-workers-account", client_id: "worker" } },
+        { sent: 1 },
+      ],
       [{}, { codes: ["AGENT_TOKEN_INVALID"], sent: 0 }],
       [
-        { sid: "a-session", typ: "ID" },
+        { sid: "a-session", preferred_username: "mira", typ: "ID" },
         { codes: ["AGENT_TOKEN_INVALID"], sent: 0 },
       ],
     ] as const) {

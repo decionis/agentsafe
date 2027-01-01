@@ -148,6 +148,9 @@ describe("Auth0's access tokens", () => {
     });
     const through = { ...agent, act: { sub: "agt_2", client_id: "planner", act: { sub: "spa" } } };
     expect(read({ ...signedIn, act: through })).toMatchObject({ before: ["planner", "spa"] });
+    // Another application's account is not this one's agent, whatever the other claims say.
+    const other = { ...agent, sub: "client2@clients", gty: "client-credentials" };
+    expect(read(other)).toBeNull();
     for (const act of [
       { ...agent, client_id: "client2" },
       { ...agent, client_id: 7 },
@@ -255,6 +258,7 @@ describe("Keycloak's access tokens", () => {
       "https://id.acme.example:8443/realms/agents",
       "https://id.acme.example/realms/agents".replace("id.acme.example", "keycloak"),
       "https://acme.example/auth/realms/agents_2",
+      "https://acme.example/auth.v2/realms/agents.eu",
     ]) {
       expect(keycloak.keysUrl(issuer)).toBe(`${issuer}/protocol/openid-connect/certs`);
     }
@@ -263,6 +267,11 @@ describe("Keycloak's access tokens", () => {
       "https://id.acme.example/realms/agents/",
       "https://id.acme.example/realms/",
       "https://id.acme.example/realms/../admin",
+      "https://id.acme.example/realms/..",
+      "https://id.acme.example/../realms/agents",
+      "https://id.acme.example/realms/agents".replace("id.", "id.."),
+      "https://id.acme.example/realms/agents".replace("id.", "id-."),
+      "https://id.acme.example:8443/realms/agents".replace("8443", "99999"),
       "http://id.acme.example/realms/agents",
       "https://ID.acme.example/realms/agents",
       "https://id.acme.example@evil.example/realms/agents",
@@ -282,7 +291,11 @@ describe("Keycloak's access tokens", () => {
     expect(read(person)).toMatchObject({ application: "app", person: person.sub, before: [] });
     const allowed = { ...person, may_act: delegated.act };
     expect(read(allowed)).toMatchObject({ application: "app", person: person.sub });
-    expect(read(delegated)).toMatchObject({
+    for (const jti of ["onrtac:1", "onrtdg:1", "onrtrt:1", "an-id-in-another-form"]) {
+      expect(read({ ...person, jti }), jti).toMatchObject({ person: person.sub });
+    }
+    expect(read({ ...own, jti: "trrtcc:1" })).toMatchObject({ application: "worker" });
+    expect(read({ ...delegated, jti: "trrtte:1" })).toMatchObject({
       application: "planner",
       person: person.sub,
       before: [],
@@ -298,7 +311,17 @@ describe("Keycloak's access tokens", () => {
       "another application's account, which an exchange leaves where a person's would be",
       { ...sessionless, azp: "worker", preferred_username: "service-account-planner" },
     ],
-    ["the same without its name", { ...sessionless, azp: "worker", preferred_username: undefined }],
+    [
+      "another application's account in a session, without its name",
+      { ...person, azp: "worker", preferred_username: undefined },
+    ],
+    ["an application's own, in a session", { ...person, jti: "trrtcc:1" }],
+    ["a person who was never there", { ...person, jti: "onrtna:1" }],
+    ["work handed on by an application it does not name", { ...person, jti: "onrtte:1" }],
+    [
+      "an exchanged account without its name",
+      { ...sessionless, azp: "worker", preferred_username: undefined },
+    ],
     [
       "an application's account in a session",
       { ...person, preferred_username: "Service-Account-x" },

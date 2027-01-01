@@ -14,7 +14,8 @@ claim and value that only an application's own token has, and neither provider a
 - **Auth0** has `gty` in one token profile and not in the other. Its tokens last a day by default, and the gateway took
   none over an hour old.
 
-- **Keycloak** marks an application's own token by repeating its client ID, and a person's by a session. Where one
+- **Keycloak** marks an application's own token by repeating its client ID, and a person's by a session and a
+  username. Where one
   application exchanges another's own token, neither is there, and `sub` is the first one's account: the settings would
   take it for a person.
 
@@ -40,7 +41,9 @@ Okta and Auth0 write the chain of applications into `act`. Entra does not, and K
 
 ## Limits
 
-- Keycloak's standard exchange hides who handed work on, and nothing in the token shows it. The guide says to keep it off.
+- Keycloak's standard exchange hides who handed work on, so what it issues is refused. The only mark is how `jti` starts,
+  which Keycloak does not promise and a refresh removes. It refuses and never admits, and the guide says to keep exchange off.
+- Whoever can edit a Keycloak client's mappers can name any agent. The guide says so; the gateway cannot tell.
 - Okta does not name the application a person first signed in to once another exchanges the token, so that link of the
   chain is missing and nothing in the token says so.
 - An application that hands on its own work, with no person, is refused.
