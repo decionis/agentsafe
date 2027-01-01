@@ -13,6 +13,7 @@ import {
   signPolicy,
   starterPolicy,
 } from "../../src/edge/PolicyBundle.js";
+import { statedDelegators } from "../../src/identity/AgentIdentity.js";
 import { Gateway, type GatewayDependencies } from "../../src/gateway/Gateway.js";
 import type { ExposureLedger } from "../../src/exposure/ExposureLedger.js";
 import { GatewayConfigError, LOCAL_TENANT_ID } from "../../src/gateway/GatewayConfig.js";
@@ -91,6 +92,10 @@ function writeAgents(overrides: Record<string, AgentOverride> = {}): void {
         agent("billing", [{ issuer: CORP, subject: "app-billing" }]),
         agent("release", [{ issuer: PLATFORM, actor: "release-assistant" }]),
         agent("helper", [{ issuer: PLATFORM, subject: "app-helper" }]),
+        agent("planner", [
+          { issuer: PLATFORM, actor: "planner" },
+          { issuer: PLATFORM, subject: "app-planner" },
+        ]),
       ],
     }),
   );
@@ -101,6 +106,28 @@ const release = () =>
   token(
     platform.key,
     { sub: "jordan@company.example", act: { sub: "release-assistant" } },
+    { iss: PLATFORM },
+  );
+
+/** The release agent's token, its work handed to it by these agents, the nearest first. */
+const through = (before: readonly unknown[], sub = "jordan@company.example") =>
+  token(
+    platform.key,
+    {
+      sub,
+      act: {
+        sub: "release-assistant",
+        ...(before.reduceRight<object | undefined>(
+          (act, name) => ({
+            act: {
+              ...(typeof name === "string" ? { sub: name } : (name as object)),
+              ...act,
+            },
+          }),
+          undefined,
+        ) ?? {}),
+      },
+    },
     { iss: PLATFORM },
   );
 
@@ -590,6 +617,279 @@ describe("agent identity at the gateway", () => {
     expect(await send(url, { token: sam })).toMatchObject(block);
     const helper = await token(platform.key, { sub: "app-helper" }, { iss: PLATFORM });
     expect(await send(url, { token: helper })).toMatchObject(block);
+  });
+
+  describe("when one agent hands its work to another", () => {
+    const person = ["planner"];
+
+    it("gives the next agent no more than the one before it may do, in enforcement and in shadow", async () => {
+      for (const mode of ["enforcement", "shadow"]) {
+        const { url } = await start({ mode });
+        // Begun for a person, and begun by the planner as itself.
+        for (const handed of [await through(person), await through([], "app-planner")]) {
+          writeAgents();
+          expect(await send(url, { token: handed })).toMatchObject({ status: 201, sent: 1 });
+          writeAgents({ planner: { actions: ["notes.*"] } });
+          expect(await send(url, { token: handed })).toMatchObject({
+            status: 403,
+            codes: ["AGENT_DELEGATOR_ACTION_FORBIDDEN"],
+            sent: 0,
+          });
+          expect(await send(url, { token: handed, path: "/notes" })).toMatchObject({ sent: 1 });
+          // Nor does handing it on give the planner's own limits away.
+          writeAgents({ release: { actions: ["notes.*"] } });
+          expect(await send(url, { token: handed })).toMatchObject({
+            codes: ["AGENT_ACTION_FORBIDDEN"],
+            sent: 0,
+          });
+        }
+      }
+      writeAgents();
+    });
+
+    it("knows the agent a chain began with by either of its names in the file", async () => {
+      const { url } = await start();
+      // `planner` is listed as an actor alone under this name.
+      const handed = await through([], "planner");
+      expect(await send(url, { token: handed })).toMatchObject({ status: 201 });
+      writeAgents({ planner: { status: "suspended" } });
+      expect(await send(url, { token: handed })).toMatchObject({
+        codes: ["AGENT_DELEGATOR_SUSPENDED"],
+        sent: 0,
+      });
+      // One name that two agents have says nothing about which of them it was.
+      const both = JSON.parse(readFileSync(agentsFile, "utf8")) as {
+        agents: { id: string; status: string; tokens: unknown[] }[];
+      };
+      for (const entry of both.agents) entry.status = "active";
+      both.agents
+        .find(({ id }) => id === "helper")
+        ?.tokens.push({
+          issuer: PLATFORM,
+          subject: "planner",
+        });
+      writeFileSync(agentsFile, JSON.stringify(both));
+      expect(await send(url, { token: handed })).toMatchObject({
+        codes: ["AGENT_TOKEN_INVALID"],
+        sent: 0,
+      });
+      writeAgents();
+    });
+
+    it("reads the start of a chain by sub, where an issuer names its agents in another claim", async () => {
+      writeFileSync(
+        agentsFile,
+        JSON.stringify({
+          version: "agent-safe.agents/1",
+          agents: [
+            { id: "worker", tokens: [{ issuer: CORP, actor: "worker" }], status: "active" },
+            {
+              id: "planner",
+              tokens: [
+                { issuer: CORP, subject: "planner-client" },
+                { issuer: CORP, actor: "planner-sub" },
+              ],
+              status: "suspended",
+            },
+          ].map((agent) => ({ ...agent, owner: "o", allowed_actions: ["*"] })),
+        }),
+      );
+      const { url } = await start({
+        file: {
+          identity: {
+            required: true,
+            agents: agentsFile,
+            issuers: [
+              {
+                issuer: CORP,
+                audience: AUDIENCE,
+                jwksFile: corp.file,
+                agentClaim: "azp",
+                agentToken: { claim: "idtyp", value: "app" },
+              },
+            ],
+          },
+        },
+      });
+      const from = async (sub: string) =>
+        await send(url, { token: await token(corp.key, { sub, act: { sub: "worker" } }) });
+      expect(await from("planner-sub")).toMatchObject({
+        codes: ["AGENT_DELEGATOR_SUSPENDED"],
+        sent: 0,
+      });
+      // A client id is not a `sub` here: whoever has it as one is not that agent.
+      expect(await from("planner-client")).toMatchObject({ status: 201 });
+      writeAgents();
+    });
+
+    it("does not send a hold for a person the file has since come to know as an agent", async () => {
+      const { url } = await start();
+      const handed = await through([], "late-planner");
+      const held = await send(url, { token: handed, amount: 50_000 });
+      expect(held.status).toBe(202);
+      const file = JSON.parse(readFileSync(agentsFile, "utf8")) as {
+        agents: { id: string; tokens: unknown[] }[];
+      };
+      file.agents
+        .find(({ id }) => id === "planner")
+        ?.tokens.push({
+          issuer: PLATFORM,
+          actor: "late-planner",
+        });
+      writeFileSync(agentsFile, JSON.stringify(file));
+      expect(await approve(url, held.body["hold_id"])).toMatchObject({
+        codes: ["AGENT_DELEGATOR_UNKNOWN"],
+        sent: 0,
+      });
+      writeAgents();
+    });
+
+    it("does not send a delegated hold made before the chain was stated", () => {
+      const agent = { id: "release", credential: "c" };
+      expect(statedDelegators({ ...agent, on_behalf_of: "jordan" })).toEqual([
+        { id: "", owner: "", credential: "" },
+      ]);
+      expect(statedDelegators({ ...agent, delegators: "planner", chain: [] })).toEqual([
+        { id: "", owner: "", credential: "" },
+      ]);
+      // An agent's own work, and a delegation that says no agent was before this one.
+      expect(statedDelegators(agent)).toEqual([]);
+      expect(statedDelegators({ ...agent, on_behalf_of: "jordan", chain: ["release"] })).toEqual(
+        [],
+      );
+    });
+
+    it("refuses work that came through a suspended agent, reads included", async () => {
+      const { url, io } = await start();
+      writeAgents({ planner: { status: "suspended" } });
+      for (const method of ["POST", "GET"]) {
+        for (const handed of [
+          await through(person),
+          await through(["helper-actor", "planner"]),
+          await through([], "app-planner"),
+        ]) {
+          const answer = await send(url, { token: handed, method });
+          expect(answer).toMatchObject({ status: 403, sent: 0 });
+        }
+      }
+      expect(reports(io, "AGENT_REFUSED")).toContainEqual(
+        expect.objectContaining({ agent: "planner", reason_codes: ["AGENT_DELEGATOR_SUSPENDED"] }),
+      );
+      writeAgents();
+    });
+
+    it("refuses a chain with an agent it does not know, or that it cannot read whole", async () => {
+      const { url } = await start();
+      for (const [before, code, sub] of [
+        [["nobody"], "AGENT_DELEGATOR_UNKNOWN"],
+        [["planner", "nobody"], "AGENT_DELEGATOR_UNKNOWN"],
+        // `app-helper` names an agent by its own token, and is no actor.
+        [["app-helper"], "AGENT_DELEGATOR_UNKNOWN"],
+        [["planner", "planner", "planner", "planner"], "AGENT_TOKEN_INVALID"],
+        // Four actors, and the agent the chain began with makes five.
+        [["planner", "planner", "planner"], "AGENT_TOKEN_INVALID", "app-planner"],
+        [[{ sub: "" }], "AGENT_TOKEN_INVALID"],
+        [[{ sub: ["planner"] }], "AGENT_TOKEN_INVALID"],
+        [[{}], "AGENT_TOKEN_INVALID"],
+        [[{ sub: "planner", iss: CORP }], "AGENT_TOKEN_INVALID"],
+        [[{ sub: "planner", act: null }], "AGENT_TOKEN_INVALID"],
+      ] as const) {
+        const handed = await through(before, sub);
+        expect(await send(url, { token: handed }), JSON.stringify(before)).toMatchObject({
+          codes: [code],
+          sent: 0,
+        });
+      }
+      const named = await through([{ sub: "planner", iss: PLATFORM }]);
+      expect(await send(url, { token: named })).toMatchObject({ status: 201 });
+      const four = await through(["planner", "planner", "planner"]);
+      expect(await send(url, { token: four })).toMatchObject({ status: 201 });
+    });
+
+    it("does not send what is held once an agent it came through is suspended or loses the action", async () => {
+      const { url } = await start();
+      for (const change of [
+        { status: "suspended" },
+        { actions: ["notes.*"] },
+      ] satisfies AgentOverride[]) {
+        for (const handed of [await through(person), await through([], "app-planner")]) {
+          writeAgents();
+          const held = await send(url, { token: handed, amount: 50_000 });
+          expect(held.status).toBe(202);
+          writeAgents({ planner: change });
+          expect(await approve(url, held.body["hold_id"])).toMatchObject({ sent: 0 });
+        }
+      }
+      writeAgents();
+      const held = await send(url, { token: await through(person), amount: 50_000 });
+      expect(await approve(url, held.body["hold_id"])).toMatchObject({ status: 201, sent: 1 });
+    });
+
+    it("keeps a hold to the chain it was made through", async () => {
+      const { url } = await start();
+      const held = await send(url, { token: await through(person), amount: 50_000 });
+      for (const [presented, status] of [
+        [await release(), 404],
+        [await through(["planner", "planner"]), 404],
+        [await through([], "app-planner"), 404],
+        [await through(person), 200],
+      ] as const) {
+        const response = await fetch(
+          `${url}/_agentsafe/v1/escalations/${String(held.body["hold_id"])}`,
+          {
+            headers: {
+              "agentsafe-resume-token": String(held.body["resume_token"]),
+              "agentsafe-agent-token": presented,
+            },
+          },
+        );
+        await response.arrayBuffer();
+        expect(response.status).toBe(status);
+      }
+    });
+
+    it("lets a policy decide on the chain and how long it is", async () => {
+      const rule = (id: string, when: string, priority: number) =>
+        `  - rule_id: ${id}\n    name: "${id}"\n    when: ${when}\n    then: { action: AUTO_REJECT }\n    priority: ${String(priority)}\n`;
+      const signed = signPolicy({
+        policy: readPolicyFile(
+          starterPolicy().replace(
+            /^rules:\n/m,
+            `rules:\n${rule("no-planner-notes", '{ all: [{ field: context.agent_safe.action.type, operator: EQ, value: notes.create }, { field: context.agent.chain, operator: CONTAINS, value: "planner" }] }', 990)}${rule("short", "{ field: context.agent.depth, operator: GT, value: 2 }", 980)}${rule("no-person", '{ all: [{ field: context.agent.depth, operator: EQ, value: 2 }, { field: context.agent.on_behalf_of, operator: EQ, value: "app-planner" }] }', 970)}`,
+          ),
+        ),
+        key: operator,
+        orgId: LOCAL_TENANT_ID,
+        issuedAt: Date.now() / 1_000 - 60,
+        days: 1,
+      });
+      writeFileSync(at("chain.policy.jws"), `${signed.token}\n`);
+      const { url } = await start({
+        file: {
+          authority: {
+            kind: "policy",
+            policyBundle: at("chain.policy.jws"),
+            trustJwks: at("policy.jwks.json"),
+            mode: "enforcement",
+          },
+        },
+      });
+      const block = { status: 403, body: { state: "BLOCK" }, sent: 0 };
+      expect(await send(url, { token: await release(), path: "/notes" })).toMatchObject({
+        sent: 1,
+      });
+      expect(await send(url, { token: await through(person), path: "/notes" })).toMatchObject(
+        block,
+      );
+      expect(await send(url, { token: await through(person) })).toMatchObject({ sent: 1 });
+      expect(await send(url, { token: await through(["planner", "planner"]) })).toMatchObject(
+        block,
+      );
+      // An agent that began the chain is not stated as a person.
+      expect(await send(url, { token: await through([], "app-planner") })).toMatchObject({
+        sent: 1,
+      });
+    });
   });
 
   it("answers a hold's status and resume to the agent it is for, and to no other", async () => {
@@ -1134,6 +1434,26 @@ describe("agent identity at the gateway", () => {
       });
       expect(calls).toEqual([]);
       await rpc(url, await release(), session, "tools/call", refund(500));
+      expect(calls).toEqual(["refund_payment"]);
+    });
+
+    it("holds a call to every agent it came through, and its session to that chain", async () => {
+      const { url } = await start(withMcp());
+      const handed = await through(["planner"]);
+      const session = await open(url, handed);
+      expect(await rpc(url, await release(), session, "tools/call", refund(500))).toMatchObject({
+        status: 404,
+      });
+      writeAgents({ planner: { actions: ["notes.*"] } });
+      const refused = await rpc(url, handed, session, "tools/call", refund(500));
+      expect(refused.text).toContain("AGENT_DELEGATOR_ACTION_FORBIDDEN");
+      writeAgents({ planner: { status: "suspended" } });
+      expect(
+        await rpc(url, handed, session, "tools/call", refund(500, "get_payment")),
+      ).toMatchObject({ status: 403 });
+      expect(calls).toEqual([]);
+      writeAgents();
+      await rpc(url, handed, session, "tools/call", refund(500));
       expect(calls).toEqual(["refund_payment"]);
     });
 

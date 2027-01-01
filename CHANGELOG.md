@@ -5,6 +5,17 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime, preview: with [agent identity](./docs/gateway/agent-identity.md#when-one-agent-hands-work-to-another), work handed from one agent
+  to another is held to what every agent in the chain may do. Each must be in the agents file and active, and the
+  action in all their `allowed_actions`. Before, only the acting agent was checked. **What to do,** if agents present tokens that act for someone, through `act` or `clientClaim`:
+  - List each agent it names, in a nested `act` or in `sub`, as an `actor` in the agents file, with every action it
+    hands on in its `allowed_actions`. One that is missing from a nested `act` is now refused.
+  - In your policy, look for an agent in `context.agent.chain`. An agent in `sub` is no longer stated at
+    `context.agent.on_behalf_of`, so a rule that refuses one there stops matching.
+  - Let every hold made with such a token finish before you upgrade, one for a person alone included, and every
+    write whose outcome is unknown. A hold left over is not sent, and its agent must ask again.
+  - A chain of more than four agents, or an `act` whose `iss` is not the token's issuer, is now refused. So is a
+    `sub` that the entries of two agents share.
 - Runtime, preview: [Microsoft Entra](./docs/gateway/entra.md). `provider: entra` on an identity issuer reads
   Entra's tokens by Entra's rules: the application, the person by object id, and a life of over an hour.
   `grant: on_behalf_of` gets your API a token for the person an agent acts for. Needs `version: 2`. Run

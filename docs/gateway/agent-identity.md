@@ -87,19 +87,55 @@ A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES2
 and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours from Entra). You can name up to
 ten issuers. One cannot vouch for another's agents.
 
+## When one agent hands work to another
+
+Your identity provider can write the whole chain into the token: the agent acting now in `act`, and each agent
+before it in the `act` nested inside. A planner that gives a task to a payment agent, for a person:
+
+```json
+{
+  "sub": "jordan@example.com",
+  "act": { "sub": "payment-agent", "act": { "sub": "planner" } }
+}
+```
+
+**No agent gains authority by being handed work.** The gateway checks every agent in the chain:
+
+- Each must be in the agents file, as an `actor`, and active.
+- The action must be in the `allowed_actions` of all of them. If the planner may not pay, the payment agent may not
+  pay for it.
+- Suspend any of them, and what came through it stops, work waiting for approval included.
+
+**List an agent that can start a chain by its `sub`, as an `actor`.** The gateway then counts it as the first in the
+chain, and there is no person. An entry that lists the same value as a `subject` does this too, unless the issuer has
+an `agentClaim`. Do it for each issuer whose tokens can carry it. If you do not, the gateway cannot know it is an agent,
+and reads it as a person: suspending it then does not stop what it handed on.
+
+A chain has at most four agents. One that is longer, or that the gateway cannot read whole, is refused. Holds,
+retries and MCP sessions belong to the chain they were made through.
+
+This is stricter than RFC 8693, which treats earlier agents as information only. Here they can only cause a refusal.
+If your provider lists a party that is not an agent, such as a proxy, add it to the file.
+
+**What it cannot see:** an agent that simply gives another its own token, and an agent in `sub` whose `sub` is not in
+your file. Microsoft Entra writes no chain.
+
 ## What is refused
 
 These are the gateway's own answers: `state: REFUSED`, no verdict, and no policy asked. They hold in
 shadow too, like the tenant key.
 
-| Code                      | Status | Means                                                                 |
-| ------------------------- | ------ | --------------------------------------------------------------------- |
-| `AGENT_TOKEN_REQUIRED`    | `401`  | an identity is required and none was presented                        |
-| `AGENT_TOKEN_INVALID`     | `401`  | the token does not verify, or does not say who the agent is           |
-| `AGENT_UNKNOWN`           | `403`  | the token is good and names no agent in the file                      |
-| `AGENT_SUSPENDED`         | `403`  | the agent is suspended                                                |
-| `AGENT_ACTION_FORBIDDEN`  | `403`  | the action is not in the agent's `allowed_actions`                    |
-| `AGENTS_FILE_UNAVAILABLE` | `503`  | the agents file cannot be read, or does not check, so no agent stands |
+| Code                               | Status | Means                                                                 |
+| ---------------------------------- | ------ | --------------------------------------------------------------------- |
+| `AGENT_TOKEN_REQUIRED`             | `401`  | an identity is required and none was presented                        |
+| `AGENT_TOKEN_INVALID`              | `401`  | the token does not verify, or does not say who the agent is           |
+| `AGENT_UNKNOWN`                    | `403`  | the token is good and names no agent in the file                      |
+| `AGENT_SUSPENDED`                  | `403`  | the agent is suspended                                                |
+| `AGENT_ACTION_FORBIDDEN`           | `403`  | the action is not in the agent's `allowed_actions`                    |
+| `AGENT_DELEGATOR_UNKNOWN`          | `403`  | an agent the work came through is not in the file                     |
+| `AGENT_DELEGATOR_SUSPENDED`        | `403`  | an agent the work came through is suspended                           |
+| `AGENT_DELEGATOR_ACTION_FORBIDDEN` | `403`  | the action is not in the `allowed_actions` of one of them             |
+| `AGENTS_FILE_UNAVAILABLE`          | `503`  | the agents file cannot be read, or does not check, so no agent stands |
 
 Reads need an identity as well. `allowed_actions` applies to governed actions, not to reads.
 
@@ -110,6 +146,10 @@ next request is refused, however long its token has left. The file is read again
 action is sent, so a request that is waiting for a person or for a decision does not run either. Taking
 one of an agent's `tokens` out of the file does the same for what was started with it.
 
+**Suspend an agent that can start a chain; do not remove it.** While its `sub` is listed, the gateway knows it as an
+agent. Take the entry out, and a later request it handed on reads as a person's and can go through. Keep the entry,
+suspended, until its tokens and any issued from them have expired.
+
 Replace the file in one step (write a new one, then rename it over the old). While it cannot be used,
 every agent is refused, because an older copy might predate a suspension.
 
@@ -117,13 +157,16 @@ every agent is refused, because an older copy might predate a suspension.
 
 The verified agent is the intent's actor, and a policy reads the rest at `context.agent`:
 
-| Fact                 | From                                        |
-| -------------------- | ------------------------------------------- |
-| `agent.id`           | the agents file                             |
-| `agent.owner`        | the agents file                             |
-| `agent.issuer`       | the token's `iss`                           |
-| `agent.credential`   | a digest of which `tokens` entry it used    |
-| `agent.on_behalf_of` | a delegated token's `sub`; absent otherwise |
+| Fact                 | From                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `agent.id`           | the agents file                                                                          |
+| `agent.owner`        | the agents file                                                                          |
+| `agent.issuer`       | the token's `iss`                                                                        |
+| `agent.credential`   | a digest of which `tokens` entry it used                                                 |
+| `agent.on_behalf_of` | the person in a delegated token's `sub`; absent otherwise                                |
+| `agent.chain`        | every agent's id, the one acting now first                                               |
+| `agent.depth`        | how many there are: `1` when no agent handed the work on                                 |
+| `agent.delegators`   | the `id`, `owner` and `credential` of each agent before the acting one; absent when none |
 
 ```yaml
 - rule_id: payments-only-from-billing
@@ -142,7 +185,7 @@ another agent asking after either is told it is not there. Both are also for the
 the agent acts for. Asking after a hold needs the agent's token
 as well as the resume token.
 
-A [payment limit](./exposure.md) on `agent` counts the verified agent, and the gateway's own actor for a
+A [payment limit](./exposure.md) on `agent` counts the verified agent that is acting, and the gateway's own actor for a
 request without a token, whatever the request claims. Each agent then has its own budget, where all of
 them shared one before. To cap them together, and while `required` is `false`, set a limit on the
 organization as well.
@@ -165,4 +208,5 @@ Send the same header on every `/mcp` request, `initialize` included. Governed to
 - **It is not a customer session.** [`subject`](./subject-sessions.md) says which customer a call is
   for. The two can be used together.
 
-The reasoning is in [ADR 0017](../architecture/decisions/0017-agent-identity.md).
+The reasoning is in [ADR 0017](../architecture/decisions/0017-agent-identity.md) and, for work handed on,
+[ADR 0021](../architecture/decisions/0021-agent-delegation.md).

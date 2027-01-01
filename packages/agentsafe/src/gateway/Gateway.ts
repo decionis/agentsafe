@@ -9,6 +9,7 @@ import {
   agentActor,
   agentContext,
   callerKey,
+  statedDelegators,
   type AdmittedAgent,
   type AgentRefusal,
   type RefusedAgent,
@@ -1317,28 +1318,25 @@ export class Gateway {
 
   /** Whose work a captured intent is, as `callerKey` says it; null when no agent was presented. */
   private callerOf(captured: CapturedIntent): string | null {
-    if (this.agentIdOf(captured) === null) return null;
-    const {
-      id,
-      issuer,
-      on_behalf_of: person,
-    } = captured.intent.context["agent"] as {
-      readonly id: string;
-      readonly issuer: string;
-      readonly on_behalf_of?: string;
-    };
-    return callerKey({ id, issuer, onBehalfOf: person ?? null });
+    const agent = this.capturedAgent(captured);
+    return agent === null ? null : callerKey(agent);
   }
 
   private capturedAgent(
     captured: CapturedIntent,
-  ): { readonly id: string; readonly credential: string } | null {
+  ): Pick<AdmittedAgent, "id" | "credential" | "delegators" | "issuer" | "onBehalfOf"> | null {
     if (this.agents === null) return null;
     const agent = captured.intent.context["agent"] as
-      { readonly id?: unknown; readonly credential?: unknown } | undefined;
-    return typeof agent?.id === "string" && typeof agent.credential === "string"
-      ? { id: agent.id, credential: agent.credential }
-      : null;
+      | Readonly<Partial<Record<"id" | "credential" | "issuer" | "on_behalf_of", unknown>>>
+      | undefined;
+    if (typeof agent?.id !== "string" || typeof agent.credential !== "string") return null;
+    return {
+      id: agent.id,
+      credential: agent.credential,
+      issuer: String(agent.issuer),
+      onBehalfOf: typeof agent.on_behalf_of === "string" ? agent.on_behalf_of : null,
+      delegators: statedDelegators(agent),
+    };
   }
 
   /** Why the agent an intent was captured for may not take its action now; null when it may, or there is none. */

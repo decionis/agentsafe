@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { IntentActor, JsonObject } from "@decionis/agent-safe-pipeline";
 import { decodeJwt } from "jose";
+import { actorChain, MAX_ACTOR_CHAIN } from "./ActorChain.js";
 import { parseAgentsFile, permitsAction, tokenIdentity, type AgentEntry } from "./AgentsFile.js";
 import { entraCaller, entraScopes } from "./EntraTokens.js";
 import type { VerifiedJwt, WorkloadJwtVerifier } from "./WorkloadJwtVerifier.js";
@@ -19,6 +20,9 @@ export type AgentRefusal =
   | "AGENT_UNKNOWN"
   | "AGENT_SUSPENDED"
   | "AGENT_ACTION_FORBIDDEN"
+  | "AGENT_DELEGATOR_UNKNOWN"
+  | "AGENT_DELEGATOR_SUSPENDED"
+  | "AGENT_DELEGATOR_ACTION_FORBIDDEN"
   | "AGENT_TOKEN_AMBIGUOUS"
   | "AGENT_SCOPE_INSUFFICIENT"
   | "AGENTS_FILE_UNAVAILABLE";
@@ -30,6 +34,9 @@ export const AGENT_REFUSAL_STATUS: Readonly<Record<AgentRefusal, 400 | 401 | 403
   AGENT_UNKNOWN: 403,
   AGENT_SUSPENDED: 403,
   AGENT_ACTION_FORBIDDEN: 403,
+  AGENT_DELEGATOR_UNKNOWN: 403,
+  AGENT_DELEGATOR_SUSPENDED: 403,
+  AGENT_DELEGATOR_ACTION_FORBIDDEN: 403,
   AGENT_TOKEN_AMBIGUOUS: 400,
   AGENT_SCOPE_INSUFFICIENT: 403,
   AGENTS_FILE_UNAVAILABLE: 503,
@@ -39,6 +46,13 @@ export const AGENT_REFUSAL_STATUS: Readonly<Record<AgentRefusal, 400 | 401 | 403
 export interface RefusedAgent {
   readonly refused: AgentRefusal;
   readonly agent: string | null;
+}
+
+/** An agent that handed its work on: who it is, and which of its credentials the token names. */
+export interface Delegator {
+  readonly id: string;
+  readonly owner: string;
+  readonly credential: string;
 }
 
 /** An agent whose token stood and whose entry is active. */
@@ -52,6 +66,8 @@ export interface AdmittedAgent {
   readonly onBehalfOf: string | null;
   /** When a delegation ends, in epoch milliseconds: the token's expiry. Null for the agent's own token. */
   readonly delegatedUntil: number | null;
+  /** The agents the work came through, the nearest first: none when nobody, or a person, gave it to this one. */
+  readonly delegators?: readonly Delegator[];
   /** What the token's `scope` or `scp` grants. */
   readonly scopes: readonly string[];
 }
@@ -70,6 +86,7 @@ export function agentActor(agent: AdmittedAgent, gateway: IntentActor): IntentAc
 
 /** The admitted agent as a policy reads it, at `context.agent`: the operator's file and the token's word. */
 export function agentContext(agent: AdmittedAgent): JsonObject {
+  const delegators = agent.delegators ?? [];
   return {
     agent: {
       id: agent.id,
@@ -77,16 +94,56 @@ export function agentContext(agent: AdmittedAgent): JsonObject {
       issuer: agent.issuer,
       credential: agent.credential,
       ...(agent.onBehalfOf === null ? {} : { on_behalf_of: agent.onBehalfOf }),
+      // Every agent the work came through, the one acting now first, and how many.
+      chain: [agent.id, ...delegators.map(({ id }) => id)],
+      depth: delegators.length + 1,
+      ...(delegators.length === 0
+        ? {}
+        : { delegators: delegators.map((delegator) => ({ ...delegator })) }),
     },
   };
 }
 
 /**
- * Whose work something is: the agent, the issuer that vouched for it and the
- * person it acts for. One agent acting for two people is two callers.
+ * The agents behind the one an intent was captured for, as `agentContext`
+ * states them. Stated in a way that cannot be read, they are one that never
+ * stands, so what was captured for them is not sent. So is a delegation
+ * captured before the chain was stated, which may have had agents in it.
  */
-export function callerKey(agent: Pick<AdmittedAgent, "id" | "issuer" | "onBehalfOf">): string {
-  return JSON.stringify([agent.id, agent.issuer, agent.onBehalfOf]);
+export function statedDelegators(agent: object): readonly Delegator[] {
+  const {
+    delegators: stated = [],
+    chain,
+    on_behalf_of: party,
+  } = agent as Readonly<Partial<Record<"delegators" | "chain" | "on_behalf_of", unknown>>>;
+  const isDelegator = (value: unknown): value is Delegator =>
+    typeof value === "object" &&
+    value !== null &&
+    (["id", "owner", "credential"] as const).every(
+      (name) => typeof (value as Record<string, unknown>)[name] === "string",
+    );
+  return Array.isArray(stated) &&
+    stated.every(isDelegator) &&
+    (chain !== undefined || party === undefined)
+    ? stated
+    : [{ id: "", owner: "", credential: "" }];
+}
+
+/**
+ * Whose work something is: the agent, the issuer that vouched for it, the
+ * person it acts for and the agents it came through. One agent acting for
+ * two people, or for two other agents, is two callers.
+ */
+export function callerKey(
+  agent: Pick<AdmittedAgent, "id" | "issuer" | "onBehalfOf" | "delegators">,
+): string {
+  const through = (agent.delegators ?? []).map(({ id }) => id);
+  return JSON.stringify([
+    agent.id,
+    agent.issuer,
+    agent.onBehalfOf,
+    ...(through.length === 0 ? [] : [through]),
+  ]);
 }
 
 /** One issuer the gateway accepts agents' tokens from, with the keys that are its alone. */
@@ -189,12 +246,36 @@ export class AgentIdentity {
     const agent = registry.byToken.get(credential);
     if (agent === undefined) return refuse("AGENT_UNKNOWN");
     if (agent.status !== "active") return refuse("AGENT_SUSPENDED", agent.id);
+    // Each agent the work came through is one the operator runs, and active.
+    const before = (named.before ?? []).map((name) =>
+      AgentIdentity.credentialOf(issuer, "actor", name),
+    );
+    // The party the chain began with is a person, unless the file knows it as an agent.
+    const roots =
+      named.onBehalfOf === null
+        ? []
+        : AgentIdentity.rootsOf(registry, verified.issuer, named.onBehalfOf);
+    const begun = roots.length > 0;
+    // Two entries for two agents by one name: it does not say which began this.
+    if (new Set(roots.map((root) => registry.byToken.get(root))).size > 1) {
+      return refuse("AGENT_TOKEN_INVALID");
+    }
+    before.push(...roots.slice(0, 1));
+    if (before.length >= MAX_ACTOR_CHAIN) return refuse("AGENT_TOKEN_INVALID");
+    const delegators: Delegator[] = [];
+    for (const link of before) {
+      const entry = registry.byToken.get(link);
+      if (entry === undefined) return refuse("AGENT_DELEGATOR_UNKNOWN", agent.id);
+      if (entry.status !== "active") return refuse("AGENT_DELEGATOR_SUSPENDED", entry.id);
+      delegators.push({ id: entry.id, owner: entry.owner, credential: link });
+    }
     return {
       id: agent.id,
       owner: agent.owner,
       issuer,
       credential,
-      onBehalfOf: named.onBehalfOf,
+      onBehalfOf: begun ? null : named.onBehalfOf,
+      ...(delegators.length === 0 ? {} : { delegators }),
       delegatedUntil: named.onBehalfOf === null ? null : verified.expiresAt,
       scopes: named.grants ?? AgentIdentity.scopesOf(verified.jwt),
     };
@@ -205,10 +286,13 @@ export class AgentIdentity {
    * request is admitted, and again just before an allowed action is sent. The
    * credential it was admitted on must still be the agent's, so taking a
    * compromised one out of the file stops what was started with it. A null
-   * action is a read, which the action list does not cover.
+   * action is a read, which the action list does not cover. Every agent the
+   * work came through must stand for the action too, so handing work on never
+   * gives the next agent more than the one before it had.
    */
   public async stands(
-    agent: Pick<AdmittedAgent, "id" | "credential">,
+    agent: Pick<AdmittedAgent, "id" | "credential" | "delegators"> &
+      Partial<Pick<AdmittedAgent, "issuer" | "onBehalfOf">>,
     action: string | null,
   ): Promise<AgentRefusal | null> {
     let registry: Registry;
@@ -217,11 +301,34 @@ export class AgentIdentity {
     } catch {
       return "AGENTS_FILE_UNAVAILABLE";
     }
+    const acting = AgentIdentity.standing(registry, agent, action);
+    if (acting !== null) return `AGENT_${acting}`;
+    for (const delegator of agent.delegators ?? []) {
+      const refused = AgentIdentity.standing(registry, delegator, action);
+      if (refused !== null) return `AGENT_DELEGATOR_${refused}`;
+    }
+    // Stated as a person, and the file has since come to know it as an agent.
+    const issuer = this.issuers.get(agent.issuer ?? "");
+    if (
+      issuer !== undefined &&
+      agent.onBehalfOf != null &&
+      AgentIdentity.rootsOf(registry, issuer, agent.onBehalfOf).length > 0
+    ) {
+      return "AGENT_DELEGATOR_UNKNOWN";
+    }
+    return null;
+  }
+
+  private static standing(
+    registry: Registry,
+    agent: Pick<Delegator, "id" | "credential">,
+    action: string | null,
+  ): "UNKNOWN" | "SUSPENDED" | "ACTION_FORBIDDEN" | null {
     const entry = registry.byId.get(agent.id);
-    if (entry === undefined) return "AGENT_UNKNOWN";
-    if (entry.status !== "active") return "AGENT_SUSPENDED";
-    if (registry.byToken.get(agent.credential) !== entry) return "AGENT_UNKNOWN";
-    return action === null || permitsAction(entry, action) ? null : "AGENT_ACTION_FORBIDDEN";
+    if (entry === undefined) return "UNKNOWN";
+    if (entry.status !== "active") return "SUSPENDED";
+    if (registry.byToken.get(agent.credential) !== entry) return "UNKNOWN";
+    return action === null || permitsAction(entry, action) ? null : "ACTION_FORBIDDEN";
   }
 
   /**
@@ -256,6 +363,8 @@ export class AgentIdentity {
     readonly name: string;
     readonly onBehalfOf: string | null;
     readonly grants?: readonly string[];
+    /** The actors before the one acting now, the nearest first. */
+    readonly before?: readonly string[];
   } | null {
     if (issuer.provider === "entra") {
       const caller = entraCaller(jwt.claims);
@@ -287,14 +396,22 @@ export class AgentIdentity {
         ? { kind: "subject", name, onBehalfOf: null }
         : null;
     }
-    const name =
-      typeof act === "object" && act !== null && !Array.isArray(act)
-        ? (act as Record<string, unknown>)["sub"]
-        : undefined;
-    return AgentIdentity.isName(name, MAX_PERSON_LENGTH) &&
-      AgentIdentity.isName(jwt.subject, MAX_PERSON_LENGTH)
-      ? { kind: "actor", name, onBehalfOf: jwt.subject }
-      : null;
+    const actors = actorChain(act);
+    // A name another issuer gave is not one of this issuer's agents.
+    if (
+      actors === null ||
+      actors.some(({ iss }) => iss !== undefined && iss !== jwt.issuer) ||
+      !AgentIdentity.isName(jwt.subject, MAX_PERSON_LENGTH)
+    ) {
+      return null;
+    }
+    const [acting, ...before] = actors;
+    return {
+      kind: "actor",
+      name: acting.sub,
+      onBehalfOf: jwt.subject,
+      before: before.map(({ sub }) => sub),
+    };
   }
 
   /** RFC 9068's `scope`, a string of names, or `scp`, which some providers use, a string or a list. */
@@ -306,6 +423,19 @@ export class AgentIdentity {
           ? value.filter((name): name is string => typeof name === "string")
           : [],
     );
+  }
+
+  /**
+   * The entries that name the party in a delegated token's `sub` as an agent.
+   * An `actor` entry does, for an agent's `sub` is often its name in `act`
+   * too. A `subject` entry does where it holds a `sub`, and not where the
+   * issuer names its agents in another claim.
+   */
+  private static rootsOf(registry: Registry, issuer: AgentIssuer, sub: string): readonly string[] {
+    const bySub = issuer.provider == null && issuer.agentClaim === "sub";
+    return (bySub ? (["subject", "actor"] as const) : (["actor"] as const))
+      .map((kind) => AgentIdentity.credentialOf(issuer.issuer, kind, sub))
+      .filter((credential) => registry.byToken.has(credential));
   }
 
   private static credentialOf(issuer: string, kind: "subject" | "actor", name: string): string {

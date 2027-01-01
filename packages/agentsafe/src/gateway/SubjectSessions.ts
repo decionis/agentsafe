@@ -1,3 +1,4 @@
+import { actorChain } from "../identity/ActorChain.js";
 import { createHash, randomBytes } from "node:crypto";
 import { JwtError, type WorkloadJwtVerifier } from "../identity/WorkloadJwtVerifier.js";
 import { SESSION_HEADER, SUBJECT_TOKEN_HEADER } from "./GatewayConfig.js";
@@ -17,13 +18,6 @@ export const MAX_SESSIONS = 10_000;
 const MAX_TOKEN_LENGTH = 8_192;
 /** How old a subject token may be: a short-lived token, minted for the conversation at hand. */
 export const MAX_SUBJECT_TOKEN_AGE_SECONDS = 3_600;
-/**
- * The most nested `act` levels a subject token may carry: the four links a
- * delegated grant chain may have (draft-jejelowo-oauth-delegated-grant-chains
- * §4). A deeper chain refuses the token rather than state part of it.
- */
-export const MAX_ACTOR_CHAIN = 4;
-
 /**
  * The task a token was issued in, as draft-cadena-oauth-task-basis-02 states
  * it: how the task was created, its identifier, and when. An individual
@@ -150,31 +144,12 @@ export class IssuerSubjectVerifier implements SubjectTokenVerifier {
     return { basis: String(basis), txn, createdAt };
   }
 
-  /**
-   * The actors of RFC 8693 §4.1, outermost first: the outermost `act`'s `sub`
-   * is the one acting now, and each `act` nested in it names the one before.
-   * Every level must be an object with a `sub` of 1 to 200 characters, and
-   * there may be at most {@link MAX_ACTOR_CHAIN}; otherwise the token is
-   * refused, since a delegation that cannot be read whole is not one to pin.
-   */
+  /** The actors of a token's `act`, the one acting now first; a chain that cannot be read whole refuses the token. */
   private static actorChainOf(act: unknown): readonly [string, ...string[]] | undefined {
     if (act === undefined) return undefined;
-    const chain: string[] = [];
-    let level: unknown = act;
-    while (level !== undefined) {
-      if (chain.length === MAX_ACTOR_CHAIN) throw new JwtError("JWT_ACTOR_INVALID");
-      const object =
-        typeof level === "object" && level !== null && !Array.isArray(level)
-          ? (level as Record<string, unknown>)
-          : null;
-      const sub = object?.["sub"];
-      if (typeof sub !== "string" || sub.length === 0 || sub.length > 200) {
-        throw new JwtError("JWT_ACTOR_INVALID");
-      }
-      chain.push(sub);
-      level = object?.["act"];
-    }
-    return chain as [string, ...string[]];
+    const chain = actorChain(act);
+    if (chain === null) throw new JwtError("JWT_ACTOR_INVALID");
+    return chain.map(({ sub }) => sub) as [string, ...string[]];
   }
 }
 
