@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { providerRules } from "../../../src/identity/providers/IdentityProviders.js";
 
 /**
- * Tokens shaped as Okta and Auth0 document their access tokens. Synthetic: a
- * live account is a separate check.
+ * Tokens shaped as Okta and Auth0 document their access tokens, and as a
+ * Keycloak 26.8.4 server issued them. Every name and id here is made up.
  */
 const act = (...names: readonly string[]): object =>
   names.reduceRight<object>((inner, sub) => ({ act: { sub, ...inner } }), {});
@@ -214,6 +214,100 @@ describe("Auth0's access tokens", () => {
       { ...person, act: { sub: "app1", iss: "https://other.example/" } },
     ],
     ["a chain too long", { ...person, ...act("app1", "b", "c", "d", "e") }],
+  ])("refuses a token with %s", (_, claims) => {
+    expect(read(claims)).toBeNull();
+  });
+});
+
+describe("Keycloak's access tokens", () => {
+  const keycloak = providerRules("keycloak");
+  const read = (claims: JWTPayload) =>
+    keycloak.caller(
+      { iss: "https://id.acme.example/realms/agents", typ: "Bearer", ...claims },
+      "g",
+    );
+  const own = {
+    azp: "worker",
+    client_id: "worker",
+    sub: "3dd55a75-a753-456a-bbab-711cd1c1baf5",
+    scope: "profile payments",
+    preferred_username: "service-account-worker",
+  };
+  const person = {
+    azp: "app",
+    sub: "bace8582-278a-40e1-8f38-c09611e8ef00",
+    sid: "8cELEf0Suu021EOOJhsO29-k",
+    scope: "profile",
+    preferred_username: "mira.vale",
+  };
+  const { sid: _sid, ...sessionless } = person;
+  void _sid;
+  /** What delegation issues: no session, and the agent's service account with its client beside it. */
+  const delegated = {
+    ...sessionless,
+    azp: "planner",
+    act: { sub: "b371be6f-1acb-4658-acaa-2ea588a7d3b4", client_id: "planner" },
+  };
+
+  it("finds a realm's keys, on any port and under any path", () => {
+    for (const issuer of [
+      "https://id.acme.example/realms/agents",
+      "https://id.acme.example:8443/realms/agents",
+      "https://id.acme.example/realms/agents".replace("id.acme.example", "keycloak"),
+      "https://acme.example/auth/realms/agents_2",
+    ]) {
+      expect(keycloak.keysUrl(issuer)).toBe(`${issuer}/protocol/openid-connect/certs`);
+    }
+    for (const issuer of [
+      "https://id.acme.example",
+      "https://id.acme.example/realms/agents/",
+      "https://id.acme.example/realms/",
+      "https://id.acme.example/realms/../admin",
+      "http://id.acme.example/realms/agents",
+      "https://ID.acme.example/realms/agents",
+      "https://id.acme.example@evil.example/realms/agents",
+      "https://id.acme.example/realms/agents?x=/realms/agents",
+    ]) {
+      expect(keycloak.keysUrl(issuer), issuer).toBeNull();
+    }
+  });
+
+  it("reads an application's own token, a person's, and one a person delegated", () => {
+    expect(read(own)).toEqual({
+      application: "worker",
+      person: null,
+      before: [],
+      grants: ["profile", "payments"],
+    });
+    expect(read(person)).toMatchObject({ application: "app", person: person.sub, before: [] });
+    const allowed = { ...person, may_act: delegated.act };
+    expect(read(allowed)).toMatchObject({ application: "app", person: person.sub });
+    expect(read(delegated)).toMatchObject({
+      application: "planner",
+      person: person.sub,
+      before: [],
+    });
+  });
+
+  it.each<[string, JWTPayload]>([
+    ["the kind of an ID token", { ...person, typ: "ID" }],
+    ["the kind of a refresh token", { ...person, typ: "Refresh" }],
+    ["no application", { ...person, azp: undefined }],
+    ["no subject", { ...person, sub: undefined as unknown as string }],
+    [
+      "another application's account, which an exchange leaves where a person's would be",
+      { ...sessionless, azp: "worker", preferred_username: "service-account-planner" },
+    ],
+    ["the same without its name", { ...sessionless, azp: "worker", preferred_username: undefined }],
+    [
+      "an application's account in a session",
+      { ...person, preferred_username: "Service-Account-x" },
+    ],
+    ["an application's own claims and a person's session", { ...own, sid: "s" }],
+    ["another client than the one it is for", { ...own, client_id: "planner" }],
+    ["an application's own that someone acts for", { ...own, act: delegated.act }],
+    ["an administrator acting for a person", { ...delegated, act: { sub: person.sub } }],
+    ["another application acting", { ...delegated, azp: "worker" }],
   ])("refuses a token with %s", (_, claims) => {
     expect(read(claims)).toBeNull();
   });

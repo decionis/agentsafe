@@ -24,6 +24,7 @@ you have not run anything yet.
   [failure policy](./gateway/failure-policy.md), and
   [which agent is asking](./gateway/agent-identity.md),
   [Microsoft Entra](./gateway/entra.md), [Okta](./gateway/okta.md), [Auth0](./gateway/auth0.md),
+  [Keycloak, with Active Directory and SAML](./gateway/keycloak.md),
   [short-lived upstream credentials](./gateway/upstream-tokens.md) and
   [sign-in for MCP clients](./gateway/mcp-sign-in.md).
 - [MCP servers](./authority/mcp-server.md), and [`McpGuard`](./authority/mcp-interception.md) for a

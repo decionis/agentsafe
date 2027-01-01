@@ -1,7 +1,8 @@
-# ADR 0022: Okta's and Auth0's tokens are read by rules of their own
+# ADR 0022: Okta's, Auth0's and Keycloak's tokens are read by rules of their own
 
 Status: accepted as a preview, 2027-01-01. Builds on [ADR 0017](./0017-agent-identity.md),
-[ADR 0020](./0020-entra-tokens.md) and [ADR 0021](./0021-agent-delegation.md). Not yet run against a live account.
+[ADR 0020](./0020-entra-tokens.md) and [ADR 0021](./0021-agent-delegation.md). Keycloak was run live; Okta and Auth0
+not yet.
 
 ## Problem
 
@@ -13,12 +14,16 @@ claim and value that only an application's own token has, and neither provider a
 - **Auth0** has `gty` in one token profile and not in the other. Its tokens last a day by default, and the gateway took
   none over an hour old.
 
-Both write the chain of applications into `act`, which Entra does not.
+- **Keycloak** marks an application's own token by repeating its client ID, and a person's by a session. Where one
+  application exchanges another's own token, neither is there, and `sub` is the first one's account: the settings would
+  take it for a person.
+
+Okta and Auth0 write the chain of applications into `act`. Entra does not, and Keycloak's standard exchange does not.
 
 ## Decision
 
 1. **A provider is a small set of rules behind one interface:** where its keys are, how old a token may be, and who a
-   token speaks for. `provider: okta` and `provider: auth0` join `entra`.
+   token speaks for. `provider: okta`, `auth0` and `keycloak` join `entra`.
 2. **Two signs that agree, or a refusal.** An application's own Okta token has its client ID in `sub` and no `uid`. An
    Auth0 one has `<client ID>@clients`, and a `gty` that does not disagree. An agent's id needs `sub_profile` and a
    second claim, because a tenant's own rules can write one.
@@ -29,9 +34,13 @@ Both write the chain of applications into `act`, which Entra does not.
    is a separate decision.
 7. **A token bound to a key is refused,** from any issuer. Taking it as a plain bearer token would undo the protection an
    operator turned on.
+8. **Directories and SAML stay outside the gateway.** A provider that already speaks to them issues the tokens. Reading SAML
+   assertions or Kerberos tickets here would add a parser with a long history of bypasses, or a directory secret, and
+   would identify people and not agents.
 
 ## Limits
 
+- Keycloak's standard exchange hides who handed work on, and nothing in the token shows it. The guide says to keep it off.
 - Okta does not name the application a person first signed in to once another exchanges the token, so that link of the
   chain is missing and nothing in the token says so.
 - An application that hands on its own work, with no person, is refused.

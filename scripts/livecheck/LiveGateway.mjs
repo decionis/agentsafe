@@ -134,7 +134,14 @@ export class LiveGateway {
       process.execPath,
       [join(ROOT, "packages/agentsafe/dist/Cli.js"), "proxy", "--config", config, "--port", port],
       {
-        env: { PATH: process.env.PATH, HOME: this.directory },
+        env: {
+          PATH: process.env.PATH,
+          HOME: this.directory,
+          // For an issuer whose certificate is your own authority's.
+          ...(process.env.NODE_EXTRA_CA_CERTS === undefined
+            ? {}
+            : { NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS }),
+        },
         stdio: ["ignore", "pipe", "pipe"],
       },
     );

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Tries the built gateway against a real Okta or Auth0 test account. Run by hand:
+// Tries the built gateway against a real Okta, Auth0 or Keycloak test account. Run by hand:
 //
 //   pnpm build && node scripts/IdentityLiveCheck.mjs /absolute/path/outside/the/repository/okta.json
 //
 // The settings name files that hold secrets and never the secrets. Tokens stay in memory: what is printed is
 // which claims each one has, never a token, an id or a secret. Nothing leaves this machine except requests to
-// the issuer the settings name. docs/gateway/okta.md and auth0.md say what to set up.
+// the issuer the settings name. docs/gateway/okta.md, auth0.md and keycloak.md say what to set up.
 import {
   admitted,
   afterSignIn,
@@ -24,9 +24,16 @@ const settings = readSettings(
 const PROVIDERS = {
   okta: { token: "/v1/token", device: "/v1/device/authorize", basic: true },
   auth0: { token: "oauth/token", device: "oauth/device/code", basic: false },
+  // Its exchange writes no chain, so work handed on cannot be told from work done: see keycloak.md.
+  keycloak: {
+    token: "/protocol/openid-connect/token",
+    device: "/protocol/openid-connect/auth/device",
+    basic: false,
+    chainless: true,
+  },
 };
 const provider = PROVIDERS[settings.provider];
-if (provider === undefined) fail("provider: okta or auth0");
+if (provider === undefined) fail("provider: okta, auth0 or keycloak");
 for (const name of ["issuer", "audience"]) {
   if (typeof settings[name] !== "string") fail(`Missing: ${name}`);
 }
@@ -59,7 +66,8 @@ const tokenFor = async (form, app) => {
   throw new Error(String(body.error ?? body.errorCode ?? "refused"));
 };
 const asked = (section) => ({
-  audience: section.audience ?? settings.audience,
+  // Keycloak's `audience` narrows a token to one of its clients; its mappers decide the rest.
+  ...(provider.chainless ? {} : { audience: section.audience ?? settings.audience }),
   ...(section.scope === undefined ? {} : { scope: section.scope }),
 });
 const ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token";
@@ -111,9 +119,21 @@ try {
   );
   const person = settings.signIn ? await live.obtain("A person's token", personToken) : null;
   const handed =
-    person !== null && settings.planner
+    person !== null && settings.planner && !provider.chainless
       ? await live.obtain("The agent's token, its work handed on by the planner", async () =>
           exchange(settings.agent, await exchange(settings.planner, person)),
+        )
+      : null;
+  const handedOwn =
+    provider.chainless && settings.planner
+      ? await live.obtain("The agent's token, from the planner's own", async () =>
+          exchange(
+            settings.agent,
+            await tokenFor(
+              { grant_type: "client_credentials", ...asked(settings.planner) },
+              settings.planner,
+            ),
+          ),
         )
       : null;
   console.log("");
@@ -137,6 +157,14 @@ try {
       if (token === null) continue;
       const answer = await send(token);
       live.record(name, admitted(answer), why(answer));
+    }
+    if (handedOwn !== null) {
+      const answer = await send(handedOwn);
+      live.record(
+        "the planner's account is not taken for a person",
+        answer.codes === "AGENT_TOKEN_INVALID",
+        why(answer),
+      );
     }
     if (own !== null) {
       agents({ agent: { status: "suspended" } });

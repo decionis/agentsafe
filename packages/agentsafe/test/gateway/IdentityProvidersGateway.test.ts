@@ -179,6 +179,43 @@ describe("a gateway with agents from Okta and Auth0", () => {
     }
   });
 
+  it("admits Keycloak's agents, and not an account an exchange left in a person's place", async () => {
+    const issuer = "https://id.example/realms/agents";
+    writeFileSync(
+      agentsFile,
+      JSON.stringify({
+        version: "agent-safe.agents/1",
+        agents: [
+          {
+            id: "worker",
+            owner: "finance",
+            tokens: [
+              { issuer, subject: "worker" },
+              { issuer, actor: "worker" },
+            ],
+            allowed_actions: ["*"],
+            status: "active",
+          },
+        ],
+      }),
+    );
+    const send = await listen(await create([{ issuer, audience: GATEWAY, provider: "keycloak" }]));
+    const claims = { typ: "Bearer", azp: "worker", sub: "an-account" };
+    for (const [extra, expected] of [
+      [{ client_id: "worker" }, { sent: 1 }],
+      [{ sid: "a-session" }, { sent: 1 }],
+      [{ act: { sub: "the-workers-account", client_id: "worker" } }, { sent: 1 }],
+      [{}, { codes: ["AGENT_TOKEN_INVALID"], sent: 0 }],
+      [
+        { sid: "a-session", typ: "ID" },
+        { codes: ["AGENT_TOKEN_INVALID"], sent: 0 },
+      ],
+    ] as const) {
+      const presented = await sign(issuer, { ...claims, ...extra });
+      expect(await send(presented), JSON.stringify(extra)).toMatchObject(expected);
+    }
+  });
+
   it("refuses a token bound to a key, since it asks for no proof of it", async () => {
     writeAgents();
     const send = await listen(await create(both));
@@ -267,6 +304,7 @@ describe("a gateway with agents from Okta and Auth0", () => {
       ["okta", "https://okta.example"],
       ["auth0", "https://auth0.example"],
       ["entra", OKTA],
+      ["keycloak", "https://id.example/realms/agents/"],
     ]) {
       expect(await refusal({ issuer, audience: "a", provider }), provider).toBe(
         "CONFIG_INVALID identity.issuers[0].issuer",
