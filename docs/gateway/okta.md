@@ -8,6 +8,9 @@ which person, and which applications exchanged the token on the way.
 
 ## Set up Okta
 
+**Check your Okta plan first.** An agent's own token and token exchange need Okta's **NHI Authentication Tokens**. Without it, Okta
+answers both with `The NHI Authentication Tokens SKU is not enabled`, as a free Integrator org did on 1 January 2027.
+
 1. Create a **custom authorization server** for the gateway alone (Security → API), with an audience of its own. Every token
    from a server carries that server's one audience. On a server you share, such as `default`, a token an agent got
    for another API is good at the gateway too, and whoever sees it there can use it. The gateway refuses tokens from your
