@@ -84,7 +84,7 @@ export default [
       "packages/agentsafe/src/cli/Commands.ts",
       "packages/agentsafe/src/cli/Init.ts",
       "packages/agentsafe/src/cli/TestCommand.ts",
-      "packages/agentsafe/src/gateway/Gateway.ts",
+      "packages/agentsafe/src/gateway/assembly/AuthorityAssembly.ts",
       "packages/agentsafe/src/service/EdgeRuntime.ts",
     ],
     rules: {
