@@ -1475,6 +1475,7 @@ export class Gateway {
       },
       color: process.stdout.isTTY === true && env["NO_COLOR"] === undefined,
     };
+    const sendable = (value: Buffer): boolean => Upstream.isHeaderValue(value.toString("utf8"));
     let store: SecretStore | null = dependencies.secrets ?? null;
     const emitter = new LineEmitter(
       { stdout: io.stdout, stderr: io.stderr },
@@ -1555,10 +1556,17 @@ export class Gateway {
         events: security,
         production: config.production,
         enforcePermissions: config.production,
-        // A hosted gateway lives as long as its host, and its tenant's
-        // workspace key is rotated under it, in a mounted Secret: it watches
-        // the file, so a rotation takes effect without a rebuild or a restart.
-        watch: config.hosted,
+        // A secret is rotated under a running gateway, in a mounted file: it
+        // watches the file, so a replaced credential stops being sent without
+        // a restart. One that could not travel as a header is refused, and
+        // the gateway goes on with the one it has.
+        watch: true,
+        accepts: {
+          DOWNSTREAM_CREDENTIAL: sendable,
+          [GATEWAY_TOKEN_SECRET]: sendable,
+          [MCP_UPSTREAM_CREDENTIAL_SECRET]: sendable,
+        },
+        readOnce: [MCP_SESSION_KEY_SECRET, ACCEPTANCE_KEY_SECRET],
       });
     }
     const secrets = store;

@@ -28,6 +28,10 @@ export interface FileSecretStoreOptions {
   /** How long an old handle stays usable after its replacement is current. */
   readonly graceMs?: number;
   readonly debounceMs?: number;
+  /** What a rotated value must also be, by name: one that is not is refused, and the previous stays. */
+  readonly accepts?: Readonly<Partial<Record<SecretName, (value: Buffer) => boolean>>>;
+  /** Names used once, at start: a reload leaves them alone rather than report a rotation nothing takes up. */
+  readonly readOnce?: readonly SecretName[];
 }
 
 interface Source {
@@ -68,6 +72,8 @@ export class FileSecretStore implements SecretStore {
       pollMs: options.pollMs ?? 30_000,
       graceMs: options.graceMs ?? 5_000,
       debounceMs: options.debounceMs ?? 250,
+      accepts: options.accepts ?? {},
+      readOnce: options.readOnce ?? [],
     };
     if (this.options.watch) this.startWatching();
   }
@@ -107,6 +113,7 @@ export class FileSecretStore implements SecretStore {
     const rotated: SecretName[] = [];
     const refused: { name: SecretName; code: string }[] = [];
     for (const [name, source] of this.sources) {
+      if (this.options.readOnce.includes(name)) continue;
       let next: SecretHandle;
       try {
         next = FileSecretStore.read(
@@ -124,6 +131,13 @@ export class FileSecretStore implements SecretStore {
       }
       if (next.equals(source.handle)) {
         next.dispose();
+        continue;
+      }
+      const accepts = this.options.accepts[name];
+      if (accepts !== undefined && !next.use(accepts)) {
+        next.dispose();
+        refused.push({ name, code: "CONFIG_SECRET_INVALID" });
+        this.events.emit({ event: "SECRET_RELOAD_REFUSED", name, code: "CONFIG_SECRET_INVALID" });
         continue;
       }
       const previous = source.handle;

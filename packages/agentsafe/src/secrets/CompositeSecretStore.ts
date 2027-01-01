@@ -1,6 +1,6 @@
 import type { SecurityEvents } from "../incident/SecurityEvents.js";
 import { EnvSecretStore } from "./EnvSecretStore.js";
-import { FileSecretStore } from "./FileSecretStore.js";
+import { FileSecretStore, type FileSecretStoreOptions } from "./FileSecretStore.js";
 import type { SecretHandle } from "./SecretHandle.js";
 import {
   SecretError,
@@ -21,6 +21,8 @@ export interface EnvironmentSecretOptions {
   readonly graceMs?: number;
   readonly euid?: number;
   readonly egid?: number;
+  readonly accepts?: FileSecretStoreOptions["accepts"];
+  readonly readOnce?: FileSecretStoreOptions["readOnce"];
 }
 
 /**
@@ -71,6 +73,8 @@ export class CompositeSecretStore implements SecretStore {
         ...(options.graceMs === undefined ? {} : { graceMs: options.graceMs }),
         ...(options.euid === undefined ? {} : { euid: options.euid }),
         ...(options.egid === undefined ? {} : { egid: options.egid }),
+        ...(options.accepts === undefined ? {} : { accepts: options.accepts }),
+        ...(options.readOnce === undefined ? {} : { readOnce: options.readOnce }),
       });
       stores.push(store);
       for (const name of Object.keys(files) as SecretName[]) byName.set(name, store);

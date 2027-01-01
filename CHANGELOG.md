@@ -9,6 +9,12 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   Entra's tokens by Entra's rules: the application, the person by object id, and a life of over an hour.
   `grant: on_behalf_of` gets your API a token for the person an agent acts for. Needs `version: 2`. Run
   against a live tenant for applications and people, and not yet for Entra agent identities. Nothing to do.
+- Runtime, fix: a self-hosted gateway takes up a replaced secret file without a restart, as its guide said it
+  did. Before, only a hosted gateway did, and the others went on sending the old credential. A replacement
+  that cannot be sent is refused, and the old value stays. **What to do:** if you replaced a credential
+  file and did not restart the gateway, restart it now or upgrade. If you delete secret files after start,
+  expect a `SECRET_RELOAD_REFUSED` line every 30 seconds.
+  [Replacing a secret](./docs/gateway/configuration.md#replacing-a-secret).
 
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 

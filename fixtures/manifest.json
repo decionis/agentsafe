@@ -1821,6 +1821,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/gateway/CredentialRotation.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/Activation.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
