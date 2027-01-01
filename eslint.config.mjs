@@ -3,6 +3,16 @@ import tseslint from "@typescript-eslint/eslint-plugin";
 import parser from "@typescript-eslint/parser";
 import regexp from "eslint-plugin-regexp";
 import globals from "globals";
+import { readFileSync } from "node:fs";
+
+/** The most lines of code a file may have, blank lines and comments not counted. */
+const MAX_LINES = 500;
+const lines = (max) => ({
+  "max-lines": ["error", { max, skipBlankLines: true, skipComments: true }],
+});
+// The files that were longer when the limit came in, each at its length then: one may
+// shrink and not grow. Split one before you add to it, then take it off the list.
+const LONGER = JSON.parse(readFileSync(`${import.meta.dirname}/scripts/LongFiles.json`, "utf8"));
 
 export default [
   {
@@ -102,4 +112,6 @@ export default [
       ],
     },
   },
+  { files: ["**/*.ts", "**/*.mjs", "**/*.js"], rules: lines(MAX_LINES) },
+  ...Object.entries(LONGER).map(([file, max]) => ({ files: [file], rules: lines(max) })),
 ];
