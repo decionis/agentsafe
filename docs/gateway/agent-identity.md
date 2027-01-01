@@ -80,11 +80,11 @@ the application with `clientClaim`, such as `client_id`. The application is then
 `actor`, and the person is who it acts for. It needs `agentToken` too, or an application's own token would
 read as a person's. That is how [MCP clients sign in](./mcp-sign-in.md).
 
-**Microsoft Entra:** set `provider: entra` instead of these claims ([Microsoft Entra](./entra.md)). Its page says what was
-tried on a live tenant.
+**Microsoft Entra, Okta and Auth0** have rules of their own. Set `provider` to `entra`, `okta` or `auth0` instead of these
+claims, and follow its page: [Entra](./entra.md), [Okta](./okta.md), [Auth0](./auth0.md).
 
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
-and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours from Entra). You can name up to
+and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours with a `provider`). You can name up to
 ten issuers. One cannot vouch for another's agents.
 
 ## When one agent hands work to another

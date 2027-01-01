@@ -6,27 +6,23 @@
 // The settings name files that hold secrets and never the secrets. Tokens stay in memory: what is
 // printed is which claims each one has, never a token, an id or a secret. Nothing leaves this machine
 // except requests to login.microsoftonline.com. docs/gateway/entra.md says how to set the tenant up.
-import { spawn } from "node:child_process";
 import { X509Certificate, createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import {
+  admitted,
+  afterSignIn,
+  claimsOf,
+  fail,
+  LiveGateway,
+  readSettings,
+  secret,
+  why,
+} from "./livecheck/LiveGateway.mjs";
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const HOST = "127.0.0.1";
-const fail = (text) => {
-  console.error(text);
-  process.exit(2);
-};
-
-const [settingsPath] = process.argv.slice(2);
-if (settingsPath === undefined) fail("Usage: node scripts/EntraLiveCheck.mjs <settings.json>");
-if (!isAbsolute(settingsPath)) fail("The settings path must be absolute.");
-const outside = (path) => relative(realpathSync(ROOT), realpathSync(path)).startsWith("..");
-if (!outside(settingsPath)) fail("Keep the settings outside the repository.");
-const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+const settings = readSettings(
+  process.argv[2],
+  "Usage: node scripts/EntraLiveCheck.mjs <settings.json>",
+);
 for (const [section, names] of Object.entries({
   gateway: ["clientId", "keyFile", "certificateFile"],
   agent: ["clientId", "secretFile"],
@@ -35,19 +31,9 @@ for (const [section, names] of Object.entries({
     if (typeof settings[section]?.[name] !== "string") fail(`Missing: ${section}.${name}`);
   }
 }
-for (const section of ["gateway", "agent", "agentIdentity"]) {
-  for (const name of ["keyFile", "certificateFile", "secretFile"]) {
-    const path = settings[section]?.[name];
-    if (path !== undefined && !(isAbsolute(path) && outside(path))) {
-      fail(`${section}.${name}: an absolute path outside the repository`);
-    }
-  }
-}
 if (!/^[0-9a-f-]{36}$/.test(settings.tenantId ?? "")) fail("Missing: tenantId, in lower case");
 
 const authority = `https://login.microsoftonline.com/${settings.tenantId}`;
-const secret = (file) => readFileSync(file, "utf8").trim();
-const claimsOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
 
 /** Entra's code for a refusal. Its description can name applications and tenants, so it is not printed. */
 function reasonOf(body) {
@@ -101,89 +87,41 @@ async function personToken() {
     throw new Error(reasonOf(started));
   }
   console.log(`\nSign in as the test user: ${started.message}\n`);
-  const until = Date.now() + started.expires_in * 1_000;
-  while (Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, started.interval * 1_000));
-    const body = await ask("token", {
+  return await afterSignIn(started, () =>
+    ask("token", {
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
       client_id: clientId,
       device_code: started.device_code,
-    });
-    if (typeof body.access_token === "string") return body.access_token;
-    if (!["authorization_pending", "slow_down"].includes(body.error)) {
-      throw new Error(reasonOf(body));
-    }
-  }
-  throw new Error("nobody signed in");
-}
-
-const results = [];
-function record(name, passed, detail = "") {
-  results.push(passed);
-  console.log(`${passed ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : `: ${detail}`}`);
-}
-async function obtain(name, get) {
-  try {
-    const token = await get();
-    const claims = claimsOf(token);
-    const minutes = Math.round((claims.exp - claims.iat) / 60);
-    console.log(
-      `\n${name}: version ${claims.ver}, idtyp ${claims.idtyp ?? "ABSENT"}, lives ${minutes} minutes`,
-    );
-    console.log(`  claims: ${Object.keys(claims).sort().join(" ")}`);
-    return token;
-  } catch (error) {
-    record(name, false, `no token. ${error.message}`);
-    return null;
-  }
-}
-
-const directory = mkdtempSync(join(tmpdir(), "entra-live-"));
-const agentsFile = join(directory, "agents.json");
-const issuer = `${authority}/v2.0`;
-function writeAgents(status) {
-  const names = [
-    { subject: settings.agent.clientId },
-    ...(settings.agentIdentity ? [{ subject: settings.agentIdentity.clientId }] : []),
-    ...(settings.signIn ? [{ actor: settings.signIn.clientId }] : []),
-  ];
-  writeFileSync(
-    agentsFile,
-    JSON.stringify({
-      version: "agent-safe.agents/1",
-      agents: names.map((name, index) => ({
-        id: `live-${index}`,
-        owner: "live-check",
-        tokens: [{ issuer, ...name }],
-        allowed_actions: ["*"],
-        status,
-      })),
     }),
   );
 }
 
-const seen = [];
-const upstream = createServer((request, response) => {
-  request.resume();
-  request.on("end", () => {
-    seen.push(request.headers.authorization ?? null);
-    response.writeHead(201, { "content-type": "application/json" }).end('{"ok":true}');
-  });
-});
-await new Promise((resolve) => upstream.listen(0, HOST, resolve));
+const live = new LiveGateway();
+await live.start();
+const issuer = `${authority}/v2.0`;
+const writeAgents = (status) =>
+  live.writeAgents(
+    issuer,
+    [
+      { id: "agent", names: [{ subject: settings.agent.clientId }] },
+      ...(settings.agentIdentity
+        ? [{ id: "agent-identity", names: [{ subject: settings.agentIdentity.clientId }] }]
+        : []),
+      ...(settings.signIn ? [{ id: "sign-in", names: [{ actor: settings.signIn.clientId }] }] : []),
+    ].map((agent) => ({ ...agent, status })),
+  );
+const describe = (claims) => `version ${claims.ver}, idtyp ${claims.idtyp ?? "ABSENT"}, `;
 
 const thumbprint = createHash("sha256")
   .update(new X509Certificate(readFileSync(settings.gateway.certificateFile)).raw)
   .digest("base64url");
-async function withGateway(grant, use) {
-  const config = join(directory, `${grant ?? "none"}.json`);
-  writeFileSync(
-    config,
-    JSON.stringify({
-      version: 2,
-      gateway: {
-        upstream: `http://${HOST}:${upstream.address().port}`,
-        ...(grant === null
+const withGateway = (grant, use) =>
+  live.run(
+    `gateway with ${grant ?? "no upstream token"}`,
+    {
+      issuer: { issuer, audience: settings.gateway.clientId, provider: "entra" },
+      gateway:
+        grant === null
           ? {}
           : {
               upstreamToken: {
@@ -196,82 +134,29 @@ async function withGateway(grant, use) {
                 keyFile: settings.gateway.keyFile,
                 scope: settings.upstreamScope,
               },
-            }),
-      },
-      authority: { kind: "demo", mode: "enforcement" },
-      identity: {
-        required: true,
-        issuers: [{ issuer, audience: settings.gateway.clientId, provider: "entra" }],
-        agents: agentsFile,
-      },
-      interception: {
-        routes: [{ path: "/payments", action: "payment.create", methods: ["POST"] }],
-      },
-    }),
+            },
+    },
+    use,
   );
-  const port = await new Promise((resolve) => {
-    const probe = createServer().listen(0, HOST, () => {
-      const { port: free } = probe.address();
-      probe.close(() => resolve(free));
-    });
-  });
-  const child = spawn(
-    process.execPath,
-    [join(ROOT, "packages/agentsafe/dist/Cli.js"), "proxy", "--config", config, "--port", port],
-    { env: { PATH: process.env.PATH, HOME: directory }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let said = "";
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (said += text));
-  const send = async (token) => {
-    const before = seen.length;
-    const response = await fetch(`http://${HOST}:${port}/payments`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(token === null ? {} : { "agentsafe-agent-token": token }),
-      },
-      body: JSON.stringify({ amount_minor: 500, currency: "USD" }),
-    });
-    const body = await response.json();
-    return {
-      status: response.status,
-      codes: (body.reason_codes ?? []).join(" "),
-      sent: seen.slice(before),
-    };
-  };
-  try {
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        await send(null);
-        break;
-      } catch {
-        if (child.exitCode !== null || attempt === 50) throw new Error(said.trim().slice(-400));
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-    }
-    await use(send);
-  } catch (error) {
-    record(`gateway with ${grant ?? "no upstream token"}`, false, error.message);
-  } finally {
-    child.kill("SIGTERM");
-    if (child.exitCode === null) await new Promise((resolve) => child.once("exit", resolve));
-  }
-}
-const admitted = ({ status, sent }) => status === 201 && sent.length === 1;
-const why = ({ status, codes }) => `${status} ${codes}`.trim();
 
 try {
   writeAgents("active");
-  const own = await obtain("The agent's own token", ownToken);
+  const own = await live.obtain("The agent's own token", ownToken, describe);
   const agentIdentity = settings.agentIdentity
-    ? await obtain("The Entra agent identity's token", agentIdentityToken)
+    ? await live.obtain("The Entra agent identity's token", agentIdentityToken, describe)
     : null;
-  const person = settings.signIn ? await obtain("A person's token", personToken) : null;
+  const person = settings.signIn
+    ? await live.obtain("A person's token", personToken, describe)
+    : null;
   console.log("");
 
   await withGateway(null, async (send) => {
     const nobody = await send(null);
-    record("no token is refused", nobody.status === 401 && nobody.sent.length === 0, why(nobody));
+    live.record(
+      "no token is refused",
+      nobody.status === 401 && nobody.sent.length === 0,
+      why(nobody),
+    );
     for (const [name, token] of Object.entries({
       "the agent is admitted": own,
       "the Entra agent identity is admitted": agentIdentity,
@@ -279,12 +164,12 @@ try {
     })) {
       if (token === null) continue;
       const answer = await send(token);
-      record(name, admitted(answer), why(answer));
+      live.record(name, admitted(answer), why(answer));
     }
     if (own !== null) {
       writeAgents("suspended");
       const answer = await send(own);
-      record("a suspended agent is refused", answer.codes === "AGENT_SUSPENDED", why(answer));
+      live.record("a suspended agent is refused", answer.codes === "AGENT_SUSPENDED", why(answer));
       writeAgents("active");
     }
   });
@@ -298,10 +183,10 @@ try {
         const answer = await send(token);
         const bearer = answer.sent[0]?.startsWith("Bearer ") ? answer.sent[0].slice(7) : null;
         const fresh = bearer !== null && bearer !== token;
-        record(`the upstream gets a token of its own (${grant})`, fresh, why(answer));
+        live.record(`the upstream gets a token of its own (${grant})`, fresh, why(answer));
         if (fresh && grant === "on_behalf_of") {
           const same = claimsOf(bearer).oid === claimsOf(token).oid;
-          record("that token names the same person", same);
+          live.record("that token names the same person", same);
         }
       });
     }
@@ -309,8 +194,5 @@ try {
   const skipped = ["agentIdentity", "signIn", "upstreamScope"].filter((name) => !settings[name]);
   if (skipped.length > 0) console.log(`\nNot checked, for want of settings: ${skipped.join(", ")}`);
 } finally {
-  upstream.close();
-  upstream.closeAllConnections();
-  rmSync(directory, { recursive: true, force: true });
+  process.exitCode = live.finish();
 }
-process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1);

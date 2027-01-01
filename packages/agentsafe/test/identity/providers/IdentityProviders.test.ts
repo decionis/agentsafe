@@ -1,0 +1,185 @@
+import type { JWTPayload } from "jose";
+import { describe, expect, it } from "vitest";
+import { providerRules } from "../../../src/identity/providers/IdentityProviders.js";
+
+/**
+ * Tokens shaped as Okta and Auth0 document their access tokens. Synthetic: a
+ * live account is a separate check.
+ */
+const act = (...names: readonly string[]): object =>
+  names.reduceRight<object>((inner, sub) => ({ act: { sub, ...inner } }), {});
+
+describe("Okta's access tokens", () => {
+  const okta = providerRules("okta");
+  const read = (claims: JWTPayload) =>
+    okta.caller({ iss: "https://acme.example/oauth2/default", ...claims }, "api://default");
+  const own = { cid: "0oaAgent", sub: "0oaAgent", scp: ["payments.write"] };
+  const person = {
+    cid: "0oaApp",
+    uid: "00uJordan",
+    sub: "jordan@company.example",
+    scp: ["a", "b"],
+  };
+
+  it("finds the keys of a custom authorization server, and of no other issuer", () => {
+    expect(okta.keysUrl("https://acme.example/oauth2/default")).toBe(
+      "https://acme.example/oauth2/default/v1/keys",
+    );
+    expect(okta.keysUrl("https://id.acme.example/oauth2/aus1b-2_c")).toBe(
+      "https://id.acme.example/oauth2/aus1b-2_c/v1/keys",
+    );
+    for (const issuer of [
+      "https://acme.example", // the organization's own server: for Okta alone to check
+      "https://acme.example/oauth2/",
+      "https://acme.example/oauth2/default/",
+      "https://acme.example/oauth2/default/v1",
+      "http://acme.example/oauth2/default",
+      "https://acme.example@evil.example/oauth2/default",
+      "x https://acme.example/oauth2/default",
+    ]) {
+      expect(okta.keysUrl(issuer), issuer).toBeNull();
+    }
+  });
+
+  it("reads an application's own token, a person's, and the chain behind one", () => {
+    expect(read(own)).toEqual({
+      application: "0oaAgent",
+      person: null,
+      before: [],
+      grants: ["payments.write"],
+    });
+    expect(read(person)).toEqual({
+      application: "0oaApp",
+      person: "00uJordan",
+      before: [],
+      grants: ["a", "b"],
+    });
+    expect(read({ ...person, ...act("0oaApp", "0oaPlanner") })).toMatchObject({
+      application: "0oaApp",
+      person: "00uJordan",
+      before: ["0oaPlanner"],
+    });
+  });
+
+  it.each<[string, JWTPayload]>([
+    ["no application", { ...person, cid: undefined }],
+    ["an application that is not text", { ...person, cid: ["0oaApp"] }],
+    ["no subject", { ...person, sub: undefined as unknown as string }],
+    ["a person's that lost its uid, which would read as nobody's", { ...person, uid: undefined }],
+    ["a uid that is not text", { ...person, uid: 7 }],
+    ["an application's own with a person bound to it", { ...own, uid: "00uJordan" }],
+    ["an application's own that someone acts for", { ...own, ...act("0oaAgent") }],
+    [
+      "an application that began a chain, and no person",
+      { cid: "0oaApp", sub: "0oaPlanner", ...act("0oaApp") },
+    ],
+    ["another application acting than the one it is for", { ...person, ...act("0oaOther") }],
+    ["a chain it cannot read", { ...person, act: { sub: "0oaApp", act: "0oaPlanner" } }],
+    [
+      "an actor of another issuer",
+      { ...person, act: { sub: "0oaApp", iss: "https://other.example" } },
+    ],
+    ["a chain too long", { ...person, ...act("0oaApp", "b", "c", "d", "e") }],
+  ])("refuses a token with %s", (_, claims) => {
+    expect(read(claims)).toBeNull();
+  });
+});
+
+describe("Auth0's access tokens", () => {
+  const auth0 = providerRules("auth0");
+  const read = (claims: JWTPayload) =>
+    auth0.caller({ iss: "https://acme.example/", ...claims }, "https://gateway.example");
+  const own = {
+    azp: "client1",
+    sub: "client1@clients",
+    gty: "client-credentials",
+    scope: "payments:write",
+  };
+  const person = { azp: "app1", sub: "auth0|jordan", scope: "openid mcp:tools" };
+
+  it("finds a tenant's keys from its issuer, slash included", () => {
+    expect(auth0.keysUrl("https://acme.example/")).toBe(
+      "https://acme.example/.well-known/jwks.json",
+    );
+    for (const issuer of [
+      "https://acme.example",
+      "https://acme.example/x/",
+      "http://acme.example/",
+      "https://acme.example@evil.example/",
+    ]) {
+      expect(auth0.keysUrl(issuer), issuer).toBeNull();
+    }
+  });
+
+  it("reads an application's own token in either profile, and an agent's", () => {
+    const expected = {
+      application: "client1",
+      person: null,
+      before: [],
+      grants: ["payments:write"],
+    };
+    expect(read(own)).toEqual(expected);
+    const { azp, ...rest } = own;
+    expect(read({ ...rest, gty: undefined, client_id: azp })).toEqual(expected);
+    const agent = {
+      ...own,
+      sub: "agt_1a2b3c",
+      sub_profile: "ai_agent",
+      client_profile: "service ai_agent",
+    };
+    expect(read(agent)).toEqual(expected);
+    expect(read({ ...agent, gty: undefined })).toEqual(expected);
+  });
+
+  it("reads a person's token in either profile, and the chain behind one", () => {
+    const expected = {
+      application: "app1",
+      person: "auth0|jordan",
+      before: [],
+      grants: ["openid", "mcp:tools"],
+    };
+    expect(read(person)).toEqual(expected);
+    expect(read({ ...person, gty: "refresh_token", sub_profile: "user" })).toEqual(expected);
+    const { azp, ...rest } = person;
+    expect(read({ ...rest, client_id: azp })).toEqual(expected);
+    expect(read({ ...person, ...act("app1", "planner", "spa") })).toMatchObject({
+      application: "app1",
+      person: "auth0|jordan",
+      before: ["planner", "spa"],
+    });
+    const issued = {
+      sub: "app1",
+      iss: "https://acme.example/",
+      act: { sub: "spa", iss: "https://acme.example/" },
+    };
+    expect(read({ ...person, act: issued })).toMatchObject({ before: ["spa"] });
+  });
+
+  it.each<[string, JWTPayload]>([
+    ["no application", { ...person, azp: undefined }],
+    ["two applications", { ...person, client_id: "app2" }],
+    ["no subject", { ...person, sub: undefined as unknown as string }],
+    ["another application's own subject", { ...own, sub: "client2@clients" }],
+    ["a subject that is no person's id", { ...person, sub: "jordan" }],
+    ["a person's id and the grant of an application", { ...person, gty: "client-credentials" }],
+    ["an application's own got some other way", { ...own, gty: "password" }],
+    ["an application's own that someone acts for", { ...own, ...act("client1") }],
+    [
+      "an agent's own that someone acts for",
+      { ...own, sub: "agt_1", sub_profile: "ai_agent", ...act("client1") },
+    ],
+    ["a person's id marked as a service", { ...person, sub_profile: "service" }],
+    ["another application acting than the one it is for", { ...person, ...act("app2") }],
+    [
+      "an application that began a chain, and no person",
+      { azp: "app1", sub: "planner@clients", ...act("app1") },
+    ],
+    [
+      "an actor of another issuer",
+      { ...person, act: { sub: "app1", iss: "https://other.example/" } },
+    ],
+    ["a chain too long", { ...person, ...act("app1", "b", "c", "d", "e") }],
+  ])("refuses a token with %s", (_, claims) => {
+    expect(read(claims)).toBeNull();
+  });
+});

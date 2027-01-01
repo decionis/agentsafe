@@ -4,7 +4,7 @@ import type { IntentActor, JsonObject } from "@decionis/agent-safe-pipeline";
 import { decodeJwt } from "jose";
 import { actorChain, MAX_ACTOR_CHAIN } from "./ActorChain.js";
 import { parseAgentsFile, permitsAction, tokenIdentity, type AgentEntry } from "./AgentsFile.js";
-import { entraCaller, entraScopes } from "./EntraTokens.js";
+import { providerRules, type IdentityProvider } from "./providers/IdentityProviders.js";
 import type { VerifiedJwt, WorkloadJwtVerifier } from "./WorkloadJwtVerifier.js";
 
 /** The header an agent presents its identity provider's token in. It ends at the gateway. */
@@ -72,9 +72,7 @@ export interface AdmittedAgent {
   readonly scopes: readonly string[];
 }
 
-/** Providers whose tokens need their own reading. */
-export const IDENTITY_PROVIDERS = ["entra"] as const;
-export type IdentityProvider = (typeof IDENTITY_PROVIDERS)[number];
+export { IDENTITY_PROVIDERS, type IdentityProvider } from "./providers/IdentityProviders.js";
 
 /** The type an admitted agent has as an intent's actor. */
 export const AGENT_ACTOR_TYPE = "AI_AGENT";
@@ -366,15 +364,17 @@ export class AgentIdentity {
     /** The actors before the one acting now, the nearest first. */
     readonly before?: readonly string[];
   } | null {
-    if (issuer.provider === "entra") {
-      const caller = entraCaller(jwt.claims);
-      if (caller === null) return null;
-      return {
-        kind: caller.person === null ? "subject" : "actor",
-        name: caller.application,
-        onBehalfOf: caller.person,
-        grants: entraScopes(caller.grants, issuer.audience ?? ""),
-      };
+    if (issuer.provider != null) {
+      const caller = providerRules(issuer.provider).caller(jwt.claims, issuer.audience ?? "");
+      return caller === null
+        ? null
+        : {
+            kind: caller.person === null ? "subject" : "actor",
+            name: caller.application,
+            onBehalfOf: caller.person,
+            grants: caller.grants,
+            before: caller.before,
+          };
     }
     const act = jwt.claims["act"];
     if (act === undefined) {
