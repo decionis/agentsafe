@@ -1,6 +1,9 @@
 import type { OAuthTokenConfig } from "../../credential/OAuthTokenSource.js";
-import type { IdentityProvider } from "../../identity/AgentIdentity.js";
-import { entraKeysUrl, isEntraScope, isEntraTokenUrl } from "../../identity/EntraTokens.js";
+import {
+  providerRules,
+  type IdentityProvider,
+} from "../../identity/providers/IdentityProviders.js";
+import { isEntraScope, isEntraTokenUrl } from "../../identity/EntraTokens.js";
 import { GatewayConfigError } from "./GatewayConfigError.js";
 import type { IdentitySection } from "./GatewayFileSchema.js";
 import type { McpOAuthConfig } from "./SectionTypes.js";
@@ -88,7 +91,9 @@ export class IdentitySettings {
         }
         seen.add(issuer.issuer);
         const providerKeys =
-          issuer.provider === undefined ? null : IdentitySettings.entraKeys(issuer, setting);
+          issuer.provider === undefined
+            ? null
+            : IdentitySettings.providerKeys(issuer, issuer.provider, setting);
         const jwksUrl =
           issuer.jwksUrl ??
           (issuer.jwksFile === undefined ? (providerKeys ?? undefined) : undefined);
@@ -203,8 +208,8 @@ export class IdentitySettings {
     }
   }
 
-  /** Where an Entra tenant's keys are, once its entry says nothing the provider's own rules decide. */
-  private static entraKeys(
+  /** Where a provider's keys are, once its entry says nothing the provider's own rules decide. */
+  private static providerKeys(
     issuer: {
       readonly issuer: string;
       readonly agentClaim?: string | undefined;
@@ -212,6 +217,7 @@ export class IdentitySettings {
       readonly clientClaim?: string | undefined;
       readonly jwksUrl?: string | undefined;
     },
+    provider: IdentityProvider,
     setting: string,
   ): string {
     for (const name of ["agentClaim", "agentToken", "clientClaim", "jwksUrl"] as const) {
@@ -220,18 +226,15 @@ export class IdentitySettings {
           "CONFIG_INVALID",
           `${setting}.${name}`,
           name === "jwksUrl"
-            ? "provider entra finds the tenant's own keys: leave it out, or name a jwksFile"
-            : "provider entra says which claims name the agent and the person: leave it out",
+            ? `provider ${provider} finds the issuer's own keys: leave it out, or name a jwksFile`
+            : `provider ${provider} says which claims name the agent and the person: leave it out`,
         );
       }
     }
-    const keys = entraKeysUrl(issuer.issuer);
+    const rules = providerRules(provider);
+    const keys = rules.keysUrl(issuer.issuer);
     if (keys === null) {
-      throw new GatewayConfigError(
-        "CONFIG_INVALID",
-        `${setting}.issuer`,
-        "one tenant's v2.0 issuer, https://login.microsoftonline.com/<tenant id>/v2.0: set requestedAccessTokenVersion to 2 on the gateway's app registration",
-      );
+      throw new GatewayConfigError("CONFIG_INVALID", `${setting}.issuer`, rules.issuerForm);
     }
     return keys;
   }

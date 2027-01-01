@@ -58,7 +58,7 @@ identity:
       agentClaim: sub # the claim naming the agent in its own token
       # agentToken: { claim: idtyp, value: app } # required with another agentClaim
       # clientClaim: client_id # the client a person signed in through; needs agentToken
-      # provider: entra # instead of the three above, for Microsoft Entra (docs/gateway/entra.md)
+      # provider: entra # or okta, auth0, keycloak: instead of the three above and jwksUrl (docs/gateway/entra.md, okta.md, auth0.md, keycloak.md)
   agents: /etc/agentsafe/agents.yaml # agent-safe.agents/1; read on every request
 
 interception:

@@ -3,7 +3,7 @@ import { EgressPolicy } from "../../egress/EgressPolicy.js";
 import { GuardedFetch } from "../../egress/GuardedFetch.js";
 import type { FetchLike } from "../../handlers/HandlerRegistration.js";
 import { AgentIdentity } from "../../identity/AgentIdentity.js";
-import { ENTRA_MAX_TOKEN_AGE_SECONDS } from "../../identity/EntraTokens.js";
+import { providerRules } from "../../identity/providers/IdentityProviders.js";
 import { WorkloadJwtVerifier } from "../../identity/WorkloadJwtVerifier.js";
 import type { SecurityEvents } from "../../incident/SecurityEvents.js";
 import type { GatewayConfig } from "../GatewayConfig.js";
@@ -52,7 +52,9 @@ export class IdentityAssembly {
           `identity.issuers[${String(index)}]`,
           dependencies.agentJwksFetch,
           security,
-          issuer.provider === "entra" ? ENTRA_MAX_TOKEN_AGE_SECONDS : MAX_SUBJECT_TOKEN_AGE_SECONDS,
+          issuer.provider === null
+            ? MAX_SUBJECT_TOKEN_AGE_SECONDS
+            : providerRules(issuer.provider).maxTokenAgeSeconds,
         ),
       })),
     );

@@ -1,3 +1,4 @@
+import { providerRules } from "../identity/providers/IdentityProviders.js";
 import { join } from "node:path";
 import type { WorkloadSignal } from "@decionis/agent-safe-pipeline";
 import type { ChainFields } from "../audit/HashChain.js";
@@ -97,7 +98,9 @@ export class GatewayBanner {
       oauth != null &&
       !(this.config.identity?.issuers ?? []).some(
         // Entra's aud is the gateway's client id, whatever address a client asks for.
-        ({ audience, provider }) => audience === oauth.resource || provider === "entra",
+        ({ audience, provider }) =>
+          audience === oauth.resource ||
+          (provider !== null && !providerRules(provider).audienceIsResource),
       )
     ) {
       this.recorder.report({

@@ -1821,6 +1821,18 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/gateway/IdentityProvidersGateway.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/identity/providers/IdentityProviders.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/HoldRegister.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",

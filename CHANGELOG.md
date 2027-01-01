@@ -5,6 +5,9 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime, preview: [Okta](./docs/gateway/okta.md), [Auth0](./docs/gateway/auth0.md) and [Keycloak](./docs/gateway/keycloak.md). `provider: okta`, `auth0` or
+  `keycloak` on an identity issuer reads that provider's tokens by its own rules. Keycloak also brings people from Active
+  Directory and SAML. Needs `version: 2`. Keycloak was run live; Okta and Auth0 not yet. Nothing to do.
 - Runtime, preview: with [agent identity](./docs/gateway/agent-identity.md#when-one-agent-hands-work-to-another), work handed from one agent
   to another is held to what every agent in the chain may do. Each must be in the agents file and active, and the
   action in all their `allowed_actions`. Before, only the acting agent was checked. **What to do,** if agents present tokens that act for someone, through `act` or `clientClaim`:
@@ -44,6 +47,9 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   be later when a session or a delegation admitted the request. Nothing to do.
 - Runtime, fix: a gateway that refuses to start stops everything it had opened, which matters where one process
   hosts several. Nothing to do.
+- Runtime, preview: agent identity refuses a token bound to a key (`cnf`, as DPoP and mTLS make), from any issuer. Before, it was
+  taken without the proof. **What to do:** if your agents present such tokens, issue them plain bearer tokens for the
+  gateway.
 
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 

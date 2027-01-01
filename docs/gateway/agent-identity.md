@@ -80,12 +80,14 @@ the application with `clientClaim`, such as `client_id`. The application is then
 `actor`, and the person is who it acts for. It needs `agentToken` too, or an application's own token would
 read as a person's. That is how [MCP clients sign in](./mcp-sign-in.md).
 
-**Microsoft Entra:** set `provider: entra` instead of these claims ([Microsoft Entra](./entra.md)). Its page says what was
-tried on a live tenant.
+**Microsoft Entra, Okta, Auth0 and Keycloak** have rules of their own. Set `provider` to `entra`, `okta`, `auth0` or `keycloak`
+instead of these claims, and follow its page: [Entra](./entra.md), [Okta](./okta.md), [Auth0](./auth0.md),
+[Keycloak](./keycloak.md), which is also the way to Active Directory and SAML.
 
 A token is accepted when it is signed with that issuer's own keys (`RS256`, `ES256` or `EdDSA`), its `iss`
-and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours from Entra). You can name up to
-ten issuers. One cannot vouch for another's agents.
+and `aud` are the ones configured, it has not expired, and it is at most an hour old (25 hours from Entra, Okta and Auth0). You can name up to
+ten issuers. One cannot vouch for another's agents. One bound to a key, with a `cnf` claim, is refused: the
+gateway does not check the proof.
 
 ## When one agent hands work to another
 
@@ -118,7 +120,8 @@ This is stricter than RFC 8693, which treats earlier agents as information only.
 If your provider lists a party that is not an agent, such as a proxy, add it to the file.
 
 **What it cannot see:** an agent that simply gives another its own token, and an agent in `sub` whose `sub` is not in
-your file. Microsoft Entra writes no chain.
+your file. Microsoft Entra writes no chain. Okta leaves out the application the person first signed in to,
+and tokens from Keycloak's standard token exchange, which leave out everyone before the agent, are refused.
 
 ## What is refused
 

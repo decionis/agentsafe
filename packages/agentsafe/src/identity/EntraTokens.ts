@@ -1,4 +1,10 @@
 import type { JWTPayload } from "jose";
+import {
+  isText,
+  words,
+  type ProviderCaller,
+  type ProviderRules,
+} from "./providers/ProviderRules.js";
 
 /**
  * Microsoft Entra's access tokens, version 2.0, as the gateway reads them:
@@ -33,15 +39,6 @@ export function entraKeysUrl(issuer: string): string | null {
     : `https://${String(match[1])}/${String(match[2])}/discovery/v2.0/keys`;
 }
 
-export interface EntraCaller {
-  /** The application: the agent. */
-  readonly application: string;
-  /** The person's object id, the same in every application; null for the application's own token. */
-  readonly person: string | null;
-  /** What the token grants: a person's delegated scopes, or the application's own roles. */
-  readonly grants: readonly string[];
-}
-
 /**
  * Who a verified token speaks for; null when it does not say. Without
  * `idtyp` an application's own token cannot be told from a person's, so it is
@@ -49,7 +46,7 @@ export interface EntraCaller {
  * would put that account where policy reads a person, and an agent
  * identity's token for a user when it does not say which kind of user.
  */
-export function entraCaller(claims: JWTPayload): EntraCaller | null {
+export function entraCaller(claims: JWTPayload): Omit<ProviderCaller, "before"> | null {
   const application = claims["azp"];
   if (!isText(application) || claims["act"] !== undefined) return null;
   if (claims["idtyp"] === "app") {
@@ -85,15 +82,18 @@ export function isEntraTokenUrl(tokenUrl: string, issuer: string): boolean {
   return tokenUrl === issuer.replace(/\/v2\.0$/, "/oauth2/v2.0/token");
 }
 
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 200;
-}
-
-/** A claim of several values, which Entra writes as a list or as one string with spaces. */
-function words(value: unknown): readonly string[] {
-  return (Array.isArray(value) ? value : [value])
-    .flatMap((item) =>
-      typeof item === "string" || typeof item === "number" ? String(item).split(" ") : [],
-    )
-    .filter((item) => item !== "");
-}
+/** Entra's rules, as every provider's are asked. */
+export const ENTRA: ProviderRules = {
+  issuerForm:
+    "one tenant's v2.0 issuer, https://login.microsoftonline.com/<tenant id>/v2.0: set requestedAccessTokenVersion to 2 on the gateway's app registration",
+  maxTokenAgeSeconds: ENTRA_MAX_TOKEN_AGE_SECONDS,
+  // Entra's `aud` is the gateway's client id, whatever address a client asks for.
+  audienceIsResource: false,
+  keysUrl: entraKeysUrl,
+  caller: (claims, audience) => {
+    const caller = entraCaller(claims);
+    return caller === null
+      ? null
+      : { ...caller, before: [], grants: entraScopes(caller.grants, audience) };
+  },
+};
