@@ -1,7 +1,7 @@
 # Okta
 
-> Preview. Built from Okta's documentation and tested with tokens shaped as it describes. **It has not been run
-> against a live Okta organization yet.** Try it in shadow first.
+> Preview. On 1 January 2027 a live Okta organization's token for a person signed in through an application was accepted.
+> **An agent's own token and work handed on have not been tried live:** [you can help](https://github.com/decionis/agentsafe/issues/756). Try it in shadow first.
 
 With `provider: okta`, the gateway reads Okta's access tokens by Okta's own rules: which application is asking, for
 which person, and which applications exchanged the token on the way.

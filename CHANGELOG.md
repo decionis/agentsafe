@@ -7,7 +7,9 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 - Runtime, preview: [Okta](./docs/gateway/okta.md), [Auth0](./docs/gateway/auth0.md) and [Keycloak](./docs/gateway/keycloak.md). `provider: okta`, `auth0` or
   `keycloak` on an identity issuer reads that provider's tokens by its own rules. Keycloak also brings people from Active
-  Directory and SAML. Needs `version: 2`. Keycloak was run live; Okta and Auth0 not yet. Nothing to do.
+  Directory and SAML. Needs `version: 2`. Keycloak was run live, with SAML and not with Active Directory. Okta was for a person signed in through
+  an application, and not for an agent's own token or work handed on. Auth0 has not been run live:
+  [you can help](https://github.com/decionis/agentsafe/issues/756). Nothing to do.
 - Runtime, preview: with [agent identity](./docs/gateway/agent-identity.md#when-one-agent-hands-work-to-another), work handed from one agent
   to another is held to what every agent in the chain may do. Each must be in the agents file and active, and the
   action in all their `allowed_actions`. Before, only the acting agent was checked. **What to do,** if agents present tokens that act for someone, through `act` or `clientClaim`:
