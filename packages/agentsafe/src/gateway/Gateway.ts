@@ -5,7 +5,6 @@ import type { McpHttpFront } from "../adapters/mcp/McpHttpFront.js";
 import type { EnforcementBoundary } from "../boundary/BoundaryIdentity.js";
 import type { AgentRefusal } from "../identity/AgentIdentity.js";
 import type { DeploymentFingerprint } from "../posture/DeploymentFingerprint.js";
-import type { DemoAuthorityHandle } from "./DemoAuthority.js";
 import { GatewayAnswer } from "./GatewayAnswer.js";
 import type { GatewayConfig } from "./GatewayConfig.js";
 import {
@@ -26,6 +25,7 @@ import type { SessionRefusal } from "./SubjectSessions.js";
 import { PROOF_PENDING_RETRY_MS, type ProofAdmission } from "./UpstreamProof.js";
 import { GatewayAssembly } from "./assembly/GatewayAssembly.js";
 import type { GatewayParts } from "./assembly/GatewayParts.js";
+import { StartedResources } from "./assembly/StartedResources.js";
 import { GatewayWiring, type GatewayServices } from "./assembly/GatewayWiring.js";
 
 export {
@@ -88,7 +88,7 @@ export class Gateway {
     config: GatewayConfig,
     dependencies: GatewayDependencies = {},
   ): Promise<Gateway> {
-    const started: { demo: DemoAuthorityHandle | null } = { demo: null };
+    const started = new StartedResources();
     try {
       const parts = await GatewayAssembly.parts(
         config,
@@ -103,8 +103,7 @@ export class Gateway {
       parts.proof.start();
       return gateway;
     } catch (error) {
-      // The demo authority listens, so one started for a gateway that is then refused is stopped.
-      await started.demo?.stop();
+      await started.stopAll();
       throw error;
     }
   }

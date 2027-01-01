@@ -140,7 +140,8 @@ export class HoldRegister {
       dossier_id: entry.decision.dossierId,
       reason_codes: entry.decision.reasonCodes,
       held_at: entry.heldAt,
-      expires_at: entry.captured.intent.expiresAt,
+      // The hold's own end, which can come before its intent's.
+      expires_at: new Date(entry.expiresAt).toISOString(),
       resumable: entry.handoff !== null,
       escalation: entry.handoff === null ? null : this.handoffBody(entry.handoff),
     };

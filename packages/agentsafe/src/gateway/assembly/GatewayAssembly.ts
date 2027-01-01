@@ -1,3 +1,4 @@
+import type { StartedResources } from "./StartedResources.js";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,7 +24,7 @@ import { resolveWorkload, type ProvenanceProvider } from "../../provenance/Prove
 import { CompositeSecretStore } from "../../secrets/CompositeSecretStore.js";
 import { Redactor } from "../../secrets/Redactor.js";
 import type { SecretStore } from "../../secrets/SecretStore.js";
-import { startDemoAuthority, type DemoAuthorityHandle } from "../DemoAuthority.js";
+import { startDemoAuthority } from "../DemoAuthority.js";
 import type { GatewayConfig } from "../GatewayConfig.js";
 import { GATEWAY_STREAM, type GatewayDependencies, type GatewayIo } from "../GatewayContract.js";
 import { gatewayMetrics } from "../GatewayMetrics.js";
@@ -49,7 +50,7 @@ export class GatewayAssembly {
   public static async parts(
     config: GatewayConfig,
     dependencies: GatewayDependencies,
-    started: { demo: DemoAuthorityHandle | null },
+    started: StartedResources,
     create: AcceptanceSources["create"],
   ): Promise<GatewayParts> {
     const env = dependencies.env ?? process.env;
@@ -92,17 +93,22 @@ export class GatewayAssembly {
       security.emit({ event: "LEAK_SUSPECTED", patterns: [...patterns] }),
     );
     if (store === null && config.secrets.required.length > 0) {
-      store = SecretAssembly.open(config, env, security);
+      const opened = SecretAssembly.open(config, env, security);
+      store = opened;
+      started.add(() => opened.close());
     }
     const secrets = store;
     SecretAssembly.check(config, secrets);
     const tokens = await TokenAssembly.sources(config, dependencies, security, secrets, clock);
+    started.add(() => tokens.upstream?.close());
+    started.add(() => tokens.mcp?.close());
     const mcp = McpAssembly.parts(config, dependencies, security, secrets, tokens.mcp);
+    started.add(() => mcp?.egress.close());
     const demo =
       config.authority.kind === "LOCAL"
         ? await (dependencies.demoAuthority ?? startDemoAuthority)()
         : null;
-    started.demo = demo;
+    if (demo !== null) started.add(async () => await demo.stop());
     const connection = AuthorityAssembly.connection(config, dependencies, security, secrets, demo);
     const gateIn = (mode: GatewayConfig["authority"]["mode"]): DecionisGate =>
       AuthorityAssembly.gate(connection, dependencies, version, surface, mode);
@@ -122,6 +128,7 @@ export class GatewayAssembly {
       if (toTerminal) emitter.audit(line);
     };
     const upstream = UpstreamAssembly.of(config, dependencies, security, secrets, tokens.upstream);
+    started.add(() => upstream.close());
     const routes = RouteTable.of(config);
     const evidence = takeUp(EVIDENCE_STREAM, continues?.evidence);
     const chain = takeUp(GATEWAY_STREAM, continues?.gateway);
@@ -164,9 +171,11 @@ export class GatewayAssembly {
       emitLine,
       clock,
     });
+    started.add(() => edge?.stop());
     const decider = AuthorityAssembly.decider(config, edge, gate);
     const authorizer = AuthorityAssembly.authorizer(edge, verifier);
     const proof = ProofGate.of(config, dependencies, security, clock, continues !== null);
+    started.add(() => proof.close());
     const { agents, sessions, keys } = await IdentityAssembly.parts(
       config,
       dependencies,
@@ -194,12 +203,7 @@ export class GatewayAssembly {
     });
     // Started last, once nothing else can refuse the gateway: the replay
     // store is checked, the first bundle fetched, and the hourly round begins.
-    try {
-      await edge?.start();
-    } catch (error) {
-      edge?.stop();
-      throw error;
-    }
+    await edge?.start();
     return {
       config,
       upstream,

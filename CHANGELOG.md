@@ -40,6 +40,10 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 - Runtime: `agentsafe intercept` runs one gateway for a host and protocol even when first connections arrive
   together. A host's secret that cannot be read, and a name that is not a plain host name, such as `0x7f.1`,
   are refusals to start. Nothing to do.
+- Runtime, fix: asking after a held request now gives the time the hold ends. Before, it gave its intent's, which can
+  be later when a session or a delegation admitted the request. Nothing to do.
+- Runtime, fix: a gateway that refuses to start stops everything it had opened, which matters where one process
+  hosts several. Nothing to do.
 
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 
