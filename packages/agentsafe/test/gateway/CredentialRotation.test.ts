@@ -20,7 +20,11 @@ import {
   UpstreamDouble,
 } from "../support/GatewayHarness.js";
 
-/** A secret replaced under a running self-hosted gateway, as an operator replaces a leaked one. */
+/**
+ * A secret replaced under a running self-hosted gateway, as an operator replaces a leaked one. Each wait is
+ * longer than the 30 seconds the store looks again in: macOS drops change notices when many directories are
+ * watched.
+ */
 describe("a secret file replaced while a self-hosted gateway runs", () => {
   const directory = mkdtempSync(join(tmpdir(), "credential-rotation-"));
   const upstream = new UpstreamDouble();
@@ -63,7 +67,7 @@ describe("a secret file replaced while a self-hosted gateway runs", () => {
     const said = async (event: string, name: string) => {
       const found = () =>
         [...io.out, ...io.err].some((line) => line.includes(event) && line.includes(name));
-      await expect.poll(found, { timeout: 10_000, interval: 50 }).toBe(true);
+      await expect.poll(found, { timeout: 40_000, interval: 50 }).toBe(true);
     };
 
     expect(await sent()).toEqual(["synthetic-credential-1", "synthetic-gateway-token-1"]);
@@ -81,7 +85,7 @@ describe("a secret file replaced while a self-hosted gateway runs", () => {
     expect([...io.out, ...io.err].join("\n")).not.toContain("synthetic-credential");
     await server.close(50);
     await gateway.close();
-  }, 40_000);
+  }, 200_000);
 
   it("keeps signing with the key it has when its replacement cannot sign", async () => {
     const pem = async (algorithm: string) =>
@@ -146,16 +150,16 @@ describe("a secret file replaced while a self-hosted gateway runs", () => {
       replace("client.key", broken);
       refused += 1;
       await expect
-        .poll(() => lines("SECRET_RELOAD_REFUSED"), { timeout: 10_000, interval: 50 })
+        .poll(() => lines("SECRET_RELOAD_REFUSED"), { timeout: 40_000, interval: 50 })
         .toBeGreaterThanOrEqual(refused);
       await signedBy(first.publicKey);
     }
     replace("client.key", await exportPKCS8(next.privateKey));
-    await expect.poll(() => lines("SECRET_ROTATED"), { timeout: 10_000, interval: 50 }).toBe(1);
+    await expect.poll(() => lines("SECRET_ROTATED"), { timeout: 40_000, interval: 50 }).toBe(1);
     await signedBy(next.publicKey);
     await server.close(50);
     await gateway.close();
-  }, 60_000);
+  }, 200_000);
 
   it("takes as a replacement key only what the signing library takes", async () => {
     for (const made of ["ES256", "ES384", "RS256", "PS256", "EdDSA"]) {

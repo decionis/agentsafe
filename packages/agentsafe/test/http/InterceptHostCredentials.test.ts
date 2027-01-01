@@ -206,10 +206,10 @@ describe("agentsafe intercept, with a secret for each host", () => {
     expect([await key(ERP), await key(CRM)]).toEqual(["synthetic-erp-key", "synthetic-crm"]);
     secret("erp-key", "synthetic-erp-key-2");
     await expect
-      .poll(async () => await key(ERP), { timeout: 10_000, interval: 100 })
+      .poll(async () => await key(ERP), { timeout: 40_000, interval: 100 })
       .toBe("synthetic-erp-key-2");
     expect(await key(CRM)).toBe("synthetic-crm");
-  }, 20_000);
+  }, 60_000);
 
   it("follows the name the connection was made to, not the Host header", async () => {
     await start({ intercept: { hosts: { [ERP]: credential("erp-key") } } });
