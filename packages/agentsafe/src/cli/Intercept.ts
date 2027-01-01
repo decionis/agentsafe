@@ -1,8 +1,11 @@
+import { join } from "node:path";
 import { Gateway, type GatewayDependencies } from "../gateway/Gateway.js";
 import {
   GatewayConfigError,
   GatewayConfigLoader,
   type GatewayConfig,
+  type GatewayConfigInput,
+  type InterceptHost,
 } from "../gateway/GatewayConfig.js";
 import { GatewayHttpServer } from "../http/GatewayHttpServer.js";
 import {
@@ -112,6 +115,9 @@ function governedHost(value: string, setting: string): string {
     authority === null ||
     authority.port !== null ||
     authority.host.startsWith("[") ||
+    // What a URL reads differently, such as `0x7f.1`, would be governed as one host and sent to another.
+    !URL.canParse(`https://${authority.host}`) ||
+    new URL(`https://${authority.host}`).hostname !== authority.host ||
     /^[\d.]+$/.test(authority.host)
   ) {
     throw new InterceptConfigError("CONFIG_INVALID", setting, "a host name, no port, no address");
@@ -273,92 +279,204 @@ interface GovernedGateway {
 }
 
 /**
+ * The gateways of governed destinations, one for each host and protocol
+ * however many connections arrive at once: a second would keep a rate and
+ * holds of its own.
+ */
+class GovernedGateways {
+  /** Those a connection has reached, which are the ones started and reported. */
+  public readonly reached = new Map<string, GovernedGateway>();
+  private readonly opened = new Map<string, Promise<GovernedGateway>>();
+
+  public constructor(
+    private readonly settings: GovernedSettings,
+    private readonly create: (config: GatewayConfig) => Promise<Gateway>,
+  ) {}
+
+  /** Opens each gateway that presents a secret, so one it cannot read or use is a refusal to start. */
+  public async prepare(hosts: ReadonlySet<string>): Promise<void> {
+    for (const host of hosts) {
+      if (upstreamSecret(this.configOf(host)) === null) continue;
+      try {
+        await this.open(host, "TLS");
+      } catch (error) {
+        await this.close();
+        if (error instanceof GatewayConfigError && this.settings.hosts.has(host)) {
+          throw inHost(error, `intercept.hosts.${host}`);
+        }
+        const reason = error instanceof Error ? error.message : "UNKNOWN";
+        throw new Error(`${reason} (for ${host})`, { cause: error });
+      }
+    }
+  }
+
+  public async reach(host: string, protocol: InterceptProtocol): Promise<GatewayHttpServer> {
+    const governed = await this.open(host, protocol);
+    const key = `${protocol} ${host}`;
+    if (!this.reached.has(key)) {
+      this.reached.set(key, governed);
+      governed.gateway.started(governed.gateway.config.upstream.url);
+    }
+    return governed.server;
+  }
+
+  public async close(): Promise<void> {
+    const opened = await Promise.allSettled(this.opened.values());
+    const governed = opened.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    await Promise.all(governed.map(({ server }) => server.close()));
+    await Promise.all(governed.map(({ gateway }) => gateway.close()));
+  }
+
+  private configOf(host: string): GatewayConfig {
+    return this.settings.hosts.get(host) ?? this.settings.shared;
+  }
+
+  private open(host: string, protocol: InterceptProtocol): Promise<GovernedGateway> {
+    const key = `${protocol} ${host}`;
+    const existing = this.opened.get(key);
+    if (existing !== undefined) return existing;
+    const opening = (async () => {
+      const gateway = await this.create(governedConfig(this.configOf(host), host, protocol));
+      return { gateway, server: new GatewayHttpServer(gateway) };
+    })();
+    this.opened.set(key, opening);
+    // One that could not be opened is tried again by the next connection.
+    opening.catch(() => this.opened.delete(key));
+    return opening;
+  }
+}
+
+/** What governed destinations are configured with, resolved before a listener is bound. */
+interface GovernedSettings {
+  /** For a host with no secret of its own in `intercept.hosts`. */
+  readonly shared: GatewayConfig;
+  /** For each host that has one. */
+  readonly hosts: ReadonlyMap<string, GatewayConfig>;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}
+
+/**
  * Resolves the gateway configuration governed destinations share, the way
  * `agentsafe proxy` resolves its own: flags, environment, file, stored login.
- * The upstream is a placeholder here, replaced per governed host.
+ * The upstream is a placeholder here, replaced per governed host. A host in
+ * `intercept.hosts` has a configuration of its own, loaded and checked the
+ * same way with that host's secrets and no other's.
  *
  * A governed destination is always a real host, never a stand-in on this
  * machine, so the demo authority's synthetic policy does not enforce here:
  * with no mode named it observes in shadow, and enforcement asked for by
  * name is refused, as `agentsafe proxy` refuses it in front of a real host.
  */
-function resolveGovernedGateway(
+function resolveGovernedGateways(
   io: CliProcess,
   parsed: ParsedArguments,
-): { readonly config: GatewayConfig; readonly env: Readonly<Record<string, string | undefined>> } {
+  govern: GovernSettings,
+): GovernedSettings {
   const file = loadConfigFile(io, optionValue(parsed, "config"));
   const credentials = readCredentials(io);
   const failurePolicy = optionValue(parsed, "failure-policy");
   const authority = optionValue(parsed, "authority");
-  const load = (mode: string | undefined): GatewayConfig =>
-    GatewayConfigLoader.load({
-      flags: {
-        upstream: "https://governed.invalid",
-        ...(mode === undefined ? {} : { mode }),
-        ...(failurePolicy === undefined ? {} : { failurePolicy }),
-        ...(authority === undefined ? {} : { authority }),
-        ...(parsed.options.get("verbose") === true ? { verbose: true } : {}),
-        ...(parsed.options.get("json") === true ? { json: true } : {}),
-      },
-      env: io.env,
-      file: file.document,
-      credentials,
-      version: packageVersion(),
-    });
-  const first = load(optionValue(parsed, "mode"));
-  const config =
-    first.authority.kind === "LOCAL" && first.sources["authority.mode"] === "default"
-      ? load("shadow")
-      : first;
-  if (config.upstream.token !== undefined) {
-    throw new GatewayConfigError(
-      "CONFIG_INVALID",
-      "gateway.upstreamToken",
-      "not with agentsafe intercept in this release",
-    );
+  const input = (mode: string | undefined): GatewayConfigInput => ({
+    flags: {
+      upstream: "https://governed.invalid",
+      ...(mode === undefined ? {} : { mode }),
+      ...(failurePolicy === undefined ? {} : { failurePolicy }),
+      ...(authority === undefined ? {} : { authority }),
+      ...(parsed.options.get("verbose") === true ? { verbose: true } : {}),
+      ...(parsed.options.get("json") === true ? { json: true } : {}),
+    },
+    env: io.env,
+    file: file.document,
+    credentials,
+    version: packageVersion(),
+  });
+  let chosen = input(optionValue(parsed, "mode"));
+  let shared = GatewayConfigLoader.load(chosen);
+  if (shared.authority.kind === "LOCAL" && shared.sources["authority.mode"] === "default") {
+    chosen = input("shadow");
+    shared = GatewayConfigLoader.load(chosen);
   }
-  const demo = demoEnforcementRefusal(config);
+  const demo = demoEnforcementRefusal(shared);
   if (demo !== null) throw demo;
+  const entries = Object.entries(GatewayConfigLoader.interceptHosts(file.document));
+  refuseSharedSecret(shared, govern, entries.length > 0);
+  const hosts = new Map<string, GatewayConfig>();
+  for (const [name, entry] of entries) {
+    const setting = `intercept.hosts.${name}`;
+    const host = governedHost(name, setting);
+    if (hosts.has(host)) {
+      throw new GatewayConfigError("CONFIG_INVALID", setting, "named twice");
+    }
+    // A misspelled host would otherwise be governed without its credential.
+    if (!govern.hosts.has(host)) {
+      throw new GatewayConfigError("CONFIG_INVALID", setting, "not a host that is governed");
+    }
+    requireTls(govern, setting);
+    hosts.set(host, hostConfig(chosen, entry, setting));
+  }
   const keyFromLogin =
     credentials !== null &&
-    config.authority.kind !== "LOCAL" &&
-    !config.authority.ownPolicy &&
+    shared.authority.kind !== "LOCAL" &&
+    !shared.authority.ownPolicy &&
     io.env["DECIONIS_API_KEY"] === undefined &&
     io.env["DECIONIS_API_KEY_FILE"] === undefined;
   const env = keyFromLogin ? { ...io.env, DECIONIS_API_KEY: credentials.apiKey } : io.env;
-  return { config, env };
+  return { shared, hosts, env };
+}
+
+/** One host's configuration; what is wrong with it is named where the file says it. */
+function hostConfig(input: GatewayConfigInput, entry: InterceptHost, setting: string) {
+  try {
+    return GatewayConfigLoader.load(GatewayConfigLoader.forInterceptHost(input, entry));
+  } catch (error) {
+    throw error instanceof GatewayConfigError ? inHost(error, setting) : error;
+  }
+}
+
+/** A refusal of the loader's, naming the setting as `intercept.hosts` spells it. */
+function inHost(error: GatewayConfigError, setting: string): GatewayConfigError {
+  const name = error.setting
+    .replace(/^upstream\.credential/, "upstreamCredential")
+    .replace(/^(?:upstream|gateway)\./, "");
+  return new GatewayConfigError(error.code, `${setting}: ${name}`, error.detail);
 }
 
 /** The setting that has the gateway present a secret of its own to its upstream, or null when none does. */
 function upstreamSecret(config: GatewayConfig): string | null {
   if (config.upstream.credential !== null) return "gateway.upstreamCredential";
+  if (config.upstream.token !== undefined) return "gateway.upstreamToken";
   return config.upstream.gatewayToken === null ? null : "gateway.gatewayToken";
+}
+
+function requireTls(govern: GovernSettings, setting: string): void {
+  if (govern.authority !== null) return;
+  throw new GatewayConfigError(
+    "CONFIG_INVALID",
+    setting,
+    `it is sent over TLS only: govern the host's TLS (${INTERCEPT_ENVIRONMENT.caCertificateFile}), or leave it out`,
+  );
 }
 
 /**
  * A secret the gateway presents is for one upstream. `intercept` runs a
- * gateway for each governed host from one configuration, so with a secret
- * it governs that upstream alone, and over TLS alone: another host, or
- * anyone on a plaintext hop, the workload beside it included, would
- * otherwise be handed it.
+ * gateway for each governed host, so one given for the whole gateway is
+ * accepted when it governs that upstream alone, and over TLS alone: another
+ * host, or anyone on a plaintext hop, the workload beside it included, would
+ * otherwise be handed it. Several hosts name theirs in `intercept.hosts`.
  */
-export function refuseSharedSecret(config: GatewayConfig, govern: GovernSettings): void {
+function refuseSharedSecret(config: GatewayConfig, govern: GovernSettings, perHost: boolean): void {
   const setting = upstreamSecret(config);
   if (setting === null) return;
-  if (govern.hosts.size !== 1) {
+  if (govern.hosts.size !== 1 || perHost) {
     throw new GatewayConfigError(
       "CONFIG_INVALID",
       setting,
-      "it is for one upstream: govern that host alone, or leave it out",
+      "it is for one upstream: name each host's own in intercept.hosts",
     );
   }
-  if (govern.authority === null) {
-    throw new GatewayConfigError(
-      "CONFIG_INVALID",
-      setting,
-      `it is sent over TLS only: govern the host's TLS (${INTERCEPT_ENVIRONMENT.caCertificateFile}), or leave it out`,
-    );
-  }
+  requireTls(govern, setting);
 }
 
 /** The configuration for one governed destination: the shared settings, with that host as the upstream. */
@@ -371,8 +489,17 @@ export function governedConfig(
   if (secret !== null && protocol !== "TLS") {
     throw new GatewayConfigError("CONFIG_INVALID", secret, "never sent over plain HTTP");
   }
+  // Each gateway keeps its own holds, retry records and evidence chain: an
+  // approval or a retry is for one host, and two chains in one file do not verify.
+  const own = (dir: string) => join(dir, protocol === "TLS" ? "https" : "http", host);
+  const { holds, evidence } = base;
   return {
     ...base,
+    holds: holds === null ? null : { ...holds, dir: own(holds.dir) },
+    evidence: {
+      ...evidence,
+      journalDir: evidence.journalDir === null ? null : own(evidence.journalDir),
+    },
     upstream: {
       ...base.upstream,
       url: protocol === "TLS" ? `https://${host}` : `http://${host}`,
@@ -422,7 +549,7 @@ export async function runIntercept(
       : `AgentSafe refused to start.\n\n${refusal(error)}\n`;
   let settings: InterceptSettings;
   let governor: InterceptGovernor | null = null;
-  const governed = new Map<string, GovernedGateway>();
+  let gateways: GovernedGateways | null = null;
   const gatewayIo = {
     stdout: (line: string) => io.stdout(`${line}\n`),
     stderr: (line: string) => io.stderr(`${line}\n`),
@@ -455,8 +582,21 @@ export async function runIntercept(
       }
       // The gateway's configuration is resolved now, so a missing key or a
       // refused setting is a refusal to start rather than a first request that fails.
-      const shared = govern.hosts.size === 0 ? null : resolveGovernedGateway(io, parsed);
-      if (shared !== null) refuseSharedSecret(shared.config, govern);
+      if (govern.hosts.size > 0) {
+        const resolved = resolveGovernedGateways(io, parsed, govern);
+        gateways = new GovernedGateways(
+          resolved,
+          async (config) =>
+            await Gateway.create(config, {
+              env: resolved.env,
+              io: gatewayIo,
+              version,
+              ...dependencies.gateway,
+            }),
+        );
+        await gateways.prepare(govern.hosts);
+      }
+      const running = gateways;
       governor = new InterceptGovernor(
         {
           hosts: govern.hosts,
@@ -466,21 +606,8 @@ export async function runIntercept(
         },
         {
           gatewayFor: async (host, protocol) => {
-            const key = `${protocol} ${host}`;
-            const existing = governed.get(key);
-            if (existing !== undefined) return existing.server;
-            if (shared === null) throw new Error("NOTHING_GOVERNED");
-            const config = governedConfig(shared.config, host, protocol);
-            const gateway = await Gateway.create(config, {
-              env: shared.env,
-              io: gatewayIo,
-              version,
-              ...dependencies.gateway,
-            });
-            gateway.started(config.upstream.url);
-            const server = new GatewayHttpServer(gateway);
-            governed.set(key, { gateway, server });
-            return server;
+            if (running === null) throw new Error("NOTHING_GOVERNED");
+            return await running.reach(host, protocol);
           },
         },
       );
@@ -500,13 +627,14 @@ export async function runIntercept(
     governor,
     // The report gives a governed destination its gateway's account of it.
     governedCounts: (host, protocol) => {
-      const status = governed.get(`${protocol} ${host}`)?.gateway.status();
+      const status = gateways?.reached.get(`${protocol} ${host}`)?.gateway.status();
       return status === undefined ? null : { mode: status.mode, requests: status.counts };
     },
   });
   try {
     await interceptor.listen();
   } catch (error) {
+    await gateways?.close();
     const code = (error as { code?: string }).code ?? "LISTEN_FAILED";
     const ports = settings.listeners.listeners.map((listener) => listener.port).join(",");
     io.stderr(
@@ -535,12 +663,11 @@ export async function runIntercept(
     if (stopping) return;
     stopping = true;
     emit(interceptor.report());
-    for (const { gateway } of governed.values()) gateway.stopped(signal);
+    for (const { gateway } of gateways?.reached.values() ?? []) gateway.stopped(signal);
     emit({ event: "INTERCEPT_STOPPED", at: new Date().toISOString(), signal });
     void interceptor
       .close()
-      .then(() => Promise.all([...governed.values()].map(({ server }) => server.close())))
-      .then(() => Promise.all([...governed.values()].map(({ gateway }) => gateway.close())))
+      .then(() => gateways?.close())
       .then(() => io.exit(0));
   };
   io.onSignal("SIGTERM", () => stop("SIGTERM"));

@@ -658,6 +658,26 @@ const PresenceSchema = z.strictObject({
     .optional(),
 });
 
+/** A header and the file holding its value, which the gateway presents to its upstream. */
+const UpstreamCredentialSchema = z.strictObject({
+  header: z.string().trim().min(1).max(64),
+  file: z.string().trim().min(1).max(500),
+});
+const GatewayTokenSchema = z.strictObject({ file: z.string().trim().min(1).max(500) });
+
+/** What `agentsafe intercept` presents to one governed host, and to no other. */
+const InterceptHostSchema = z
+  .strictObject({
+    upstreamCredential: UpstreamCredentialSchema.optional(),
+    upstreamToken: UpstreamTokenSchema.optional(),
+    gatewayToken: GatewayTokenSchema.optional(),
+  })
+  .refine(
+    (host) => Object.values(host).some((value) => value !== undefined),
+    "upstreamCredential, upstreamToken or gatewayToken",
+  );
+export type InterceptHost = z.infer<typeof InterceptHostSchema>;
+
 /** The file, `agentsafe.yaml`, as `version: 1` (deprecated) writes it: any of these sections; an unknown key is refused by name. */
 export const GatewayFileSchema = z.strictObject({
   version: z.literal(1),
@@ -667,14 +687,9 @@ export const GatewayFileSchema = z.strictObject({
       upstream: url.optional(),
       upstreamInsecure: z.boolean().optional(),
       upstreamPublicOnly: z.boolean().optional(),
-      upstreamCredential: z
-        .strictObject({
-          header: z.string().trim().min(1).max(64),
-          file: z.string().trim().min(1).max(500),
-        })
-        .optional(),
+      upstreamCredential: UpstreamCredentialSchema.optional(),
       upstreamToken: UpstreamTokenSchema.optional(),
-      gatewayToken: z.strictObject({ file: z.string().trim().min(1).max(500) }).optional(),
+      gatewayToken: GatewayTokenSchema.optional(),
       hosted: z.boolean().optional(),
       tenantKeyDigests: z.array(z.string()).optional(),
       rateLimit: z
@@ -906,6 +921,14 @@ export const GatewayFileV2Schema = GatewayFileSchema.omit({
       agents: z.string().trim().regex(/^\//, "an absolute path").max(500).optional(),
     })
     .optional(),
+  /** Read by `agentsafe intercept` alone: what it presents to each host it governs. */
+  intercept: z
+    .strictObject({
+      hosts: z
+        .record(z.string().min(1).max(253), InterceptHostSchema)
+        .refine((hosts) => Object.keys(hosts).length <= 100, "at most 100 hosts"),
+    })
+    .optional(),
 });
 
 /** A deprecated setting this configuration relies on, for the line the gateway prints at start. */
@@ -939,6 +962,7 @@ interface ParsedGatewayFile {
   /** `version: 2` named your own policy, so no key in the environment can make it anything else. */
   readonly namesPolicy: boolean;
   readonly identity: IdentitySection | null;
+  readonly interceptHosts: Readonly<Record<string, InterceptHost>>;
 }
 
 /** What the command line may override; every field is optional and wins over everything else. */
@@ -988,7 +1012,7 @@ export class GatewayConfigError extends Error {
   public constructor(
     public readonly code: string,
     public readonly setting: string,
-    detail: string | null = null,
+    public readonly detail: string | null = null,
   ) {
     super(`${code}: ${setting}${detail === null ? "" : ` (${detail})`}`);
     this.name = "GatewayConfigError";
@@ -2829,12 +2853,26 @@ export class GatewayConfigLoader {
   /** The file's shape, in either version, refused by the name of the first key that is wrong. */
   private static file(raw: unknown): ParsedGatewayFile {
     if (raw === null || raw === undefined) {
-      return { document: null, version: null, namesPolicy: false, identity: null };
+      return {
+        document: null,
+        version: null,
+        namesPolicy: false,
+        identity: null,
+        interceptHosts: {},
+      };
     }
     if (typeof raw === "object" && (raw as { version?: unknown }).version === 2) {
       const parsed = GatewayFileV2Schema.safeParse(raw);
       if (!parsed.success) return GatewayConfigLoader.refuseFile(parsed.error);
-      const { identity, authority, ...sections } = parsed.data;
+      const { identity, authority, intercept, ...sections } = parsed.data;
+      // A name the parser passes over, such as `__proto__`, is refused, not ignored.
+      const named = (raw as { intercept?: { hosts: object } }).intercept?.hosts ?? {};
+      const passed = Object.keys(named).find(
+        (name) => !Object.hasOwn(intercept?.hosts ?? {}, name),
+      );
+      if (passed !== undefined) {
+        throw new GatewayConfigError("CONFIG_INVALID", `intercept.hosts.${passed}`, "a host name");
+      }
       const kind =
         authority?.kind === "policy"
           ? "edge"
@@ -2850,11 +2888,18 @@ export class GatewayConfigLoader {
         version: 2,
         namesPolicy: authority?.kind === "policy",
         identity: identity ?? null,
+        interceptHosts: intercept?.hosts ?? {},
       };
     }
     const parsed = GatewayFileSchema.safeParse(raw);
     if (!parsed.success) return GatewayConfigLoader.refuseFile(parsed.error);
-    return { document: parsed.data, version: 1, namesPolicy: false, identity: null };
+    return {
+      document: parsed.data,
+      version: 1,
+      namesPolicy: false,
+      identity: null,
+      interceptHosts: {},
+    };
   }
 
   private static refuseFile(error: z.ZodError): never {
@@ -2896,6 +2941,41 @@ export class GatewayConfigLoader {
       );
     }
     return { requestsPerSecond: rate, burst: Number(burst) };
+  }
+
+  /** The hosts `intercept.hosts` gives a secret of their own, as the file spells them. */
+  public static interceptHosts(file: unknown): Readonly<Record<string, InterceptHost>> {
+    return GatewayConfigLoader.file(file).interceptHosts;
+  }
+
+  /**
+   * What to load for one governed host with an entry in `intercept.hosts`:
+   * the file and environment as they are, with that host's secrets in place
+   * of any the gateway was given for its one upstream.
+   */
+  public static forInterceptHost(
+    input: GatewayConfigInput,
+    host: InterceptHost,
+  ): GatewayConfigInput {
+    const file = input.file as { readonly gateway?: Record<string, unknown> };
+    return {
+      ...input,
+      env: {
+        ...input.env,
+        [ENVIRONMENT.upstreamCredentialHeader]: undefined,
+        [ENVIRONMENT.upstreamCredentialFile]: undefined,
+        [ENVIRONMENT.gatewayTokenFile]: undefined,
+      },
+      file: {
+        ...file,
+        gateway: {
+          ...file.gateway,
+          upstreamCredential: host.upstreamCredential,
+          upstreamToken: host.upstreamToken,
+          gatewayToken: host.gatewayToken,
+        },
+      },
+    };
   }
 
   /**

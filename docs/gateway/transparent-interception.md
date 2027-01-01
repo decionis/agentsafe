@@ -192,11 +192,10 @@ for a person, or refused. Shadow first, then enforcement, with the same switches
 A plaintext request to a governed host is forwarded as plaintext: the workload chose that hop,
 and the boundary does not make it safer by refusing to speak it.
 
-**A secret of the gateway's own is for one host.** `gateway.upstreamCredential` and `gateway.gatewayToken` are
-what the gateway presents to one upstream. With either set, `intercept` starts only when it governs exactly
-one host, with the certificate authority its TLS needs, and a plaintext connection to that host is refused
-rather than sent the secret. To govern several hosts, leave both out: each workload's own credentials are
-forwarded as they are.
+**A secret of the gateway's own is for one host.** `gateway.upstreamCredential`, `gateway.upstreamToken` and
+`gateway.gatewayToken` are what the gateway presents to one upstream, so `intercept` takes them only when it
+governs exactly one host. For several, give [each host its own](#a-credential-for-each-host). Either way the
+secret is sent over TLS only, and a plaintext connection to that host is refused.
 
 **The price, stated plainly.** Governing HTTPS transparently means every workload runtime trusts
 a certificate authority you hold. The interceptor presents a certificate it minted, so a client
@@ -225,6 +224,50 @@ workload, the certificate and key a Secret mounted into the sidecar at
 on the sidecar: [`deploy/intercept/kubernetes/GovernExample.yaml`](../../deploy/intercept/kubernetes/GovernExample.yaml)
 is that patch, to add to a workload's kustomization beside the component. In Docker, the same
 files as volumes and the same variables on the `agentsafe-intercept` service.
+
+### A credential for each host
+
+> Preview. These settings can change in a minor release until this page says otherwise.
+
+The workload can hold no credential at all: name what the gateway presents to each host in `agentsafe.yaml`,
+and pass the file with `--config`.
+
+```yaml
+version: 2
+authority: { kind: decionis, mode: shadow }
+intercept:
+  hosts:
+    erp.example.com:
+      upstreamCredential: { header: authorization, file: /run/secrets/erp }
+    crm.example.com:
+      upstreamToken: # a short-lived token, minted when a request may be sent
+        tokenUrl: https://login.example.com/oauth2/token
+        grant: client_credentials
+        clientId: agentsafe-gateway
+        clientAuth: private_key_jwt
+        keyFile: /run/secrets/crm-key
+```
+
+Each host takes `upstreamCredential` or [`upstreamToken`](./upstream-tokens.md), and a `gatewayToken` if it
+needs one, with the same rules as under `gateway`. It is sent to that host and no other, chosen by the TLS
+server name the workload connected to. A governed host that is not listed gets only what the workload sent.
+
+`intercept` refuses to start when an entry names a host it does not govern, when the certificate authority is
+missing, when a host's secret cannot be read, or when `gateway` also sets one for the whole gateway. A replaced
+secret file is used [without a restart](./configuration.md#replacing-a-secret).
+
+**Anything in the pod can now reach that host with the credential.** Reads are forwarded without a decision,
+and in shadow so are writes. So use a credential that can do only what the workload may, turn on enforcement
+before it can write, and use `--unlisted refuse` to close every other destination. The gateway relays what the
+host answers, so a host that repeats its request's headers in an answer shows the workload the credential.
+
+`agentsafe proxy` ignores `intercept.hosts`.
+
+### Holds and evidence
+
+Each governed host keeps its own, in a directory under the one you set: `https/<host>` in `holds.dir` and
+`evidence.journalDir`, or `http/<host>` for requests that came over plain HTTP. An approval is for one host and
+cannot be used at another. Check each host's `evidence.jsonl` by itself.
 
 What govern does not do: HTTP/2 to a governed host (the interceptor offers `http/1.1` alone, and
 every client negotiates down); a governed host on a port other than 443 or 80; a destination named

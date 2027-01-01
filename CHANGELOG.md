@@ -15,6 +15,20 @@ Each entry names what an adopter can rely on and what they must do, if anything.
   file and did not restart the gateway, restart it now or upgrade. If you delete secret files after start,
   expect a `SECRET_RELOAD_REFUSED` line every 30 seconds.
   [Replacing a secret](./docs/gateway/configuration.md#replacing-a-secret).
+- Runtime, preview: `agentsafe intercept` can present each governed host its own credential. With
+  `intercept.hosts` in `agentsafe.yaml`, each host has an `upstreamCredential` or a short-lived
+  `upstreamToken`, and a `gatewayToken`, sent to that host alone and over TLS alone.
+  `gateway.upstreamToken` also works with `intercept` when it governs one host. Needs `version: 2`. Off unless
+  configured. Nothing to do.
+  [A credential for each host](./docs/gateway/transparent-interception.md#a-credential-for-each-host).
+- Runtime: each host `agentsafe intercept` governs keeps its holds and evidence in `https/<host>` or
+  `http/<host>`, under the directories you set. Before, several hosts wrote one `evidence.jsonl`, which then did
+  not verify. **What to do:** let waiting holds finish before you upgrade, and read evidence from the new
+  place. Afterwards, delete the `*.hold` files and the `attempts` directory left directly in `holds.dir`: nothing
+  reads or cleans them up, and they hold encrypted requests. [Holds and evidence](./docs/gateway/transparent-interception.md#holds-and-evidence).
+- Runtime: `agentsafe intercept` runs one gateway for a host and protocol even when first connections arrive
+  together. A host's secret that cannot be read, and a name that is not a plain host name, such as `0x7f.1`,
+  are refusals to start. Nothing to do.
 
 ## Library 1.10.1, runtime 1.10.1 — 2027-01-01
 

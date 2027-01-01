@@ -286,17 +286,17 @@ apply as they do to `proxy`, with one difference: without a Decionis key the gov
 in shadow when no mode is named, and enforcement with the demo authority is refused
 (`PROXY_AUTHORITY_DEMO_ENFORCING`), since a governed host is never a stand-in on this machine.
 
-| Option                                                               | Meaning                                                                                 |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `--http-port <n>`                                                    | `AGENTSAFE_INTERCEPT_HTTP_PORT`, where redirected `:80` arrives                         |
-| `--https-port <n>`                                                   | `AGENTSAFE_INTERCEPT_HTTPS_PORT`, where redirected `:443` arrives                       |
-| `--bind <address>`                                                   | `AGENTSAFE_INTERCEPT_BIND`, the listeners' address (`127.0.0.1`)                        |
-| `--govern <hosts>`                                                   | `AGENTSAFE_INTERCEPT_GOVERN`, host names to govern, comma-separated                     |
-| `--unlisted <passthrough\|refuse>`                                   | `AGENTSAFE_INTERCEPT_UNLISTED`, what becomes of a destination not governed              |
-| `--ca-cert <file>`                                                   | `AGENTSAFE_INTERCEPT_CA_CERT_FILE`, the operator authority's certificate                |
-| `--ca-key <file>`                                                    | `AGENTSAFE_INTERCEPT_CA_KEY_FILE`, its private key; with the certificate, never without |
-| `--mode`, `--failure-policy`, `--authority`, `--config`, `--verbose` | the governed gateways' settings, as for `proxy`                                         |
-| `--json`                                                             | one JSON object per line instead of the human rendering                                 |
+| Option                                                               | Meaning                                                                                                                                                              |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--http-port <n>`                                                    | `AGENTSAFE_INTERCEPT_HTTP_PORT`, where redirected `:80` arrives                                                                                                      |
+| `--https-port <n>`                                                   | `AGENTSAFE_INTERCEPT_HTTPS_PORT`, where redirected `:443` arrives                                                                                                    |
+| `--bind <address>`                                                   | `AGENTSAFE_INTERCEPT_BIND`, the listeners' address (`127.0.0.1`)                                                                                                     |
+| `--govern <hosts>`                                                   | `AGENTSAFE_INTERCEPT_GOVERN`, host names to govern, comma-separated                                                                                                  |
+| `--unlisted <passthrough\|refuse>`                                   | `AGENTSAFE_INTERCEPT_UNLISTED`, what becomes of a destination not governed                                                                                           |
+| `--ca-cert <file>`                                                   | `AGENTSAFE_INTERCEPT_CA_CERT_FILE`, the operator authority's certificate                                                                                             |
+| `--ca-key <file>`                                                    | `AGENTSAFE_INTERCEPT_CA_KEY_FILE`, its private key; with the certificate, never without                                                                              |
+| `--mode`, `--failure-policy`, `--authority`, `--config`, `--verbose` | the governed gateways' settings, as for `proxy`; the file can give [each host its own credential](../gateway/transparent-interception.md#a-credential-for-each-host) |
+| `--json`                                                             | one JSON object per line instead of the human rendering                                                                                                              |
 
 ### `agentsafe status`
 

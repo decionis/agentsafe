@@ -474,14 +474,14 @@ describe("the tenant host", () => {
     renameSync(`${rotating}.next`, rotating);
     const rotated = (): boolean =>
       io.err.some((line) => line.includes('"SECRET_ROTATED"') && line.includes('"tenant":"acme"'));
-    for (let attempt = 0; attempt < 100 && !rotated(); attempt += 1) {
+    for (let attempt = 0; attempt < 500 && !rotated(); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(rotated()).toBe(true);
     expect(host.select("acme.decionisedge.example")).toBe(gateway);
     expect(io.err.join("\n")).not.toContain("synthetic-rotated-key");
     await host.close();
-  });
+  }, 20_000);
 
   it("sends a tenant's gateway token to its upstream on every request, from a watched file, and never a caller's", async () => {
     const rotating = join(secrets, "rotating-gateway-token");

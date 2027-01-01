@@ -54,7 +54,7 @@ is sent, so for the HTTP upstream the gateway refuses to start with it:
 - in enforcement on your own policy, where an operator approves a hold with no agent present;
 - with an API profile, whose targets the gateway reads as itself.
 
-Use `client_credentials` there. Neither grant works with `agentsafe intercept` in this release.
+Use `client_credentials` there. With `agentsafe intercept`, give [each host its own token](./transparent-interception.md#a-credential-for-each-host).
 
 **Microsoft Entra:** `token_exchange` does not work with it. Use `grant: on_behalf_of`, its own flow for an agent
 acting for a person, under the same limits ([Microsoft Entra](./entra.md#tokens-for-your-api)). Both it and
