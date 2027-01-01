@@ -532,8 +532,12 @@ describe("agent identity at the gateway", () => {
     expect(readFileSync(join(holds, files[0] ?? ""), "utf8")).not.toContain(presented);
     // Sealed, so read back as the gateway does: the header is not in the held request at all.
     const kept = (
-      gateway as unknown as { holds: { get(id: string): { request: { headers: object } } } }
-    ).holds.get(String((JSON.parse(answer.body.toString()) as { intent_id: string }).intent_id));
+      gateway as unknown as {
+        services: { holds: { store: { get(id: string): { request: { headers: object } } } } };
+      }
+    ).services.holds.store.get(
+      String((JSON.parse(answer.body.toString()) as { intent_id: string }).intent_id),
+    );
     expect(Object.keys(kept.request.headers)).not.toContain("agentsafe-agent-token");
   });
 
@@ -556,10 +560,16 @@ describe("agent identity at the gateway", () => {
 
   it("keeps each agent's idempotency keys its own", async () => {
     const { url, gateway } = await start();
-    const inside = gateway as unknown as {
-      attemptKey(key: string, caller: string | null): string;
-      attempts: { record(key: string, attempt: unknown): boolean };
-    };
+    const inside = (
+      gateway as unknown as {
+        services: {
+          retries: {
+            attemptKey(key: string, caller: string | null): string;
+            attempts: { record(key: string, attempt: unknown): boolean };
+          };
+        };
+      }
+    ).services.retries;
     const billings = inside.attemptKey("order-1", JSON.stringify(["billing", CORP, null]));
     inside.attempts.record(billings, {
       requestDigest: "another request",

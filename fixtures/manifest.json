@@ -1821,6 +1821,18 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/gateway/HoldRegister.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/gateway/RefusedStart.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/CredentialRotation.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",

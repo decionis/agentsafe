@@ -17,6 +17,7 @@ AgentSafe is the execution gateway: an agent sends its action through AgentSafe,
 - Use Node 22.14 or later (`.nvmrc`) and pnpm 9.15.3.
 - Push a branch and open the pull request under your own account; a maintainer other than the author approves it. The pull request bot is paused (`PR_BOT_ENABLED=false`).
 - Never commit keys, tokens or customer payloads.
+- Keep a file to 500 lines of code (blank lines and comments not counted) and split a class that is larger. Lint checks it. `scripts/LongFiles.json` lists the files that were longer already: split one, in a commit of its own, before you add to it.
 
 ## Naming
 
