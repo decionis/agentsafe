@@ -190,3 +190,13 @@
 {"date":"2026-12-31","name":"/decionis/agentsafe","count":109,"uniques":39}
 {"date":"2026-12-31","name":"/decionis/agentsafe/issues/705","count":25,"uniques":5}
 {"date":"2026-12-31","name":"/decionis/agentsafe/pulls","count":257,"uniques":7}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline","count":136,"uniques":34}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/discussions","count":19,"uniques":4}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/issues","count":48,"uniques":7}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/pull/576","count":20,"uniques":2}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/pull/581","count":37,"uniques":2}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/pull/586","count":20,"uniques":2}
+{"date":"2027-01-01","name":"/decionis/agent-safe-pipeline/pulls","count":410,"uniques":7}
+{"date":"2027-01-01","name":"/decionis/agentsafe","count":117,"uniques":43}
+{"date":"2027-01-01","name":"/decionis/agentsafe/issues/705","count":26,"uniques":5}
+{"date":"2027-01-01","name":"/decionis/agentsafe/pulls","count":280,"uniques":7}
