@@ -1,8 +1,8 @@
 {
-  "date": "2027-01-01T11:33:36Z",
+  "date": "2027-01-01T12:09:59Z",
   "repo": {
     "name": "github.com/decionis/agentsafe",
-    "commit": "a1d19c7ced7d066d9b9f419567f2e4eb9299e71a"
+    "commit": "df1dcdf6a8bd1d813c40e1fc900fd1161761ada8"
   },
   "scorecard": {
     "version": "v5.5.0",
@@ -10,6 +10,16 @@
   },
   "score": 9.6,
   "checks": [
+    {
+      "details": null,
+      "score": 10,
+      "reason": "all changesets reviewed",
+      "name": "Code-Review",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#code-review",
+        "short": "Determines if the project requires human code review before pull requests (aka merge requests) are merged."
+      }
+    },
     {
       "details": [
         "Info: detected update tool: Dependabot: .github/dependabot.yml:1"
@@ -20,6 +30,26 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dependency-update-tool",
         "short": "Determines if the project uses a dependency update tool."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "30 commit(s) and 3 issue activity found in the last 90 days -- score normalized to 10",
+      "name": "Maintained",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
+        "short": "Determines if the project is \"actively maintained\"."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "no dangerous workflow patterns detected",
+      "name": "Dangerous-Workflow",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dangerous-workflow",
+        "short": "Determines if the project's GitHub Action workflows avoid dangerous patterns."
       }
     },
     {
@@ -38,72 +68,42 @@
       }
     },
     {
-      "details": null,
-      "score": 10,
-      "reason": "30 commit(s) and 3 issue activity found in the last 90 days -- score normalized to 10",
-      "name": "Maintained",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#maintained",
-        "short": "Determines if the project is \"actively maintained\"."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
-      "reason": "all changesets reviewed",
-      "name": "Code-Review",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#code-review",
-        "short": "Determines if the project requires human code review before pull requests (aka merge requests) are merged."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
-      "reason": "no dangerous workflow patterns detected",
-      "name": "Dangerous-Workflow",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#dangerous-workflow",
-        "short": "Determines if the project's GitHub Action workflows avoid dangerous patterns."
-      }
-    },
-    {
       "details": [
+        "Warn: jobLevel 'actions' permission set to 'write': .github/workflows/cli-publish.yml:40",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:41",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:124",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:147",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/cli-publish.yml:174",
-        "Warn: jobLevel 'actions' permission set to 'write': .github/workflows/cli-publish.yml:40",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:41",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/codeql.yml:25",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/codeql.yml:26",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:2331",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2453",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2475",
+        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2436",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2434",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2496",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/deploy.yml:1340",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/deploy.yml:1344",
-        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2434",
-        "Info: jobLevel 'packages' permission set to 'read': .github/workflows/deploy.yml:2436",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2453",
+        "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2475",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:2569",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/deploy.yml:67",
         "Info: jobLevel 'issues' permission set to 'read': .github/workflows/deploy.yml:68",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/dockerhub.yml:45",
         "Info: jobLevel 'packages' permission set to 'read': .github/workflows/dockerhub.yml:47",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/mcp-registry.yml:44",
-        "Info: jobLevel 'issues' permission set to 'read': .github/workflows/metrics.yml:55",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/metrics.yml:56",
         "Info: jobLevel 'actions' permission set to 'read': .github/workflows/metrics.yml:52",
         "Warn: jobLevel 'contents' permission set to 'write': .github/workflows/metrics.yml:53",
         "Info: jobLevel 'discussions' permission set to 'read': .github/workflows/metrics.yml:54",
+        "Info: jobLevel 'issues' permission set to 'read': .github/workflows/metrics.yml:55",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/scorecard.yml:17",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/supply-chain.yml:27",
         "Info: jobLevel 'pull-requests' permission set to 'read': .github/workflows/supply-chain.yml:28",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/verifiers-publish.yml:255",
         "Info: jobLevel 'contents' permission set to 'read': .github/workflows/verifiers-publish.yml:347",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/PullRequestBot.yml:19",
-        "Info: topLevel 'pull-requests' permission set to 'read': .github/workflows/PullRequestReview.yml:31",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/PullRequestReview.yml:29",
         "Info: topLevel 'issues' permission set to 'read': .github/workflows/PullRequestReview.yml:30",
+        "Info: topLevel 'pull-requests' permission set to 'read': .github/workflows/PullRequestReview.yml:31",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/benchmark.yml:21",
         "Info: topLevel 'contents' permission set to 'read': .github/workflows/cli-publish.yml:28",
         "Info: topLevel permissions set to 'read-all': .github/workflows/codeql.yml:12",
@@ -134,6 +134,16 @@
     },
     {
       "details": null,
+      "score": 5,
+      "reason": "badge detected: Passing",
+      "name": "CII-Best-Practices",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#cii-best-practices",
+        "short": "Determines if the project has an OpenSSF (formerly CII) Best Practices Badge."
+      }
+    },
+    {
+      "details": null,
       "score": 10,
       "reason": "no binaries found in the repo",
       "name": "Binary-Artifacts",
@@ -143,13 +153,16 @@
       }
     },
     {
-      "details": null,
-      "score": 5,
-      "reason": "badge detected: Passing",
-      "name": "CII-Best-Practices",
+      "details": [
+        "Info: project has a license file: LICENSE:0",
+        "Info: FSF or OSI recognized license: Apache License 2.0: LICENSE:0"
+      ],
+      "score": 10,
+      "reason": "license file detected",
+      "name": "License",
       "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#cii-best-practices",
-        "short": "Determines if the project has an OpenSSF (formerly CII) Best Practices Badge."
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#license",
+        "short": "Determines if the project has defined a license."
       }
     },
     {
@@ -165,32 +178,6 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#pinned-dependencies",
         "short": "Determines if the project has declared and pinned the dependencies of its build process."
-      }
-    },
-    {
-      "details": [
-        "Info: SAST configuration detected: CodeQL",
-        "Info: all commits (30) are checked with a SAST tool"
-      ],
-      "score": 10,
-      "reason": "SAST tool is run on all commits",
-      "name": "SAST",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#sast",
-        "short": "Determines if the project uses static code analysis."
-      }
-    },
-    {
-      "details": [
-        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7",
-        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7"
-      ],
-      "score": 10,
-      "reason": "project is fuzzed",
-      "name": "Fuzzing",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#fuzzing",
-        "short": "Determines if the project uses fuzzing."
       }
     },
     {
@@ -228,6 +215,32 @@
     },
     {
       "details": [
+        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7",
+        "Info: TypeScriptPropertyBasedTesting integration found: packages/pipeline/test/fuzz/CanonicalIntentHasher.fuzz.test.ts:7"
+      ],
+      "score": 10,
+      "reason": "project is fuzzed",
+      "name": "Fuzzing",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#fuzzing",
+        "short": "Determines if the project uses fuzzing."
+      }
+    },
+    {
+      "details": [
+        "Info: SAST configuration detected: CodeQL",
+        "Info: all commits (30) are checked with a SAST tool"
+      ],
+      "score": 10,
+      "reason": "SAST tool is run on all commits",
+      "name": "SAST",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#sast",
+        "short": "Determines if the project uses static code analysis."
+      }
+    },
+    {
+      "details": [
         "Info: 'allow deletion' disabled on branch 'master'",
         "Info: 'force pushes' disabled on branch 'master'",
         "Info: 'branch protection settings apply to administrators' is required to merge on branch 'master'",
@@ -244,29 +257,6 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#branch-protection",
         "short": "Determines if the default and release branches are protected with GitHub's branch protection settings."
-      }
-    },
-    {
-      "details": [
-        "Info: project has a license file: LICENSE:0",
-        "Info: FSF or OSI recognized license: Apache License 2.0: LICENSE:0"
-      ],
-      "score": 10,
-      "reason": "license file detected",
-      "name": "License",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#license",
-        "short": "Determines if the project has defined a license."
-      }
-    },
-    {
-      "details": null,
-      "score": 10,
-      "reason": "0 existing vulnerabilities detected",
-      "name": "Vulnerabilities",
-      "documentation": {
-        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#vulnerabilities",
-        "short": "Determines if the project has open, known unfixed vulnerabilities."
       }
     },
     {
@@ -289,6 +279,16 @@
       "documentation": {
         "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#contributors",
         "short": "Determines if the project has a set of contributors from multiple organizations (e.g., companies)."
+      }
+    },
+    {
+      "details": null,
+      "score": 10,
+      "reason": "0 existing vulnerabilities detected",
+      "name": "Vulnerabilities",
+      "documentation": {
+        "url": "https://github.com/ossf/scorecard/blob/c395761df6afe1a69e476bc60a013a94bcbc153f/docs/checks.md#vulnerabilities",
+        "short": "Determines if the project has open, known unfixed vulnerabilities."
       }
     }
   ],
