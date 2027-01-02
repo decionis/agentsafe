@@ -9,19 +9,19 @@ result.
 
 ## A recent result
 
-[Run 50525283847](https://github.com/decionis/agentsafe/actions/runs/50525283847), on
-a GitHub-hosted `ubuntu-latest` runner (4 vCPUs, AMD EPYC 7763, 16 GiB, Node.js 22.20.0), runtime
-0.11.2, 200 requests per second for 30 seconds on each path after a 5-second warm-up, 6,000
+[Run 52318654345](https://github.com/decionis/agentsafe/actions/runs/52318654345), on
+a GitHub-hosted `ubuntu-latest` runner (4 vCPUs, AMD EPYC 9V74, 16 GiB, Node.js 22.20.0) on 28 December 2026, runtime
+1.8.1, 200 requests per second for 30 seconds on each path after a 5-second warm-up, 6,000
 requests per path, no failures:
 
 | Path        | p50 ms | p90 ms | p99 ms | max ms |
 | ----------- | -----: | -----: | -----: | -----: |
-| direct      |  0.127 |  0.555 |  1.291 |  8.107 |
-| passthrough |  0.895 |  1.414 |  2.050 |  6.395 |
-| governed    |  3.133 |  4.154 | 11.729 | 48.876 |
+| direct      |  0.008 |  0.518 |  0.969 |  5.221 |
+| passthrough |  0.567 |  1.266 |  2.234 | 11.910 |
+| governed    |  2.975 |  4.413 | 12.602 | 49.374 |
 
-At the median the gateway added 0.8 ms to a read it passes through and 3.0 ms to a governed write,
-including the decision on loopback. At p99 it added 0.8 ms and 10.4 ms. A single run on a shared
+At the median the gateway added 0.6 ms to a read it passes through and 3.0 ms to a governed write,
+including the decision on loopback. At p99 it added 1.3 ms and 11.6 ms. A single run on a shared
 runner; the weekly runs show how much it varies.
 
 ## What it measures

@@ -8,6 +8,8 @@ you have not run anything yet.
 
 - [Quickstart](./quickstart/README.md): the boundary test, the gateway in front of a stand-in, your
   own service in shadow, Decionis, a signed Decision Dossier and enforcement.
+- [Technical capabilities](./capabilities.md): what AgentSafe does, what Decionis Control adds, and what
+  neither does, with the status of each.
 - [How AgentSafe works](./overview.md): the five steps, what a gateway's caller sees, and who
   decides what.
 - [Glossary](./glossary.md): each word in a sentence or two, and the outcome words side by side.
