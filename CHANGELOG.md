@@ -3,6 +3,11 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
+## Unreleased
+
+- Runtime: a gateway that cannot fetch an identity provider's signing keys at start says which address, and why: `JWKS_UNAVAILABLE` is followed by a
+  code such as `ENOTFOUND`, `HTTP_404` or `EGRESS_TLS_REJECTED`, and what to do. Nothing to do.
+
 ## Library 1.11.0, runtime 1.11.0 — 2027-01-02
 
 A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),

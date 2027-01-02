@@ -53,6 +53,10 @@ When that count stays at zero, set `required: true`. Until you do, an agent can 
 suspending it or limiting its actions does not stop it. Let waiting holds finish before agents start
 sending tokens: a hold made without one cannot be resumed with one.
 
+**If the gateway does not start, with `JWKS_UNAVAILABLE`,** it could not fetch a provider's signing keys. The message names the address and the
+reason. The gateway connects directly and does not use `HTTPS_PROXY`. Where it has no way out, save the key set to a file and
+set `jwksFile`, which also works beside `provider`. Replace the file and restart when the provider changes its keys.
+
 ## Whose token names the agent
 
 | The agent has                                                                    | The token                                | In the agents file |
