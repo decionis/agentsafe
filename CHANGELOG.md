@@ -3,11 +3,39 @@
 Releases of `@decionis/agent-safe-pipeline` (the library) and `@decionis/agentsafe` (the runtime).
 Each entry names what an adopter can rely on and what they must do, if anything.
 
-## Unreleased
+## Library 1.11.0, runtime 1.11.0 — 2027-01-02
 
+A minor release under the [1.0 compatibility promise](./COMPATIBILITY.md#the-10-compatibility-promise),
+with two security fixes. **Upgrade if your gateway has a content guardrail, or stands in front of an API whose JSON parser may keep
+the first of two values given for one field.** Requests with a repeated field are now refused.
+**Before you upgrade,** read the steps below if agents present tokens that act for someone, or if you run
+`agentsafe intercept` with `holds.dir` or `evidence.journalDir` set: both change what an existing setup does.
+**Upgrade to replace a leaked credential without a restart:** until now a self-hosted gateway went on sending
+the old one. Agent identity now covers work one agent hands to another, and reads the tokens of Microsoft Entra, Okta, Auth0
+and Keycloak. It no longer takes a token bound to a key. A `platform` policy preset is new.
+Everything else starts as before. The library is unchanged apart from its version, and Govern stays at 2.3.2.
+
+- Runtime, security fix (GHSA-x687-64x3-7ffx, reported to us privately): a content guardrail is shown the whole of a body, or says it could not read it. Before,
+  text could pass unseen in several ways: in or after a value more than 64 levels deep, after text that exactly filled `maxChars`, in a
+  compressed or UTF-16 body, and in a form that was also JSON. The second also applied to MCP tool arguments and the trusted
+  executor's parameters. Affected: runtime 0.10.0 to 1.10.1, with `guardrail` set. **What to do:** upgrade, and expect two
+  changes. A body that is compressed, in another charset or not text is `UNAVAILABLE` with the reason `OVERSIZE`, file uploads included,
+  so your policy's rule for that applies. And a body that is not plainly JSON or a form, and has
+  percent or `\u` escapes or plus signs beside an `=`, is shown decoded as well, which counts toward `maxChars`. [What the guardrail is shown](./docs/gateway/guardrails.md#what-the-guardrail-is-shown).
+- Runtime, security fix (GHSA-34vh-cx2v-h2fr): policy is not shown a body that your API could read otherwise. A body that is JSON and names a field twice
+  in one object is refused with `400 BODY_FIELD_REPEATED`. Before, policy was shown the last value and the upstream was sent both, so one
+  that reads the first could act on a value policy never saw. Policy is no longer shown a JSON body, nor a fact your API profile
+  reads from one, when it is in a charset other than UTF-8 or not valid UTF-8, when its `Content-Type` is not
+  `application/json`, `text/json`, a `+json` type or AWS's `x-amz-json`, or when `Connection` names
+  that header. `body_embedded` is then `false`, and a payment route that reads its amount from the body is refused. `text/json`, and a body
+  that starts with a byte order mark, are now read. Affected: runtime 0.1.0 to 1.10.1. **What to
+  do:** upgrade. In shadow mode a request with a repeated field still goes through, and policy is shown none of its body.
+  [What policy is shown](./docs/gateway/http-interception.md).
 - Runtime, preview: [Okta](./docs/gateway/okta.md), [Auth0](./docs/gateway/auth0.md) and [Keycloak](./docs/gateway/keycloak.md). `provider: okta`, `auth0` or
   `keycloak` on an identity issuer reads that provider's tokens by its own rules. Keycloak also brings people from Active
-  Directory and SAML. Needs `version: 2`. Keycloak was run live; Okta and Auth0 not yet. Nothing to do.
+  Directory and SAML. Needs `version: 2`. Keycloak was run live, with SAML and not with Active Directory. Okta was for a person signed in through
+  an application, and not for an agent's own token or work handed on. Auth0 has not been run live:
+  [you can help](https://github.com/decionis/agentsafe/issues/756). Nothing to do.
 - Runtime, preview: with [agent identity](./docs/gateway/agent-identity.md#when-one-agent-hands-work-to-another), work handed from one agent
   to another is held to what every agent in the chain may do. Each must be in the agents file and active, and the
   action in all their `allowed_actions`. Before, only the acting agent was checked. **What to do,** if agents present tokens that act for someone, through `act` or `clientClaim`:
@@ -43,6 +71,8 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 - Runtime: `agentsafe intercept` runs one gateway for a host and protocol even when first connections arrive
   together. A host's secret that cannot be read, and a name that is not a plain host name, such as `0x7f.1`,
   are refusals to start. Nothing to do.
+- Runtime: a `platform` [policy preset](./docs/quickstart/presets.md#platform) for agents that manage containers and edge configuration through
+  Docker and Cloudflare MCP tools. Contributed by @TheoSoft-0. Nothing to do.
 - Runtime, fix: asking after a held request now gives the time the hold ends. Before, it gave its intent's, which can
   be later when a session or a delegation admitted the request. Nothing to do.
 - Runtime, fix: a gateway that refuses to start stops everything it had opened, which matters where one process

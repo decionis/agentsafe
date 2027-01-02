@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import type { AgentProposal, JsonObject, JsonValue } from "@decionis/agent-safe-pipeline";
 import { isXmlContentType, projectXml } from "../xml/XmlProjection.js";
+import { bodyType, isJson, jsonBody } from "./BodyText.js";
 import type { ConsequentialMethod } from "./GatewayConfig.js";
 
 /** One request as the listener hands it over: read in full, bounded, and not yet interpreted. */
@@ -63,7 +64,6 @@ const MAX_IDEMPOTENCY_KEY_LENGTH = 180;
 const MAX_CORRELATION_LENGTH = 200;
 /** A header the client may use to name itself; bounded like an identifier. */
 const MAX_PRINCIPAL_LENGTH = 200;
-const JSON_TYPES = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
 const FORBIDDEN_QUERY_KEYS: ReadonlySet<string> = new Set([
   "__proto__",
   "constructor",
@@ -192,19 +192,16 @@ export function normalizeRequest(
   const method = request.method.toUpperCase() as ConsequentialMethod;
   const target = `${method} ${request.path}`;
   if (target.length > MAX_TARGET_LENGTH) throw new Error("TARGET_TOO_LONG");
-  const contentType = header(request.headers, "content-type", 200);
+  const contentType =
+    bodyType(request) === "" ? null : header(request.headers, "content-type", 200);
   const embeddable =
     request.body.length > 0 &&
     request.body.length <= options.maxEmbeddedBodyBytes &&
     contentType !== null;
   let body: JsonValue | undefined;
   let xml: { readonly body_format: "xml" } | { readonly body_refusal: string } | null = null;
-  if (embeddable && JSON_TYPES.test(contentType)) {
-    try {
-      body = JSON.parse(request.body.toString("utf8")) as JsonValue;
-    } catch {
-      body = undefined;
-    }
+  if (embeddable && isJson(request)) {
+    body = jsonBody(request);
   } else if (embeddable && options.xmlNamespaces !== undefined && isXmlContentType(contentType)) {
     const projection = projectXml(request.body, contentType, options.xmlNamespaces);
     if (projection.ok) {

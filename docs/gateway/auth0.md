@@ -1,7 +1,7 @@
 # Auth0
 
 > Preview. Built from Auth0's documentation and tested with tokens shaped as it describes. **It has not been run
-> against a live Auth0 tenant yet.** Try it in shadow first.
+> against a live Auth0 tenant yet.** [You can help](https://github.com/decionis/agentsafe/issues/756). Try it in shadow first.
 
 With `provider: auth0`, the gateway reads Auth0's access tokens by Auth0's own rules, in either token profile: which
 application is asking, for which person, and which applications the work came through.

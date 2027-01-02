@@ -1,3 +1,4 @@
+import { jsonBody } from "../gateway/BodyText.js";
 import type { InterceptedRequest } from "../gateway/InterceptedRequest.js";
 import type {
   ExposureActionType,
@@ -159,14 +160,7 @@ function queryRoot(search: string): { [key: string]: string | string[] } {
 }
 
 function bodyRoot(request: InterceptedRequest): Json | undefined {
-  if (request.body.length === 0 || !/json/i.test(request.headers["content-type"] ?? "")) {
-    return undefined;
-  }
-  try {
-    return JSON.parse(request.body.toString("utf8")) as Json;
-  } catch {
-    return undefined;
-  }
+  return jsonBody(request);
 }
 
 /**

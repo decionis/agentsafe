@@ -1821,6 +1821,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/gateway/JsonText.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/IdentityProvidersGateway.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
@@ -2086,6 +2092,12 @@
     },
     {
       "path": "packages/agentsafe/test/gateway/UpstreamProof.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
+      "path": "packages/agentsafe/test/guardrail/GuardrailText.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
       "containsCustomerData": false

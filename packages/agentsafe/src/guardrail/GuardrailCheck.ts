@@ -52,8 +52,14 @@ export class GuardrailCheck {
     this.createId = options.createId ?? randomUUID;
   }
 
-  public async check(content: GuardrailContent): Promise<GuardrailSignal> {
+  /** `text` is null for content that could not be read whole, which is reported as `OVERSIZE`. */
+  public async check(
+    content: Omit<GuardrailContent, "text"> & { readonly text: string | null },
+  ): Promise<GuardrailSignal> {
     const text = content.text;
+    if (text === null) {
+      return this.signal(content, { outcome: "UNAVAILABLE", reason: "OVERSIZE" }, null);
+    }
     if (text.trim().length === 0) {
       return this.signal(content, { outcome: "NOT_APPLICABLE", reason: "NO_CONTENT" }, null);
     }
@@ -89,7 +95,7 @@ export class GuardrailCheck {
   }
 
   private signal(
-    content: GuardrailContent,
+    content: Pick<GuardrailContent, "source">,
     assessment: GuardrailAssessment,
     inspected: string | null,
   ): GuardrailSignal {

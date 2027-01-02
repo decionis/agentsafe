@@ -1,8 +1,8 @@
 # ADR 0022: Okta's, Auth0's and Keycloak's tokens are read by rules of their own
 
 Status: accepted as a preview, 2027-01-01. Builds on [ADR 0017](./0017-agent-identity.md),
-[ADR 0020](./0020-entra-tokens.md) and [ADR 0021](./0021-agent-delegation.md). Keycloak was run live; Okta and Auth0
-not yet.
+[ADR 0020](./0020-entra-tokens.md) and [ADR 0021](./0021-agent-delegation.md). Keycloak was run live, Okta for
+a person only, and Auth0 not yet.
 
 ## Problem
 
