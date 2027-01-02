@@ -10,6 +10,7 @@ import {
   admitted,
   afterSignIn,
   fail,
+  isPersonForGateway,
   LiveGateway,
   readSettings,
   secret,
@@ -156,7 +157,7 @@ try {
       // One made for another audience is not for the gateway.
       [
         "the application acting for a person is admitted",
-        settings.signIn?.audience ? null : person,
+        isPersonForGateway(settings) ? person : null,
       ],
       ["work handed from the planner to the agent is admitted", handed],
     ]) {
@@ -188,7 +189,11 @@ try {
     }
   });
   const skipped = ["signIn", "planner"].filter((name) => settings[name] === undefined);
-  if (skipped.length > 0) console.log(`\nNot checked, for want of settings: ${skipped.join(", ")}`);
+  if (person !== null && !isPersonForGateway(settings)) {
+    skipped.push("the person's own token, which signIn.audience asks for another API");
+  }
+  if (skipped.length > 0)
+    console.log(`\nNot checked, as the settings have it: ${skipped.join(", ")}`);
 } finally {
   process.exitCode = live.finish();
 }

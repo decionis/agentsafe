@@ -428,7 +428,7 @@ describe("the identity provider's key set by address", () => {
   it("refuses to start, by name, when it cannot be fetched", async () => {
     await expect(
       Gateway.create(config("/missing"), { env: {}, io: collectedIo(), version: "9.9.9" }),
-    ).rejects.toThrow("JWKS_UNAVAILABLE: subject.jwksUrl");
+    ).rejects.toThrow(/^JWKS_UNAVAILABLE: subject\.jwksUrl \(http:.*\): HTTP_404$/);
   });
 
   it("answers the exchange with not found on a gateway that pins no subject", async () => {

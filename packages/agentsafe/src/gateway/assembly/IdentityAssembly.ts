@@ -1,9 +1,11 @@
+import type { JSONWebKeySet } from "jose";
 import { readFileSync } from "node:fs";
 import { EgressPolicy } from "../../egress/EgressPolicy.js";
 import { GuardedFetch } from "../../egress/GuardedFetch.js";
 import type { FetchLike } from "../../handlers/HandlerRegistration.js";
 import { AgentIdentity } from "../../identity/AgentIdentity.js";
 import { providerRules } from "../../identity/providers/IdentityProviders.js";
+import { fetchIssuerKeys } from "../../identity/IssuerKeys.js";
 import { WorkloadJwtVerifier } from "../../identity/WorkloadJwtVerifier.js";
 import type { SecurityEvents } from "../../incident/SecurityEvents.js";
 import type { GatewayConfig } from "../GatewayConfig.js";
@@ -126,29 +128,19 @@ export class IdentityAssembly {
       egress === null || subject.jwksUrl === null
         ? undefined
         : { url: subject.jwksUrl, fetch: egress.fetch, intervalSeconds: 300, events: security };
-    let text: string | null = null;
-    if (subject.jwksFile !== null) {
+    let keys: JSONWebKeySet;
+    if (subject.jwksFile === null && refresh !== undefined) {
+      keys = await fetchIssuerKeys(refresh.url, refresh.fetch, `${setting}.jwksUrl`);
+    } else {
       try {
-        text = readFileSync(subject.jwksFile, "utf8");
+        keys = WorkloadJwtVerifier.parseJwks(readFileSync(subject.jwksFile ?? "", "utf8"));
       } catch {
         throw new Error(`JWKS_UNAVAILABLE: ${setting}.jwksFile`);
       }
-    } else if (refresh !== undefined) {
-      try {
-        const response = await refresh.fetch(refresh.url, {
-          method: "GET",
-          headers: { accept: "application/json" },
-          signal: AbortSignal.timeout(10_000),
-        });
-        text = response.status === 200 ? await response.text() : null;
-      } catch {
-        text = null;
-      }
-      if (text === null) throw new Error(`JWKS_UNAVAILABLE: ${setting}.jwksUrl`);
     }
     return new WorkloadJwtVerifier({
       audiences: [subject.audience],
-      keys: WorkloadJwtVerifier.parseJwks(text ?? ""),
+      keys,
       clockToleranceSeconds: 60,
       maxTokenAgeSeconds,
       ...(refresh === undefined ? {} : { refresh }),

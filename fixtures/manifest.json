@@ -1821,6 +1821,12 @@
       "containsCustomerData": false
     },
     {
+      "path": "packages/agentsafe/test/identity/IssuerKeys.test.ts",
+      "family": "Unit-test fixture",
+      "source": "synthetic",
+      "containsCustomerData": false
+    },
+    {
       "path": "packages/agentsafe/test/gateway/JsonText.test.ts",
       "family": "Unit-test fixture",
       "source": "synthetic",
