@@ -138,3 +138,11 @@
 {"date":"2027-01-01","name":"linkedin.com","count":1,"uniques":1}
 {"date":"2027-01-01","name":"search.brave.com","count":2,"uniques":1}
 {"date":"2027-01-01","name":"t.co","count":4,"uniques":3}
+{"date":"2027-01-02","name":"Google","count":10,"uniques":6}
+{"date":"2027-01-02","name":"chatgpt.com","count":2,"uniques":2}
+{"date":"2027-01-02","name":"decionis.ai","count":4,"uniques":2}
+{"date":"2027-01-02","name":"github.com","count":138,"uniques":37}
+{"date":"2027-01-02","name":"glama.ai","count":1,"uniques":1}
+{"date":"2027-01-02","name":"linkedin.com","count":1,"uniques":1}
+{"date":"2027-01-02","name":"search.brave.com","count":2,"uniques":1}
+{"date":"2027-01-02","name":"t.co","count":4,"uniques":3}
