@@ -42,9 +42,9 @@ and send anything they do not recognise to a person
 
 ## What does it add to each call?
 
-In the [overhead benchmark](../benchmarks/overhead.md), on loopback, the gateway added 0.8 ms at
+In the [overhead benchmark](../benchmarks/overhead.md), on loopback, the gateway added 0.6 ms at
 the median to a read it passes through, and 3.0 ms to a governed write, the decision included; at
-p99, 0.8 ms and 10.4 ms. That is one run on a shared runner; the weekly runs show how it varies. A
+p99, 1.3 ms and 11.6 ms. That is one run on a shared runner; the weekly runs show how it varies. A
 call that waits for a person waits only for itself.
 
 ## How is the record protected?
